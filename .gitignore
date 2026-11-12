@@ -1,0 +1,21 @@
+# Entradas originais do usuário
+versions/
+wiwics/
+
+# Artefatos derivados do jogo original (ver PUBLISHING.md)
+reference/*
+!reference/diffs-1986-1990.md
+!reference/audio/
+reference/audio/*
+!reference/audio/README.md
+
+# Builds, caches e saídas
+build/
+godot/.godot/
+godot/assets/generated/
+godot/export/
+
+# Python
+__pycache__/
+*.pyc
+/BACKLOG.md

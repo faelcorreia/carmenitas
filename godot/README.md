@@ -1,0 +1,343 @@
+# Godot — port jogável
+
+Port do caso clássico de 1986 em Godot 4.7.2: núcleo determinístico
+(`RefCounted`), telas CGA 320×200 com a geometria do original, saves locais e
+áudio opcional dos packs 1990/1992, carregados a partir do pacote que o usuário
+gera com a própria cópia do jogo. O repositório não contém assets, textos ou
+binários do jogo original; sem o pacote, o app mostra uma tela placeholder de
+formas e cores próprias.
+
+## Requisitos
+
+- Godot 4.7.2 (validado com `4.7.2.stable.arch_linux.ed1daf0bf`).
+- Templates de export Web 4.7.2 em
+  `~/.local/share/godot/export_templates/4.7.2.stable/`.
+
+## Estrutura
+
+```
+godot/
+├── project.godot          # main scene, inputs, warnings-as-errors
+├── export_presets.cfg     # preset "Web" (sem threads)
+├── src/core/              # RefCounted puro: RNG, relógio, caso, fluxo, saves, áudio
+├── src/app/               # SubViewport 320×200, tela do jogo, entrada, som
+├── src/assets/            # loader opcional do pacote gerado (ResourcePack)
+├── assets/generated/      # pacote do conversor (ignorado pelo git; opcional)
+└── tests/run_tests.gd     # runner headless com exit code
+```
+
+O núcleo (`src/core/`) não usa `Node`, não lê tempo real e recebe a seed
+explicitamente. O app usa um `SubViewport` fixo de 320×200 exibido por um
+`TextureRect` com filtro nearest, escala inteira e letterbox centralizado.
+
+## Rodar
+
+Da raiz do repositório:
+
+```sh
+godot --path godot
+```
+
+A janela abre em 1152×648. Redimensionar (ou girar no celular) recalcula a
+escala inteira e centraliza a tela 320×200. No desktop o mouse não emula
+toque (`input_devices/pointing/emulate_touch_from_mouse=false`); o clique é
+tratado como mouse e navega o jogo normalmente. O teclado gráfico adaptado do
+sign-on só aparece após um toque real em tela sensível.
+
+Com o pacote de recursos gerado (seção abaixo), o app abre no jogo; sem ele,
+mostra a tela placeholder, que responde a tecla ou toque.
+
+Controles no jogo: qualquer tecla avança o título; no sign-on, digite o nome,
+Backspace corrige e Enter confirma. Na cidade, ↑/↓ (ou W/S) movem o menu,
+Enter/Espaço confirmam, 1–4 escolhem a opção direta e Esc fecha as telas.
+Ctrl+S alterna o som. No título, `F2` (ou o toque no canto inferior direito,
+em 300–319 × 179–199) abre a tela de opções; `Enter`/`1`/`2` ou o toque nas
+linhas alternam a randomização e `F2`/`Esc` fecham. No toque, o teclado
+gráfico aparece ao tocar a tela do sign-on.
+
+## Testar
+
+```sh
+godot --headless --path godot --script res://tests/run_tests.gd
+```
+
+O runner imprime `PASS`/`FAIL` por verificação e termina com `RESULT: N passed,
+M failed`. Exit code `0` quando tudo passa e `1` quando alguma verificação
+falha. Cobre determinismo do RNG, relógio lógico, tipos do caso, escala
+inteira (desktop, celular retrato/paisagem) e smoke de carregamento da cena.
+
+## Pacote de recursos (opcional)
+
+As imagens e os dados do jogo não são versionados. Para carregá-los, gere o
+pacote localmente com a sua cópia dos arquivos originais:
+
+```sh
+python3 -I tools/build_resource_pack.py --source wiwics
+```
+
+O pacote vai para `godot/assets/generated/` (ignorado pelo git). O loader
+`src/assets/resource_pack.gd` (`ResourcePack`) valida o `manifest.json`
+(formato, tamanhos e SHA-256), carrega `data/index.json`/`data/resources.json`
+e expõe cidades e recursos como `Texture2D`; as imagens são bytes PNG com
+sufixo `.png.bin`, decodificados em memória. O sufixo `.bin` evita o
+importador do editor e faz o export Web empacotar os bytes originais (veja
+`include_filter` em `export_presets.cfg`).
+
+Quando `godot/assets/generated/` não existe, o runner imprime `SKIP` na seção
+`resource_pack` e os demais testes continuam passando. Detalhes de formato e
+do conversor em `tools/README.md`.
+
+## Áudio
+
+O áudio do original é sintetizado em tempo de execução a partir das notas
+extraídas para `data/program.json` (seção `sounds`); nenhum arquivo de áudio
+é versionado. O decoder puro fica em `src/core/pc_speaker.gd` e o board em
+`src/app/sound_board.gd`.
+
+O board começa **mudo** para respeitar a política de autoplay dos navegadores:
+a primeira tecla ou toque libera o áudio e liga o som (o original começa
+ligado). **Ctrl+S** alterna som on/off como no original e mostra
+`Sound on.`/`Sound off.` no rodapé. Sem interação, nenhum player é iniciado.
+
+Os grupos aleatórios `group_1`/`group_2` de `sounds.random_groups` tocam nos
+call sites confirmados da investigação (cidade do suspeito e cidade que ele
+acabou de deixar); a variante é escolhida por rotação local. `title_jingle`
+não tem gatilho no port — os dois pontos do original dependem da introdução e
+da sequência antes do desfecho, que o port não separa. Detalhes e endereços
+em `reference/audio/README.md`.
+
+Para inspecionar as cues reais sem abrir o jogo (grava WAVs sintetizados em
+`build/audio/`, ignorado pelo git):
+
+```sh
+godot --headless --path godot --script res://tests/audio_demo.gd
+```
+
+O formato, os endereços do binário e as aproximações estão em
+`reference/audio/README.md`.
+
+### Pack 1990 (opcional)
+
+A versão enhanced 1990 tem áudio em `MIDISND.DAT` (SMFs) e `DIGISND.DAT`
+(samples ADPCM). O conversor decodifica os dois e grava WAVs já renderizados
+em `assets/generated/audio-1990/` (ignorado), com `manifest.json` e SHA-256
+por arquivo. Nenhum áudio do original é versionado.
+
+```sh
+python3 -I tools/build_resource_pack.py \
+  --audio-1990-source versions/enhanced-1990-vga/source
+```
+
+O pack é opcional e **não muda o padrão**:
+
+- padrão: `carmen/audio_pack="1986"` em `project.godot` (PC speaker);
+- 1990: `carmen/audio_pack="1990"`, ou `?audio_pack=1990` na URL do export
+  Web;
+- se o pack 1990 estiver ausente ou falhar na validação, `game_screen.gd`
+  emite aviso e cai para o setup 1986.
+
+O loader `src/core/audio_pack_1990.gd` valida formato/versão, caminhos,
+SHA-256, RIFF/WAVE PCM 16 bits e canais antes de expor os cues. O
+`SoundBoard` continua começando mudo e liberando na primeira interação;
+Ctrl+S alterna som on/off. O export Web inclui o pack pelo `include_filter`
+de `export_presets.cfg` quando ele existe.
+
+Só as cues com call site confirmado tocam no pack 1990
+(`key_beep`, `suspect_fled`, `failure` e o grupo `henchman`); as demais ficam
+mudas em vez de receber um gatilho inventado. Detalhes, hashes e endereços em
+`reference/audio/README.md`.
+
+### Pack 1992 (opcional)
+
+A versão deluxe 1992 tem cinco DATs de áudio (`AUDIO.DAT`, `DIGISND.DAT`,
+`IBM_SND.DAT`, `MIDISND.DAT`, `MT32SND.DAT`). O conversor decodifica todos e
+grava 376 WAVs em `assets/generated/audio-1992/` (ignorado), com
+`manifest.json`, SHA-256 por arquivo, 69 cenas `LSP` e a tabela de call sites
+do binário. Nenhum áudio do original é versionado.
+
+```sh
+python3 -I tools/build_resource_pack.py \
+  --audio-1992-source versions/deluxe-1992-vga/source
+```
+
+- padrão continua `carmen/audio_pack="1986"`;
+- 1992: `carmen/audio_pack="1992"`, ou `?audio_pack=1992` na URL do export
+  Web;
+- se o pack faltar ou falhar na validação, `game_screen.gd` avisa e cai para
+  o setup 1986.
+
+O loader `src/core/audio_pack_1992.gd` herda a validação estrita de
+`audio_pack_1990.gd` (formato/versão, caminho relativo, SHA-256, RIFF/WAVE
+PCM 16 bits) e lê a seção `scenes`. As cues são nomeadas pela origem
+(`digi_0`, `ibm_0`, `midi_0`, `mt32_0`), sem aliases de port: a prioridade do
+lookup `DNS\0` entre arquivos com o mesmo id não foi provada, então as portas
+do port (`key_beep`, `flight` etc.) permanecem mudas no pack 1992 em vez de
+receber um gatilho inventado. O manifest explica cada porta sem alias em
+`unmapped_port_cues`. O `include_filter` de `export_presets.cfg` inclui os
+dois packs quando existem. Detalhes, hashes e endereços em
+`reference/audio/README.md`.
+
+## Saves locais (F8)
+
+Equivalente a `DETECTIV.DAT`/`HALLFAME.DAT`, em JSON versionado no `user://`:
+
+```
+user://saves/carmen-1986-detectiv.json   # roster + caso atual
+user://saves/carmen-1986-hallfame.json   # HALLFAME (max. 28)
+```
+
+O prefixo `carmen-<variante>-` separa o modo classico 1986 de outras versoes
+(enhanced/deluxe). O diretorio real e `SaveStore.DEFAULT_ROOT` e pode ser
+trocado pela setting `carmen/saves/root` (o runner usa `user://f8_tests` para
+nao tocar nos saves do app). Nenhum save de teste fica no repositorio.
+
+### Schema (versao 4)
+
+Documento `detectiv`:
+
+```json
+{
+  "format": "carmen-sandiego-remake/detectiv",
+  "version": 4,
+  "variant": "1986",
+  "port_version": "0.8.0",
+  "roster": [{"name": "DETETIVE", "solved": 3}],
+  "current_case": { "...": "estado do fluxo + caso_engine + rng_mode" },
+  "settings": {"randomization": "classic"}
+}
+```
+
+Documento `hallfame`:
+
+```json
+{
+  "format": "carmen-sandiego-remake/hallfame",
+  "version": 4,
+  "variant": "1986",
+  "port_version": "0.8.0",
+  "entries": [{"name": "DETETIVE", "solved": 12}]
+}
+```
+
+`format` e `version` identificam o schema; `variant` identifica a versao do
+jogo e `port_version` a versao do port que gravou. O HALLFAME mantem a
+semantica do F6: ao passar de 28, a entrada mais antiga e descartada.
+
+O `current_case` guarda o estado do fluxo (`game_flow.gd`) e, aninhado, o do
+motor (`case_engine.gd`): indices de cidade/suspeito, mandado, pistas,
+esconderijo, relogio, desfecho, grafo de viagens, o **estado interno do RNG** e
+o `rng_mode` usado (F14). Assim a retomada nao repete sorteios, recria o mesmo
+gerador e continua exatamente do mesmo ponto.
+
+### Carregar, retomar e gravar
+
+```gdscript
+var store = SaveStoreScript.new(SaveStoreScript.default_root(), "1986")
+flow.attach_save_store(store)
+flow.load_saved_profile()        # roster/HALLFAME no inicio/sign-on
+flow.restore_saved_case(cities)  # retoma o current_case salvo, se houver
+flow.save_current_case()         # grava fluxo + motor
+```
+
+O app carrega roster/HALLFAME em `game_screen.setup()` e grava depois de cada
+desfecho e ao iniciar o proximo caso. O caso em andamento tambem e regravado
+ao iniciar, viajar, investigar e computar o mandado. A retomada automatica
+nao foi ligada ao fluxo classico; `game_screen.resume_saved_case()` expoe a
+operacao para a UI decidir quando chamar.
+
+### Exportar / importar
+
+O bundle JSON contem os dois documentos sob `detective` e `hall_of_fame`, com
+`format: "carmen-sandiego-remake/save-bundle"`:
+
+```gdscript
+store.export_profile("user://carmen-1986-bundle.json")
+var imported = store.import_profile("user://carmen-1986-bundle.json")
+```
+
+### Corrupcao e migracao
+
+Arquivo ausente = jogo novo (nao e erro). JSON invalido/truncado, `format`
+desconhecido, `variant` divergente ou `version` desconhecida sao reportados em
+`store.errors`; o carregamento devolve roster/HALLFAME vazios e o jogo segue,
+regravando um save novo no proximo desfecho. As migracoes sao automaticas e o
+documento e regravado na primeira carga bem-sucedida: v1 (legado: `case` em vez
+de `current_case`, `names` em vez de `entries`, sem `variant`), v2 (estados de
+xorshift viram LCG16) e v3 (ganha `settings.randomization` e `rng_mode`, ambos
+`classic`). Saves v1/v2/v3 continuam aceitos.
+
+Os testes F8 do runner cobrem round-trip, limite de 28, corrupcao, migracao,
+export/import, separacao por variante e retomada deterministica:
+
+```sh
+godot --headless --path godot --script res://tests/run_tests.gd
+```
+
+No export Web, `user://` e persistido pelo armazenamento do navegador
+(IndexedDB), entao os saves sobrevivem a recarregar a pagina.
+
+## Randomização alternável (F14)
+
+O perfil guarda `settings.randomization` (`classic` é o padrão). A tela de
+opções adaptada (320×200/CGA, sem assets do original) só aparece no título e
+é a única camada nova de UI; com ela fechada, os pixels das telas clássicas
+são exatamente os mesmos (F10b/F10c).
+
+| Modo | Algoritmo | Semente de sessão |
+| --- | --- | --- |
+| `classic` | LCG16 do binário 1986 (`deterministic_rng.gd`) | `randi() ^ ticks_usec ^ pid`, como antes |
+| `alternate` | xorshift32 de 32 bits (`alternate_rng.gd`) | `Crypto.generate_random_bytes(4)` |
+
+- O modo é fixado no início da sessão/caso e vale para o caso inteiro. Trocar
+  na tela de opções (só disponível no título) afeta o próximo caso; o caso em
+  andamento não muda de algoritmo.
+- Seed explícita continua sendo API de replay/testes nos dois modos
+  (`flow.start(seed, cities, modo)` / `game_screen.start_with_seed(seed, modo)`);
+  ela não aparece na tela de opções. `main.start_game(seed)` força o modo
+  clássico para preservar goldens e snapshots.
+- O caso salvo registra `rng_mode` (no fluxo e no motor) para retomada fiel.
+  Saves v3 continuam migrando, agora para o schema v4, e retomam no clássico.
+- O modo clássico não depende da configuração: os vetores dourados da F11, o
+  runner e os snapshots F10b/F10c continuam idênticos.
+
+## Exportar Web
+
+Debug:
+
+```sh
+mkdir -p build/web
+godot --headless --path godot --export-debug "Web" ../build/web/index.html
+```
+
+Release:
+
+```sh
+mkdir -p build/web-release
+godot --headless --path godot --export-release "Web" ../build/web-release/index.html
+```
+
+O Godot resolve o caminho de saída relativo ao diretório do projeto (`godot/`),
+não ao CWD. Por isso `../build/web` grava na raiz do repositório. O comando
+literal do backlog (`godot --headless --path godot --export-debug "Web"
+build/web/index.html`) também funciona, mas grava em `godot/build/web/`; como
+essa pasta fica dentro do projeto, um export seguinte tende a incluí-la no PCK.
+Prefira o comando com `../build`.
+
+`build/` é ignorado pelo `.gitignore`. Nenhum build é publicado.
+
+### Templates Web
+
+O preset usa `variant/thread_support=false`; nesse modo o Godot procura
+`web_nothreads_debug.zip` e `web_nothreads_release.zip`. Baixe o `.tpz` oficial
+com `curl` (nunca WebFetch) e extraia só os templates Web:
+
+```sh
+curl -L --fail -o /tmp/Godot_v4.7.2-stable_export_templates.tpz \
+  https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz
+unzip -o -j /tmp/Godot_v4.7.2-stable_export_templates.tpz \
+  'templates/web_debug.zip' 'templates/web_release.zip' \
+  'templates/web_nothreads_debug.zip' 'templates/web_nothreads_release.zip' \
+  -d ~/.local/share/godot/export_templates/4.7.2.stable/
+```
+
+Não instale templates de outra versão.
