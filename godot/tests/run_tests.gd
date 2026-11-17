@@ -64,6 +64,7 @@ func _run_tests() -> void:
 	_test_f32_promotion_transcript()
 	_test_f30_roster_page()
 	_test_f7_hall_of_fame()
+	_test_f30b_roster_screen()
 	_test_f6_case_engine()
 	_test_f6_flow_case_loop()
 	_test_f11_golden_vectors()
@@ -3652,6 +3653,113 @@ func _test_f7_hall_of_fame() -> void:
 		not scene_flow.hall_of_fame_open and scene_flow.screen == FlowScript.Screen.CITY_MENU,
 		"F7: qualquer tecla fecha o Hall e volta ao menu da cidade"
 	)
+	root.remove_child(main)
+	main.free()
+
+
+## F30b (§9.11): Ctrl-L no menu principal da cidade abre a página do roster
+## (0x219c5), reusando o desenho F30 (`_draw_roster_screen`) com o rodapé
+## "Press any key to continue."; qualquer tecla fecha e volta ao menu.
+func _test_f30b_roster_screen() -> void:
+	_section("F30b roster na cidade: Ctrl-L, qualquer tecla e layout F30")
+	_check(
+		GameScreenScript.ROSTER_FOOTER_Y == 183.0
+			and GameScreenScript.roster_cases_x(7) == 265.0
+			and GameScreenScript.roster_cases_x(14) == 261.0,
+		"F30b: rodapé em y=183; contagem centrada em x=268 (1 dígito x265, 2 dígitos x261; capturas roster_current/roster_two_digits)"
+	)
+	var source: String = FileAccess.get_file_as_string("res://src/app/game_screen.gd")
+	var city_start: int = source.find("func _draw_city()")
+	var city_end: int = source.find("func _draw_city_menu()")
+	var city_source: String = source.substr(city_start, city_end - city_start)
+	_check(
+		city_start >= 0 and city_end > city_start
+			and city_source.contains("flow.roster_open")
+			and city_source.contains("_draw_roster_screen()"),
+		"F30b: a cidade desenha o roster por Ctrl-L quando `flow.roster_open`"
+	)
+	var roster_start: int = source.find("func _draw_roster_screen()")
+	var roster_end: int = source.find("func _draw_roster_frame()")
+	var roster_source: String = source.substr(roster_start, roster_end - roster_start)
+	_check(
+		roster_start >= 0 and roster_end > roster_start
+			and roster_source.contains("roster_continue")
+			and roster_source.contains("get_roster_lines()"),
+		"F30b: a sobreposição reusa `_draw_roster_screen` (registros + rodapé 0xE203), sem desenho paralelo"
+	)
+	_check(
+		not city_source.contains("Acme Detective Roster"),
+		"F30b: o texto do título vem do pacote, não de literal na cidade"
+	)
+
+	if not _f6_ensure_pack():
+		print("  SKIP  F30b fluxo do roster na cidade (pacote gerado ausente)")
+		return
+	var flow: FlowScript = _f6_flow_to_city(1986, 0, -1)
+	if flow == null:
+		_check(false, "F30b: fluxo de cidade inicia")
+		return
+	flow.roster = [
+		{"name": "nicholas", "solved": 0},
+		{"name": "gregory", "solved": 10},
+		{"name": "abcdefghijklmnop", "solved": 0},
+	]
+	_check(
+		flow.screen == FlowScript.Screen.CITY_MENU and not flow.roster_open,
+		"F30b: fixture começa no menu principal com o roster fechado"
+	)
+	_check(flow.open_roster() and flow.roster_open, "F30b: roster abre no menu principal")
+	var lines: Array = flow.get_roster_lines()
+	_check(
+		lines.size() == 3
+			and str((lines[1] as Dictionary).get("rank", "")) == "Ace Detective"
+			and int((lines[1] as Dictionary).get("cases", 0)) == 10,
+		"F30b: a sobreposição mostra nome, rank e casos do roster do fluxo"
+	)
+	_check(flow.close_roster() and not flow.roster_open, "F30b: qualquer tecla fecha o roster")
+	_check(not flow.close_roster(), "F30b: fechar com o roster fechado não faz nada")
+	flow.city_menu_activate(1)
+	_check(flow.screen == FlowScript.Screen.TRAVEL, "F30b: fixture entra no menu de viagem")
+	_check(
+		not flow.open_roster() and not flow.roster_open,
+		"F30b: fora do menu principal o roster não abre (não provado)"
+	)
+	flow.close_screen()
+
+	var main: Node = MAIN_SCENE.instantiate()
+	root.add_child(main)
+	var game_screen: Control = main.get_node_or_null("GameViewport/GameScreen") as Control
+	if game_screen == null or not bool(main.call("start_game", 1986)):
+		print("  SKIP  F30b cena do roster (pacote sem dados de programa)")
+		root.remove_child(main)
+		main.free()
+		return
+	var scene_flow: FlowScript = game_screen.get("flow") as FlowScript
+	_send_key(main, KEY_ENTER)
+	for letter: String in ["T", "E", "S", "T"]:
+		_send_key(main, letter.unicode_at(0))
+	_send_key(main, KEY_ENTER)
+	for _page: int in range(4):
+		_send_key(main, KEY_SPACE)
+	_check(scene_flow.state == FlowScript.State.CITY, "F30b: teclado chega à cidade")
+	_send_ctrl_key(main, KEY_F)
+	var hall_was_open: bool = scene_flow.hall_of_fame_open
+	_send_key(main, KEY_ESCAPE)
+	_check(hall_was_open and not scene_flow.roster_open, "F30b: Ctrl-F abre o Hall, não o roster")
+	_send_ctrl_key(main, KEY_L)
+	_check(
+		scene_flow.roster_open and not scene_flow.hall_of_fame_open,
+		"F30b: Ctrl-L abre o roster no menu da cidade (sem abrir o Hall)"
+	)
+	_send_key(main, KEY_A)
+	_check(
+		not scene_flow.roster_open and scene_flow.screen == FlowScript.Screen.CITY_MENU,
+		"F30b: qualquer tecla fecha o roster e volta ao menu da cidade"
+	)
+	_send_ctrl_key(main, KEY_L)
+	_check(scene_flow.roster_open, "F30b: Ctrl-L reabre o roster")
+	_send_ctrl_key(main, KEY_L)
+	_check(not scene_flow.roster_open, "F30b: Ctrl-L com o roster aberto também fecha (qualquer tecla)")
 	root.remove_child(main)
 	main.free()
 

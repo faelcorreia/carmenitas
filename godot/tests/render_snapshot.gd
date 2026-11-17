@@ -9,7 +9,8 @@ extends SceneTree
 ##      city_connections|map_message|warrant_message|travel|
 ##      investigate_blank|warrant_blank|warrant_result|outcome|outcome_chase|
 ##      outcome_jail|epilogue_text|epilogue_promotion|next_case|roster|
-##      hall_empty|hall_names]
+##      hall_empty|hall_names|roster_current|roster_two_digits|
+##      roster_long_name]
 ##
 ## Não usa `--headless`: o renderer dummy não preenche a textura do viewport.
 
@@ -128,6 +129,19 @@ func _render() -> void:
 			flow.set("hall_of_fame", _hall_fixture())
 		if not bool(flow.call("open_hall_of_fame")):
 			printerr("erro: Hall da Fama não abriu no menu da cidade")
+			quit(1)
+			return
+	elif state_name in ["roster_current", "roster_two_digits", "roster_long_name"]:
+		# F30b (§9.11): página do roster aberta por Ctrl-L no menu principal da
+		# cidade. Mesmo caminho do jogador (`open_roster`), com a fixture de cada
+		# captura só em memória; o DETECTIV.DAT do jogo não é tocado.
+		if not bool(game_screen.call("advance_to_city", "test")):
+			printerr("erro: fluxo não chegou à cidade")
+			quit(1)
+			return
+		flow.set("roster", _roster_city_fixture(state_name))
+		if not bool(flow.call("open_roster")):
+			printerr("erro: roster não abriu no menu da cidade")
 			quit(1)
 			return
 	elif state_name == "travel":
@@ -320,6 +334,23 @@ func _hall_fixture() -> Array:
 	for name: String in names:
 		entries.append({"name": name, "solved": 0})
 	return entries
+
+
+## F30b (§9.11): fixtures das capturas do roster na cidade, a partir do
+## DETECTIV.DAT como está no repositório (as mesmas 11 entradas de
+## `_roster_fixture`). Conforme o manifest.json:
+## - roster_current: nenhuma fixture;
+## - roster_two_digits: casos do slot 1 = 10 e do slot 2 = 12, nomes iguais;
+## - roster_long_name: sign-on cria o 12.º registro, gravado com 16 letras
+##   ("abcdefghijklmnopqrs" digitado; o original guarda "abcdefghijklmnop").
+func _roster_city_fixture(state_name: String) -> Array:
+	var roster: Array = _roster_fixture()
+	if state_name == "roster_two_digits":
+		(roster[1] as Dictionary)["solved"] = 10
+		(roster[2] as Dictionary)["solved"] = 12
+	elif state_name == "roster_long_name":
+		roster.append({"name": "abcdefghijklmnop", "solved": 0})
+	return roster
 
 
 ## Preenche o computador de mandados com os atributos do suspeito sorteado e

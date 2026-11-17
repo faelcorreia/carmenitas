@@ -188,7 +188,12 @@ const ROSTER_HEADER_Y: float = 21.0
 const ROSTER_NAME_X: float = 32.0
 const ROSTER_RANK_X: float = 144.0
 const ROSTER_CASES_HEADER_X: float = 248.0
-const ROSTER_CASES_X: float = 265.0
+## F30b (§9.11): a contagem é centrada na coluna Cases, não alinhada à esquerda.
+## Medidas das capturas: 1 dígito em x265..270 e 2 dígitos em x261..273. Com o
+## avanço de 7 px por dígito, o centro da caixa de texto fica em x=268
+## (`roster_cases_x`). O mecanismo no original (`draw_wrapped_text`, 0x13133)
+## continua [unk]; o que entra é só a geometria medida.
+const ROSTER_CASES_CENTER_X: float = 268.0
 const ROSTER_HEADER_UNDERLINES: Array = [
 	Rect2(32.0, 30.0, 36.0, 2.0),
 	Rect2(144.0, 30.0, 36.0, 2.0),
@@ -448,8 +453,17 @@ func handle_key(event: InputEventKey) -> bool:
 		flow.close_hall_of_fame()
 		queue_redraw()
 		return true
+	if flow.state == FlowScript.State.CITY and flow.roster_open:
+		# F30b (§9.11): o roster espera qualquer tecla (0x28A8), como o Hall.
+		flow.close_roster()
+		queue_redraw()
+		return true
 	if _is_hall_of_fame_key(event):
 		if flow.open_hall_of_fame():
+			queue_redraw()
+			return true
+	if _is_roster_key(event):
+		if flow.open_roster():
 			queue_redraw()
 			return true
 	if _is_sound_toggle(event):
@@ -807,6 +821,10 @@ func _draw_assignment() -> void:
 func _draw_city() -> void:
 	if flow.hall_of_fame_open:
 		_draw_hall_of_fame()
+		return
+	if flow.roster_open:
+		# F30b (§9.11): Ctrl-L reusa a página do roster do epílogo (F30).
+		_draw_roster_screen()
 		return
 	match flow.screen:
 		FlowScript.Screen.TRAVEL:
@@ -1262,6 +1280,13 @@ static func roster_frame_run_end(from_edge: int) -> int:
 	return int(ROSTER_FRAME_CORNER_RUN[index])
 
 
+## Origem x da contagem a partir da largura do texto: centrada em
+## `ROSTER_CASES_CENTER_X`, como as capturas roster_current (1 dígito em x265) e
+## roster_two_digits (2 dígitos em x261). Pura para os testes.
+static func roster_cases_x(text_width: int) -> float:
+	return ROSTER_CASES_CENTER_X - float(int(text_width / 2.0))
+
+
 ## Página do roster (26_9, F30 §9.10): tela cheia, sem o chrome da cidade. A
 ## moldura é desenhada linha a linha por causa dos cantos recortados; o texto
 ## usa a posição medida na captura (títulos centrados, colunas fixas).
@@ -1285,7 +1310,10 @@ func _draw_roster_screen() -> void:
 		var y: float = ROSTER_ROW_FIRST_Y + ROSTER_ROW_STEP_Y * float(index)
 		_draw_text_line(str(record.get("name", "")), ROSTER_NAME_X, y, CGA_WHITE)
 		_draw_text_line(str(record.get("rank", "")), ROSTER_RANK_X, y, CGA_WHITE)
-		_draw_text_line(str(int(record.get("cases", 0))), ROSTER_CASES_X, y, CGA_WHITE)
+		var cases_text: String = str(int(record.get("cases", 0)))
+		_draw_text_line(
+			cases_text, roster_cases_x(font.measure_line(cases_text)), y, CGA_WHITE
+		)
 	_draw_centered_line_classic(
 		str(strings.get("roster_continue", "")), ROSTER_TITLE_CENTER_X, ROSTER_FOOTER_Y, CGA_WHITE
 	)
@@ -1353,6 +1381,18 @@ func _is_hall_of_fame_key(event: InputEventKey) -> bool:
 	if code == 0:
 		code = int(event.physical_keycode)
 	return code == KEY_F
+
+
+## F30b (§9.11, 0x0C): Ctrl-L só no menu principal da cidade, como o Ctrl-F.
+func _is_roster_key(event: InputEventKey) -> bool:
+	if not event.ctrl_pressed or flow.state != FlowScript.State.CITY:
+		return false
+	if flow.screen != FlowScript.Screen.CITY_MENU:
+		return false
+	var code: int = int(event.keycode)
+	if code == 0:
+		code = int(event.physical_keycode)
+	return code == KEY_L
 
 
 ## Etapas 0..2: P2 é o mapa sem seleção; P3 tem a frase, a perseguição ou a

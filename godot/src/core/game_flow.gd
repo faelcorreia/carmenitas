@@ -71,6 +71,9 @@ var connections_visible: bool = false
 ## F7 (§9.11): Hall da Fama aberto por Ctrl-F no menu da cidade. Sobreposição
 ## transitória (não é salva); qualquer tecla a fecha e a cidade volta como estava.
 var hall_of_fame_open: bool = false
+## F30b (§9.11): página do roster aberta por Ctrl-L no menu da cidade. Também é
+## sobreposição transitória (não é salva) e qualquer tecla a fecha (0x219c5).
+var roster_open: bool = false
 var travel_index: int = 0
 var map_index: int = 0
 var warrant_field_index: int = 0
@@ -141,6 +144,7 @@ func start(case_seed: int, cities: Array, p_rng_mode: String = RngFactoryScript.
 	menu_index = 0
 	connections_visible = false
 	hall_of_fame_open = false
+	roster_open = false
 	travel_index = 0
 	map_index = 0
 	warrant_field_index = 0
@@ -327,6 +331,25 @@ func get_hall_of_fame_lines() -> PackedStringArray:
 		var entry: Dictionary = entry_value as Dictionary
 		lines.append(str(entry.get("name", "")))
 	return lines
+
+
+## F30b (§9.11, 0x219c5): Ctrl-L só é tratado no menu principal da cidade
+## (`[0x74] > 0` nas capturas `roster_*`, feitas nesse menu). A tela é a mesma
+## página do roster do epílogo (desenho 0x211cf), com sobreposição transitória.
+func open_roster() -> bool:
+	if state != State.CITY or screen != Screen.CITY_MENU:
+		return false
+	roster_open = true
+	return true
+
+
+## F30b (§9.11): qualquer tecla fecha o roster (0x28A8 espera `AX != 0`, como na
+## página do epílogo e no Hall).
+func close_roster() -> bool:
+	if not roster_open:
+		return false
+	roster_open = false
+	return true
 
 
 func get_outcome_page_text() -> String:
@@ -986,6 +1009,7 @@ func _begin_case() -> void:
 	menu_index = 0
 	connections_visible = false
 	hall_of_fame_open = false
+	roster_open = false
 	travel_index = 0
 	map_index = 0
 	map_message = ""
