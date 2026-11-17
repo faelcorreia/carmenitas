@@ -63,6 +63,7 @@ func _run_tests() -> void:
 	_test_f29_next_case_layout()
 	_test_f32_promotion_transcript()
 	_test_f30_roster_page()
+	_test_f7_hall_of_fame()
 	_test_f6_case_engine()
 	_test_f6_flow_case_loop()
 	_test_f11_golden_vectors()
@@ -3591,6 +3592,68 @@ func _test_f30_roster_page() -> void:
 		transcript.size() == 1 and transcript[0] == pages[count - 1],
 		"F30: o papel limpa no roster: a promoção é a única página depois dele"
 	)
+
+
+## F7 (§9.11): Hall da Fama por Ctrl-F no menu principal da cidade. Layout pelas
+## posições medidas nas capturas hall_empty/hall_names (0 px no compare_f18).
+func _test_f7_hall_of_fame() -> void:
+	_section("F7 Hall da Fama: Ctrl-F, qualquer tecla e layout")
+	_check(
+		GameScreenScript.hall_entry_origin(0) == Vector2(28.0, 22.0)
+			and GameScreenScript.hall_entry_origin(1) == Vector2(160.0, 22.0)
+			and GameScreenScript.hall_entry_origin(2) == Vector2(28.0, 33.0)
+			and GameScreenScript.hall_entry_origin(27) == Vector2(160.0, 165.0),
+		"F7: entradas em duas colunas (x28 e x160), linhas de 11 px a partir de y=22 (captura hall_names)"
+	)
+	if not _f6_ensure_pack():
+		print("  SKIP  F7 fluxo do Hall (pacote gerado ausente)")
+		return
+	var flow: FlowScript = _f6_flow_to_city(1986, 0, -1)
+	if flow == null:
+		_check(false, "F7: fluxo de cidade inicia")
+		return
+	_check(flow.screen == FlowScript.Screen.CITY_MENU, "F7: fixture começa no menu principal")
+	flow.hall_of_fame = [{"name": "gregory", "solved": 0}, {"name": "nicholas", "solved": 0}]
+	_check(
+		flow.get_hall_of_fame_lines() == PackedStringArray(["gregory", "nicholas"]),
+		"F7: nomes do Hall na ordem do arquivo"
+	)
+	_check(flow.open_hall_of_fame() and flow.hall_of_fame_open, "F7: Hall abre no menu principal")
+	_check(flow.close_hall_of_fame() and not flow.hall_of_fame_open, "F7: qualquer tecla fecha o Hall")
+	_check(not flow.close_hall_of_fame(), "F7: fechar com o Hall fechado não faz nada")
+	flow.city_menu_activate(1)
+	_check(flow.screen == FlowScript.Screen.TRAVEL, "F7: fixture entra no menu de viagem")
+	_check(not flow.open_hall_of_fame(), "F7: fora do menu principal o Hall não abre (não provado)")
+	flow.close_screen()
+
+	var main: Node = MAIN_SCENE.instantiate()
+	root.add_child(main)
+	var game_screen: Control = main.get_node_or_null("GameViewport/GameScreen") as Control
+	if game_screen == null or not bool(main.call("start_game", 1986)):
+		print("  SKIP  F7 cena do Hall (pacote sem dados de programa)")
+		root.remove_child(main)
+		main.free()
+		return
+	var scene_flow: FlowScript = game_screen.get("flow") as FlowScript
+	_send_key(main, KEY_ENTER)
+	for letter: String in ["T", "E", "S", "T"]:
+		_send_key(main, letter.unicode_at(0))
+	_send_key(main, KEY_ENTER)
+	for _page: int in range(4):
+		_send_key(main, KEY_SPACE)
+	_check(scene_flow.state == FlowScript.State.CITY, "F7: teclado chega à cidade")
+	_send_ctrl_key(main, KEY_L)
+	_send_ctrl_key(main, KEY_D)
+	_check(not scene_flow.hall_of_fame_open, "F7: Ctrl-L e Ctrl-D não abrem o Hall")
+	_send_ctrl_key(main, KEY_F)
+	_check(scene_flow.hall_of_fame_open, "F7: Ctrl-F abre o Hall no menu da cidade")
+	_send_key(main, KEY_A)
+	_check(
+		not scene_flow.hall_of_fame_open and scene_flow.screen == FlowScript.Screen.CITY_MENU,
+		"F7: qualquer tecla fecha o Hall e volta ao menu da cidade"
+	)
+	root.remove_child(main)
+	main.free()
 
 
 func _test_f26_warrant_layout() -> void:

@@ -68,6 +68,9 @@ var hall_of_fame: Array = []
 var case_number: int = 1
 var menu_index: int = 0
 var connections_visible: bool = false
+## F7 (§9.11): Hall da Fama aberto por Ctrl-F no menu da cidade. Sobreposição
+## transitória (não é salva); qualquer tecla a fecha e a cidade volta como estava.
+var hall_of_fame_open: bool = false
 var travel_index: int = 0
 var map_index: int = 0
 var warrant_field_index: int = 0
@@ -137,6 +140,7 @@ func start(case_seed: int, cities: Array, p_rng_mode: String = RngFactoryScript.
 	screen = Screen.CITY_MENU
 	menu_index = 0
 	connections_visible = false
+	hall_of_fame_open = false
 	travel_index = 0
 	map_index = 0
 	warrant_field_index = 0
@@ -295,6 +299,24 @@ func get_roster_lines() -> Array[Dictionary]:
 			"cases": solved,
 		})
 	return records
+
+
+## F7 (§9.11, 0x21a00): Ctrl-F só é tratada no menu principal da cidade
+## (`[0x74] > 0` nas capturas `hall_*`, feitas nesse menu). Em outras telas da
+## cidade o comportamento não foi provado e não é aberto aqui.
+func open_hall_of_fame() -> bool:
+	if state != State.CITY or screen != Screen.CITY_MENU:
+		return false
+	hall_of_fame_open = true
+	return true
+
+
+## F7 (§9.11): qualquer tecla fecha o Hall (0x28A8 espera `AX != 0`).
+func close_hall_of_fame() -> bool:
+	if not hall_of_fame_open:
+		return false
+	hall_of_fame_open = false
+	return true
 
 
 func get_hall_of_fame_lines() -> PackedStringArray:
@@ -963,6 +985,7 @@ func _begin_case() -> void:
 	screen = Screen.CITY_MENU
 	menu_index = 0
 	connections_visible = false
+	hall_of_fame_open = false
 	travel_index = 0
 	map_index = 0
 	map_message = ""

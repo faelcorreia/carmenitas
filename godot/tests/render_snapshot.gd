@@ -8,7 +8,8 @@ extends SceneTree
 ##     [--state title|sign_on|assignment|assignment_flash|city|
 ##      city_connections|map_message|warrant_message|travel|
 ##      investigate_blank|warrant_blank|warrant_result|outcome|outcome_chase|
-##      outcome_jail|epilogue_text|epilogue_promotion|next_case|roster]
+##      outcome_jail|epilogue_text|epilogue_promotion|next_case|roster|
+##      hall_empty|hall_names]
 ##
 ## Não usa `--headless`: o renderer dummy não preenche a textura do viewport.
 
@@ -113,6 +114,20 @@ func _render() -> void:
 		flow.call("warrant_compute")
 		if str(flow.get("warrant_message")) == "":
 			printerr("erro: seed %d não gerou mensagem do Interpol" % seed_value)
+			quit(1)
+			return
+	elif state_name == "hall_empty" or state_name == "hall_names":
+		# F7 (§9.11): Hall da Fama aberto por Ctrl-F no menu principal (captura
+		# hall_empty/hall_names). hall_names usa a fixture da captura em memória
+		# (nomes na ordem do arquivo); o HALLFAME.DAT do jogo não é tocado.
+		if not bool(game_screen.call("advance_to_city", "DETECTIVE")):
+			printerr("erro: fluxo não chegou à cidade")
+			quit(1)
+			return
+		if state_name == "hall_names":
+			flow.set("hall_of_fame", _hall_fixture())
+		if not bool(flow.call("open_hall_of_fame")):
+			printerr("erro: Hall da Fama não abriu no menu da cidade")
 			quit(1)
 			return
 	elif state_name == "travel":
@@ -295,6 +310,16 @@ func _roster_fixture() -> Array:
 	for index: int in range(names.size()):
 		roster.append({"name": names[index], "solved": solved[index]})
 	return roster
+
+
+## F7 (§9.11): fixture da captura hall_names (HALLFAME.DAT com contagem 3 e
+## nomes gregory, nicholas, slayerfan nos slots 0..2).
+func _hall_fixture() -> Array:
+	var names: Array = ["gregory", "nicholas", "slayerfan"]
+	var entries: Array = []
+	for name: String in names:
+		entries.append({"name": name, "solved": 0})
+	return entries
 
 
 ## Preenche o computador de mandados com os atributos do suspeito sorteado e

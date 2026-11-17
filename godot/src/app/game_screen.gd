@@ -197,6 +197,17 @@ const ROSTER_HEADER_UNDERLINES: Array = [
 const ROSTER_ROW_FIRST_Y: float = 36.0
 const ROSTER_ROW_STEP_Y: float = 11.0
 const ROSTER_FOOTER_Y: float = 183.0
+## F7 (§9.11, 0x21a00/0x11281): Hall da Fama em tela cheia. Mesma moldura do
+## roster; título centrado; entradas em duas colunas (índice par à esquerda em
+## x=28, ímpar à direita em x=160), linhas de 11 px a partir de y=22.
+const HALL_TITLE_Y: float = 7.0
+const HALL_UNDERLINE_Y: float = 16.0
+const HALL_UNDERLINE_HEIGHT: float = 2.0
+const HALL_EMPTY_Y: float = 95.0
+const HALL_LEFT_X: int = 28
+const HALL_RIGHT_X: int = 160
+const HALL_ROW_FIRST_Y: int = 22
+const HALL_ROW_STEP_Y: int = 11
 
 var pack: PackScript = null
 var flow: FlowScript = null
@@ -432,6 +443,15 @@ func advance_to_city(name_input: String = "DETECTIVE") -> bool:
 func handle_key(event: InputEventKey) -> bool:
 	if not active or flow == null:
 		return false
+	if flow.state == FlowScript.State.CITY and flow.hall_of_fame_open:
+		# F7 (§9.11): o Hall espera qualquer tecla; a tecla é consumida.
+		flow.close_hall_of_fame()
+		queue_redraw()
+		return true
+	if _is_hall_of_fame_key(event):
+		if flow.open_hall_of_fame():
+			queue_redraw()
+			return true
 	if _is_sound_toggle(event):
 		_toggle_sound()
 		return true
@@ -785,6 +805,9 @@ func _draw_assignment() -> void:
 
 
 func _draw_city() -> void:
+	if flow.hall_of_fame_open:
+		_draw_hall_of_fame()
+		return
 	match flow.screen:
 		FlowScript.Screen.TRAVEL:
 			_draw_travel()
@@ -1283,6 +1306,53 @@ func _draw_roster_frame() -> void:
 			CGA_WHITE,
 			true
 		)
+
+
+## F7 (§9.11): Hall da Fama (Ctrl-F). Textos do pacote (0xE24C, 0xE26C, 0xE203);
+## o sublinhado é o do título, medido pela largura do texto como a rotina
+## original (`draw_roster_divider`/`measure_text`).
+func _draw_hall_of_fame() -> void:
+	_draw_roster_frame()
+	var strings: Dictionary = pack.get_program_strings()
+	var title: String = str(strings.get("hall_title", ""))
+	_draw_centered_line_classic(title, ROSTER_TITLE_CENTER_X, HALL_TITLE_Y, CGA_WHITE)
+	var title_width: int = font.measure_line(FontScript.clean_text(title))
+	var title_left: int = int(ROSTER_TITLE_CENTER_X) - int(title_width / 2.0)
+	draw_rect(
+		Rect2(float(title_left), HALL_UNDERLINE_Y, float(title_width), HALL_UNDERLINE_HEIGHT),
+		CGA_MAGENTA,
+		true
+	)
+	var names: PackedStringArray = flow.get_hall_of_fame_lines()
+	if names.is_empty():
+		_draw_centered_line_classic(
+			str(strings.get("hall_empty", "")), ROSTER_TITLE_CENTER_X, HALL_EMPTY_Y, CGA_WHITE
+		)
+	for index: int in range(names.size()):
+		var origin: Vector2 = hall_entry_origin(index)
+		_draw_text_line(names[index], origin.x, origin.y, CGA_WHITE)
+	_draw_centered_line_classic(
+		str(strings.get("hall_continue", "")), ROSTER_TITLE_CENTER_X, ROSTER_FOOTER_Y, CGA_WHITE
+	)
+
+
+## Origem da entrada `index` do Hall: pares à esquerda, ímpares à direita, uma
+## linha a cada dois registros. Pura para os testes.
+static func hall_entry_origin(index: int) -> Vector2:
+	var column_x: int = HALL_LEFT_X if index % 2 == 0 else HALL_RIGHT_X
+	var row_y: int = HALL_ROW_FIRST_Y + HALL_ROW_STEP_Y * (index / 2)
+	return Vector2(float(column_x), float(row_y))
+
+
+func _is_hall_of_fame_key(event: InputEventKey) -> bool:
+	if not event.ctrl_pressed or flow.state != FlowScript.State.CITY:
+		return false
+	if flow.screen != FlowScript.Screen.CITY_MENU:
+		return false
+	var code: int = int(event.keycode)
+	if code == 0:
+		code = int(event.physical_keycode)
+	return code == KEY_F
 
 
 ## Etapas 0..2: P2 é o mapa sem seleção; P3 tem a frase, a perseguição ou a

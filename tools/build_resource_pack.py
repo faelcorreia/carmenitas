@@ -176,6 +176,13 @@ PROGRAM_STRINGS = {
     "roster_rank": 0xE2A6,
     "roster_cases": 0xE21E,
     "roster_continue": 0xE203,
+    # F7 (`reference/screens-1986.md` §9.11): tela do Hall da Fama (Ctrl-F).
+    # Título "Interpol Detective Hall of Fame" (0xE24C), vazio "The Hall of Fame
+    # is empty." (0xE26C) e rodapé "Press any key to continue." (0xE203, o
+    # mesmo texto do roster; chave própria para a tela do Hall).
+    "hall_title": 0xE24C,
+    "hall_empty": 0xE26C,
+    "hall_continue": 0xE203,
     "menu_depart": 0xFB0C,
     "menu_investigate": 0xFB1C,
     "menu_interpol": 0xFB28,
