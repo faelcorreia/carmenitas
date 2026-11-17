@@ -8,6 +8,10 @@ para a propria copia (por exemplo `wiwics/` ou
 esses arquivos e escreve o pacote em `godot/assets/generated/` (ignorado pelo
 git) ou no diretorio indicado por `--out`.
 
+O manifest grava em `source.root` apenas o identificador estavel da variante
+(`original-1986-cga`), nunca o caminho da copia local, para que a saida seja
+reproduzivel entre maquinas e diretorios de origem diferentes.
+
 Saida (todas as escritas sao deterministicas, sem timestamp):
 
     <out>/
@@ -64,6 +68,10 @@ import unpack_carmen  # noqa: E402
 
 FORMAT_ID = "carmen-sandiego-1986-resource-pack"
 FORMAT_VERSION = 1
+# Identificador estavel da variante; nunca gravar o caminho absoluto da copia
+# local no manifest, senao a saida deixa de ser reproduzivel entre maquinas
+# (mesmo modelo de `carmen_audio_1990.SOURCE_ID`).
+SOURCE_ID = "original-1986-cga"
 DEFAULT_OUT = ROOT / "godot" / "assets" / "generated"
 DEFAULT_AUDIO_1990_OUT = DEFAULT_OUT / "audio-1990"
 DEFAULT_AUDIO_1992_OUT = DEFAULT_OUT / "audio-1992"
@@ -913,7 +921,7 @@ def build_pack(source: Path, out: Path) -> dict:
         "generator": "tools/build_resource_pack.py",
         "source": {
             "kind": "1986",
-            "root": str(source.resolve()),
+            "root": SOURCE_ID,
             "files": source_files,
         },
         "counts": counts,

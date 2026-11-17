@@ -101,8 +101,10 @@ Detalhes:
   aleatórios). Formato e endereços em `reference/audio/README.md`.
 - `manifest.json`:
   - `format` = `carmen-sandiego-1986-resource-pack`, `format_version` = 1;
-  - `source.root` e `source.files[]` com tamanho e SHA-256 de cada `.CIT` e
-    do `CARMEN.DAT` usados;
+  - `source.root` = identificador estável da variante
+    (`original-1986-cga`, como `enhanced-1990-vga`/`deluxe-1992-vga` nos packs
+    de áudio), nunca o diretório da cópia local; `source.files[]` com tamanho
+    e SHA-256 de cada `.CIT` e do `CARMEN.DAT` usados;
   - `counts` (cidades, PNGs, registros/imagens/aliases de `CARMEN.DAT`,
     arquivos de saída e, com `CARMEN.EXE`, glifos/ranks/suspeitos e
     cues/grupos de som);
@@ -113,7 +115,8 @@ O pack 1990 tem um `manifest.json` separado dentro de `audio-1990/`,
 descrito acima; ele não entra no manifest 1986.
 
 Todas as escritas são determinísticas e sem timestamp: duas execuções com o
-mesmo `--source` produzem árvores de arquivos byte a byte idênticas. Se o
+mesmo `--source` (ou com cópias idênticas em diretórios diferentes) produzem
+árvores de arquivos byte a byte idênticas. Se o
 `--out` já contém um pacote gerado por este conversor, as pastas `cities/`,
 `resources/` e `data/` são recriadas; arquivos alheios não são tocados. Um
 diretório de saída não vazio sem manifest deste conversor é recusado.

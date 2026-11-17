@@ -507,7 +507,7 @@ class BuildResourcePackTest(unittest.TestCase):
             manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(manifest["format"], converter.FORMAT_ID)
             self.assertEqual(manifest["format_version"], converter.FORMAT_VERSION)
-            self.assertEqual(manifest["source"]["root"], str(source.resolve()))
+            self.assertEqual(manifest["source"]["root"], converter.SOURCE_ID)
             self.assertEqual(
                 manifest["counts"],
                 {
@@ -629,6 +629,30 @@ class BuildResourcePackTest(unittest.TestCase):
                 if path.is_file()
             }
             self.assertEqual(second_hashes, first_hashes)
+
+    def test_manifest_is_independent_of_source_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source_a = root / "copia-a" / "source"
+            source_b = root / "copia-b" / "outra-pasta"
+            out_a = root / "pack-a"
+            out_b = root / "pack-b"
+            write_synthetic_source(source_a)
+            write_synthetic_source(source_b)
+
+            first = run_tool(source_a, out_a)
+            second = run_tool(source_b, out_b)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertEqual(second.returncode, 0, second.stderr)
+
+            manifest_a = (out_a / "manifest.json").read_bytes()
+            manifest_b = (out_b / "manifest.json").read_bytes()
+            self.assertEqual(manifest_a, manifest_b)
+            self.assertEqual(
+                json.loads(manifest_a)["source"]["root"],
+                converter.SOURCE_ID,
+            )
+            self.assertNotIn(str(root), manifest_a.decode("utf-8"))
 
     def test_fails_with_clear_message_when_source_is_missing(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
