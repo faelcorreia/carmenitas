@@ -31,7 +31,8 @@ const OUTCOME_STAGE_COUNT: int = 3
 ## não o mostra e a página é desenhada como tela cheia em game_screen.gd.
 const OUTCOME_PAGE_ROSTER: String = "\u0001ROSTER"
 ## F30 (§9.10): `DETECTIV.DAT` tem 13 registros de 0x16 (0x120 bytes com o
-## contador); a página do roster não desenha mais que isso.
+## contador); a página do roster não desenha mais que isso. F33 (§9.11): o
+## sign-on usa o mesmo limite para recusar o 14.º registro (`CMP SI,0x0D`).
 const ROSTER_MAX_LINES: int = 13
 
 const DEFAULT_SEED: int = 1986
@@ -74,6 +75,16 @@ var hall_of_fame_open: bool = false
 ## F30b (§9.11): página do roster aberta por Ctrl-L no menu da cidade. Também é
 ## sobreposição transitória (não é salva) e qualquer tecla a fecha (0x219c5).
 var roster_open: bool = false
+## F33 (§9.11): papel impresso no sign-on (0x0588), em ordem. Cada item é a
+## chave de um texto do pacote: as recusas 0xE444/0xE7C0 e o prompt 0xE4E3.
+## O original acumula as chamadas no papel; só a entrada no sign-on o limpa.
+var sign_on_paper: Array[String] = []
+## F33 (§9.11): o ramo do Hall (0x21754) chama 0x1a51 e espera qualquer tecla
+## antes de voltar ao prompt. O ramo do roster cheio (0x2179a) não espera.
+var sign_on_waiting_key: bool = false
+## F33 (§9.11): depois da recusa o line edit recomeça em DI=0 (0x2062F), mas o
+## buffer 0x196 não é limpo: o primeiro caractere sobrescreve o nome preservado.
+var sign_on_input_fresh: bool = false
 var travel_index: int = 0
 var map_index: int = 0
 var warrant_field_index: int = 0
@@ -145,6 +156,9 @@ func start(case_seed: int, cities: Array, p_rng_mode: String = RngFactoryScript.
 	connections_visible = false
 	hall_of_fame_open = false
 	roster_open = false
+	sign_on_paper.clear()
+	sign_on_waiting_key = false
+	sign_on_input_fresh = false
 	travel_index = 0
 	map_index = 0
 	warrant_field_index = 0
@@ -208,11 +222,15 @@ func advance_to_sign_on() -> bool:
 	if state != State.TITLE:
 		return false
 	state = State.SIGN_ON
+	# F33 (§9.11): 0x216bd (0x051e) limpa o papel ao entrar no sign-on.
+	sign_on_paper.clear()
+	sign_on_waiting_key = false
+	sign_on_input_fresh = false
 	return true
 
 
 func type_character(character: String) -> bool:
-	if state != State.SIGN_ON or detective_name.length() >= MAX_NAME_LENGTH:
+	if state != State.SIGN_ON:
 		return false
 	if character.length() != 1:
 		return false
@@ -221,13 +239,20 @@ func type_character(character: String) -> bool:
 	var is_digit: bool = code >= 48 and code <= 57
 	if not (is_letter or is_digit or character == " "):
 		return false
+	# F33 (§9.11): o line edit recomeça em DI=0 depois da recusa; o primeiro
+	# caractere sobrescreve o buffer preservado (o resto do buffer não conta).
+	if sign_on_input_fresh:
+		detective_name = ""
+		sign_on_input_fresh = false
+	if detective_name.length() >= MAX_NAME_LENGTH:
+		return false
 	# O original ecoa o caractere como digitado (captura autentica: "test").
 	detective_name += character
 	return true
 
 
 func backspace_name() -> bool:
-	if state != State.SIGN_ON or detective_name.is_empty():
+	if state != State.SIGN_ON or sign_on_input_fresh or detective_name.is_empty():
 		return false
 	detective_name = detective_name.substr(0, detective_name.length() - 1)
 	return true
@@ -240,10 +265,42 @@ func submit_name() -> bool:
 	if trimmed.is_empty():
 		return false
 	detective_name = trimmed
+	sign_on_input_fresh = false
+	# F33 (§9.11, asm 0x21736): nome já na Hall da Fama é recusado com 0xE444;
+	# 0x21754 chama 0x1a51 (espera qualquer tecla) e depois volta ao prompt.
+	if _name_in_hall_of_fame(detective_name):
+		_refuse_sign_on("sign_on_famous", true)
+		return false
+	# F33 (§9.11, asm 0x2178F): criar registro novo com 13 no roster é recusado
+	# com 0xE7C0 e volta ao prompt (0x16C7), sem esperar tecla.
+	if _find_roster_index(detective_name) < 0 and roster.size() >= ROSTER_MAX_LINES:
+		_refuse_sign_on("sign_on_files_full", false)
+		return false
 	_adopt_detective()
 	_build_pages()
 	page_index = 0
 	state = State.ASSIGNMENT
+	return true
+
+
+## F33 (§9.11): imprime a recusa no papel. O ramo do roster cheio volta ao
+## prompt na hora; o do Hall só depois de 0x1a51 (`dismiss_sign_on_notice`).
+func _refuse_sign_on(notice_key: String, waits_key: bool) -> void:
+	sign_on_paper.append(notice_key)
+	sign_on_waiting_key = waits_key
+	sign_on_input_fresh = true
+	if not waits_key:
+		sign_on_paper.append("sign_on_prompt")
+
+
+## F33 (§9.11, asm 0x1a51): qualquer tecla no aviso do Hall imprime o prompt e
+## volta ao line edit. O nome recusado continua no buffer (`detective_name`).
+func dismiss_sign_on_notice() -> bool:
+	if state != State.SIGN_ON or not sign_on_waiting_key:
+		return false
+	sign_on_waiting_key = false
+	sign_on_paper.append("sign_on_prompt")
+	sign_on_input_fresh = true
 	return true
 
 
@@ -684,6 +741,9 @@ func return_to_title() -> void:
 	outcome_pages.clear()
 	outcome_page_index = 0
 	_outcome_applied = false
+	sign_on_paper.clear()
+	sign_on_waiting_key = false
+	sign_on_input_fresh = false
 
 
 func get_case_number() -> int:
@@ -959,6 +1019,18 @@ func _find_roster_index(name_value: String) -> int:
 		if str((value as Dictionary).get("name", "")).to_upper() == wanted:
 			return index
 	return -1
+
+
+## F33 (§9.11, asm 0x21736/0x3945): a Hall da Fama compara o nome como o
+## roster — sem diferenciar maiúsculas (a captura digita "TEST" para "test").
+func _name_in_hall_of_fame(name_value: String) -> bool:
+	var wanted: String = name_value.to_upper()
+	for entry_value: Variant in hall_of_fame:
+		if typeof(entry_value) != TYPE_DICTIONARY:
+			continue
+		if str((entry_value as Dictionary).get("name", "")).to_upper() == wanted:
+			return true
+	return false
 
 
 ## Cidade, suspeito (sem Carmen) e tesouro; depois o checkpoint do caso.

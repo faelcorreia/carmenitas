@@ -10,7 +10,7 @@ extends SceneTree
 ##      investigate_blank|warrant_blank|warrant_result|outcome|outcome_chase|
 ##      outcome_jail|epilogue_text|epilogue_promotion|next_case|roster|
 ##      hall_empty|hall_names|roster_current|roster_two_digits|
-##      roster_long_name]
+##      roster_long_name|signon_roster_full|signon_hall_name]
 ##
 ## Não usa `--headless`: o renderer dummy não preenche a textura do viewport.
 
@@ -142,6 +142,23 @@ func _render() -> void:
 		flow.set("roster", _roster_city_fixture(state_name))
 		if not bool(flow.call("open_roster")):
 			printerr("erro: roster não abriu no menu da cidade")
+			quit(1)
+			return
+	elif state_name in ["signon_roster_full", "signon_hall_name"]:
+		# F33 (§9.11): recusas do sign-on. A fixture entra só na memória do
+		# fluxo (DETECTIV/HALLFAME do jogo não são tocados): 13 registros no
+		# roster ou "test" na Hall. O nome digitado é o das capturas.
+		flow.call("advance_to_sign_on")
+		var typed_name: String = "newcomer"
+		if state_name == "signon_roster_full":
+			flow.set("roster", _roster_city_fixture(state_name))
+		else:
+			typed_name = "TEST"
+			flow.set("hall_of_fame", _hall_signon_fixture())
+		for index: int in range(typed_name.length()):
+			flow.call("type_character", typed_name.substr(index, 1))
+		if bool(flow.call("submit_name")):
+			printerr("erro: sign-on aceitou a recusa (%s)" % state_name)
 			quit(1)
 			return
 	elif state_name == "travel":
@@ -343,6 +360,8 @@ func _hall_fixture() -> Array:
 ## - roster_two_digits: casos do slot 1 = 10 e do slot 2 = 12, nomes iguais;
 ## - roster_long_name: sign-on cria o 12.º registro, gravado com 16 letras
 ##   ("abcdefghijklmnopqrs" digitado; o original guarda "abcdefghijklmnop").
+## - signon_roster_full: contagem 13 com "fill12"/"fill13" nos slots 11 e 12
+##   (0 casos); o 14.º registro é recusado.
 func _roster_city_fixture(state_name: String) -> Array:
 	var roster: Array = _roster_fixture()
 	if state_name == "roster_two_digits":
@@ -350,7 +369,19 @@ func _roster_city_fixture(state_name: String) -> Array:
 		(roster[2] as Dictionary)["solved"] = 12
 	elif state_name == "roster_long_name":
 		roster.append({"name": "abcdefghijklmnop", "solved": 0})
+	elif state_name == "signon_roster_full":
+		roster.append({"name": "fill12", "solved": 0})
+		roster.append({"name": "fill13", "solved": 0})
 	return roster
+
+
+## F33 (§9.11): fixture da captura signon_hall_name (HALLFAME.DAT com contagem
+## 3 e "test" no slot 0, seguido de gregory e nicholas).
+func _hall_signon_fixture() -> Array:
+	var entries: Array = []
+	for name: String in ["test", "gregory", "nicholas"]:
+		entries.append({"name": name, "solved": 0})
+	return entries
 
 
 ## Preenche o computador de mandados com os atributos do suspeito sorteado e

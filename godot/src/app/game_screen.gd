@@ -34,6 +34,10 @@ const TOUCH_ROWS: Array = [
 const PANEL_CORNER_INSETS: Array = [6, 3, 2, 1, 1, 1, 0]
 const CLASSIC_HEADER_CENTER_X: int = 88
 const SIGN_ON_PROMPT_WRAP_WIDTH: int = 116
+## F33 (§9.11): quebra do papel do sign-on. As capturas mostram "detectives on"
+## e "identify yourself:" (104 px) inteiros, mas "detectives on file" (105 px)
+## quebrado: o limite efetivo é 105 px.
+const SIGN_ON_PAPER_WRAP_WIDTH: int = 105
 ## Centro do widget do painel direito (P4): interior x=160..299, largura 140,
 ## então o renderizador centraliza por `x + largura/2 = 230` (F10a §5).
 const CLASSIC_RIGHT_CENTER_X: int = 230
@@ -458,6 +462,12 @@ func handle_key(event: InputEventKey) -> bool:
 		flow.close_roster()
 		queue_redraw()
 		return true
+	if flow.state == FlowScript.State.SIGN_ON and flow.sign_on_waiting_key:
+		# F33 (§9.11): 0x1a51 espera qualquer tecla depois da recusa do Hall.
+		flow.dismiss_sign_on_notice()
+		_play_cue("key_beep")
+		queue_redraw()
+		return true
 	if _is_hall_of_fame_key(event):
 		if flow.open_hall_of_fame():
 			queue_redraw()
@@ -523,6 +533,11 @@ func handle_touch(local_position: Vector2, is_real_touch: bool = true) -> bool:
 		return false
 	_notify_audio_interaction()
 	_sound_status = ""
+	if flow.state == FlowScript.State.SIGN_ON and flow.sign_on_waiting_key:
+		# F33 (§9.11): qualquer tecla (aqui, toque) dispensa o aviso do Hall.
+		flow.dismiss_sign_on_notice()
+		queue_redraw()
+		return true
 	if _options_open:
 		_handle_options_touch(local_position)
 		return true
@@ -711,7 +726,14 @@ func _draw_sign_on() -> void:
 	_draw_centered_line_classic(
 		flow.get_header_time_text(), float(CLASSIC_HEADER_CENTER_X), 18.0, CGA_WHITE
 	)
-	_draw_sign_on_prompt()
+	if flow.sign_on_paper.is_empty():
+		_draw_sign_on_prompt()
+	else:
+		# F33 (§9.11): recusas do sign-on (0xE444/0xE7C0) no mesmo papel de 11
+		# linhas do terminal (topo y=33, última linha em y=134).
+		_draw_sign_on_paper()
+	if flow.sign_on_waiting_key:
+		_draw_wait_continue_footer()
 	if _touch_mode:
 		_draw_touch_keyboard()
 
@@ -765,6 +787,59 @@ func _draw_sign_on_prompt() -> void:
 	_draw_sign_on_cursor(30 + font.measure_line(typed))
 
 
+## F33 (§9.11): papel do sign-on com as recusas do 0x0588. O papel acumula as
+## chamadas em ordem (mensagem e, quando o original volta ao prompt, 0xE4E3).
+## As 11 últimas linhas ficam visíveis (topo y=33); as mais antigas saem pelo
+## topo, como no papel do terminal (F26/F27). A linha de entrada recomeça
+## vazia (0x2062F começa em DI=0), com o cursor em x=30.
+func _draw_sign_on_paper() -> void:
+	var lines: Array = []
+	for key: String in flow.sign_on_paper:
+		lines.append_array(
+			_sign_on_paper_lines(str(pack.get_program_strings().get(key, "")))
+		)
+	var layout: Dictionary = warrant_paper_layout(lines.size())
+	draw_rect(layout.get("paper", Rect2()) as Rect2, CGA_WHITE, true)
+	var dropped: int = int(layout.get("dropped", 0))
+	var line_y: Array = layout.get("line_y", []) as Array
+	var shown: int = mini(line_y.size(), lines.size() - dropped)
+	for index: int in range(shown):
+		_draw_text_line(
+			str(lines[dropped + index]), WARRANT_TEXT_X, float(line_y[index]), CGA_BLACK
+		)
+	var typed: String = "" if flow.sign_on_input_fresh else flow.detective_name
+	_draw_text_line(typed, 30.0, 144.0, CGA_BLACK)
+	_draw_sign_on_cursor(30 + font.measure_line(typed))
+
+
+## F33 (§9.11): quebra um texto impresso no papel do sign-on. Cada `\r` fecha
+## uma linha (o `\r` final só termina a última, sem criar linha vazia); linhas
+## vazias intermediárias são preservadas (separadores das mensagens 0xE444 e
+## 0xE7C0). Bytes de pausa >= 0x80 saem por `clean_text`.
+func _sign_on_paper_lines(raw: String) -> Array:
+	var lines: Array = []
+	var parts: PackedStringArray = FontScript.clean_text(raw).split("\r", true)
+	if parts.size() > 0 and parts[parts.size() - 1].is_empty():
+		parts.remove_at(parts.size() - 1)
+	for part: String in parts:
+		lines.append_array(font.wrap_text(part, SIGN_ON_PAPER_WRAP_WIDTH))
+	return lines
+
+
+## Rodapé "Press any key / to continue." em P4 (x=230, y=163/173), comum à
+## atribuição e à espera de tecla do Hall (0x1a51).
+func _draw_wait_continue_footer() -> void:
+	var continue_text: String = str(pack.get_program_strings().get("wait_continue", ""))
+	var continue_lines: PackedStringArray = continue_text.split("\r", false)
+	for index: int in range(continue_lines.size()):
+		_draw_centered_line_classic(
+			continue_lines[index],
+			float(CLASSIC_RIGHT_CENTER_X),
+			163.0 + float(index) * float(font.line_height),
+			CGA_WHITE
+		)
+
+
 ## Cursor de entrada do sign-on: moldura preta de 8 px de largura em x, com
 ## topo em y=144, laterais e barra central (x+3..x+4) até y=153 (a base
 ## coincide com o fim da caixa). Medido em `signon.png`/`signon_typed.png`.
@@ -807,15 +882,7 @@ func _draw_assignment() -> void:
 			CGA_BLACK
 		)
 	_draw_sign_on_cursor(30)
-	var continue_text: String = str(pack.get_program_strings().get("wait_continue", ""))
-	var continue_lines: PackedStringArray = continue_text.split("\r", false)
-	for index: int in range(continue_lines.size()):
-		_draw_centered_line_classic(
-			continue_lines[index],
-			float(CLASSIC_RIGHT_CENTER_X),
-			163.0 + float(index) * float(font.line_height),
-			CGA_WHITE
-		)
+	_draw_wait_continue_footer()
 
 
 func _draw_city() -> void:

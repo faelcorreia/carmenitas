@@ -65,6 +65,7 @@ func _run_tests() -> void:
 	_test_f30_roster_page()
 	_test_f7_hall_of_fame()
 	_test_f30b_roster_screen()
+	_test_f33_signon_refusals()
 	_test_f6_case_engine()
 	_test_f6_flow_case_loop()
 	_test_f11_golden_vectors()
@@ -3762,6 +3763,145 @@ func _test_f30b_roster_screen() -> void:
 	_check(not scene_flow.roster_open, "F30b: Ctrl-L com o roster aberto também fecha (qualquer tecla)")
 	root.remove_child(main)
 	main.free()
+
+
+func _test_f33_signon_refusals() -> void:
+	_section("F33 sign-on: 14.º registro, Hall e caminho feliz")
+	_check(FlowScript.ROSTER_MAX_LINES == 13, "F33: ROSTER_MAX_LINES é 13 (0x0D)")
+	if not _f6_ensure_pack():
+		print("  SKIP  F33 fluxo do sign-on (pacote gerado ausente)")
+		return
+	var strings: Dictionary = _f6_pack.get_program_strings()
+	_check(
+		str(strings.get("sign_on_files_full", "")).contains("Interpol files are full.")
+			and str(strings.get("sign_on_files_full", "")).contains("delete (use CTRL-D)"),
+		"F33: mensagem 0xE7C0 vem do pacote"
+	)
+	_check(
+		str(strings.get("sign_on_famous", "")).contains("You're a famous Ace Detective!")
+			and str(strings.get("sign_on_famous", "")).contains("assumed name."),
+		"F33: mensagem 0xE444 vem do pacote"
+	)
+	var source: String = FileAccess.get_file_as_string("res://src/app/game_screen.gd")
+	_check(
+		not source.contains("Interpol files are full.")
+			and not source.contains("You're a famous Ace Detective!"),
+		"F33: nenhuma das mensagens é literal no código"
+	)
+
+	var flow: FlowScript = _f33_sign_on_flow()
+	if flow == null:
+		_check(false, "F33: fluxo do sign-on inicia")
+		return
+	for index: int in range(11):
+		flow.roster.append({"name": "R%02d" % index, "solved": 0})
+	flow.roster.append({"name": "fill12", "solved": 0})
+	flow.roster.append({"name": "fill13", "solved": 0})
+	var full_roster: Array = flow.roster.duplicate(true)
+	for index: int in range("newcomer".length()):
+		flow.type_character("newcomer".substr(index, 1))
+	_check(not flow.submit_name(), "F33: 14.º registro recusado (0x2178F)")
+	_check(
+		flow.state == FlowScript.State.SIGN_ON,
+		"F33: recusa do roster volta ao prompt"
+	)
+	_check(
+		flow.roster == full_roster and flow.roster.size() == FlowScript.ROSTER_MAX_LINES,
+		"F33: recusa do roster não cria o 14.º registro"
+	)
+	_check(
+		flow.sign_on_paper == ["sign_on_files_full", "sign_on_prompt"],
+		"F33: papel do 0xE7C0 traz a mensagem e o prompt (0x16C7)"
+	)
+	_check(not flow.sign_on_waiting_key, "F33: 0xE7C0 não espera tecla (0x2179A)")
+	_check(
+		flow.detective_name == "newcomer" and flow.sign_on_input_fresh,
+		"F33: buffer preservado; o line edit recomeça vazio (DI=0)"
+	)
+	flow.type_character("Z")
+	_check(
+		flow.detective_name == "Z" and not flow.sign_on_input_fresh,
+		"F33: o primeiro caractere sobrescreve o buffer preservado (0x2062F)"
+	)
+
+	var hall_flow: FlowScript = _f33_sign_on_flow()
+	if hall_flow == null:
+		_check(false, "F33: fluxo do Hall inicia")
+		return
+	hall_flow.hall_of_fame = [
+		{"name": "test", "solved": 0},
+		{"name": "gregory", "solved": 0},
+		{"name": "nicholas", "solved": 0},
+	]
+	for index: int in range("TEST".length()):
+		hall_flow.type_character("TEST".substr(index, 1))
+	_check(not hall_flow.submit_name(), "F33: nome já na Hall é recusado (0x21736)")
+	_check(
+		hall_flow.state == FlowScript.State.SIGN_ON and hall_flow.roster.is_empty(),
+		"F33: recusa do Hall não cria registro e volta ao sign-on"
+	)
+	_check(
+		hall_flow.sign_on_paper == ["sign_on_famous"],
+		"F33: papel do Hall traz a mensagem 0xE444"
+	)
+	_check(hall_flow.sign_on_waiting_key, "F33: Hall espera qualquer tecla (0x1A51)")
+	_check(
+		hall_flow.detective_name == "TEST" and hall_flow.sign_on_input_fresh,
+		"F33: nome da recusa do Hall preservado no buffer"
+	)
+	_check(
+		hall_flow.dismiss_sign_on_notice() and not hall_flow.sign_on_waiting_key,
+		"F33: qualquer tecla dispensa o aviso do Hall"
+	)
+	_check(
+		hall_flow.sign_on_paper == ["sign_on_famous", "sign_on_prompt"]
+			and hall_flow.state == FlowScript.State.SIGN_ON,
+		"F33: depois da tecla o prompt volta ao papel"
+	)
+	_check(
+		not hall_flow.dismiss_sign_on_notice(),
+		"F33: dispensar sem aviso pendente não faz nada"
+	)
+
+	var happy: FlowScript = _f33_sign_on_flow()
+	if happy == null:
+		_check(false, "F33: fluxo do caminho feliz inicia")
+		return
+	for index: int in range("DETECTIVE".length()):
+		happy.type_character("DETECTIVE".substr(index, 1))
+	_check(happy.submit_name(), "F33: caminho feliz continua aceitando o nome")
+	_check(
+		happy.state == FlowScript.State.ASSIGNMENT
+			and happy.roster.size() == 1
+			and str((happy.roster[0] as Dictionary).get("name", "")) == "DETECTIVE",
+		"F33: caminho feliz cria o registro e chega à atribuição"
+	)
+
+	var existing: FlowScript = _f33_sign_on_flow()
+	if existing == null:
+		_check(false, "F33: fluxo de nome existente inicia")
+		return
+	existing.roster = [{"name": "TEST", "solved": 5}]
+	for index: int in range("test".length()):
+		existing.type_character("test".substr(index, 1))
+	_check(
+		existing.submit_name() and existing.roster.size() == 1,
+		"F33: nome já no roster é adotado, sem duplicar"
+	)
+
+
+## F33 (§9.11): fluxo parado no sign-on, sem tocar em saves.
+func _f33_sign_on_flow() -> FlowScript:
+	if not _f6_ensure_pack():
+		return null
+	var flow: FlowScript = FlowScript.new()
+	flow.configure(_f6_pack.load_program_data())
+	flow.set_case_data(_f6_city_map)
+	if not flow.start(1986, _f6_pack.get_cities()):
+		return null
+	if not flow.advance_to_sign_on():
+		return null
+	return flow
 
 
 func _test_f26_warrant_layout() -> void:
