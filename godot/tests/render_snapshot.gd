@@ -10,7 +10,8 @@ extends SceneTree
 ##      investigate_blank|warrant_blank|warrant_result|outcome|outcome_chase|
 ##      outcome_jail|epilogue_text|epilogue_promotion|next_case|roster|
 ##      hall_empty|hall_names|roster_current|roster_two_digits|
-##      roster_long_name|signon_roster_full|signon_hall_name]
+##      roster_long_name|signon_roster_full|signon_hall_name|
+##      ctrl_d_menu|ctrl_d_menu_move|ctrl_d_menu_after_delete|ctrl_d_menu_empty]
 ##
 ## Não usa `--headless`: o renderer dummy não preenche a textura do viewport.
 
@@ -142,6 +143,32 @@ func _render() -> void:
 		flow.set("roster", _roster_city_fixture(state_name))
 		if not bool(flow.call("open_roster")):
 			printerr("erro: roster não abriu no menu da cidade")
+			quit(1)
+			return
+	elif state_name in ["ctrl_d_menu", "ctrl_d_menu_move", "ctrl_d_menu_after_delete", "ctrl_d_menu_empty"]:
+		# F9 (§9.11): menu CTRL-D aberto pelo caminho do jogador (Ctrl-D). A
+		# fixture é só em memória; o DETECTIV.DAT do jogo não é tocado. O menu
+		# vazio é aberto com o roster já sem registros (captura ctrl_d_menu_empty).
+		if not bool(game_screen.call("advance_to_city", "test")):
+			printerr("erro: fluxo não chegou à cidade")
+			quit(1)
+			return
+		if state_name == "ctrl_d_menu_empty":
+			flow.set("roster", [])
+		else:
+			flow.set("roster", _roster_city_fixture("roster_current"))
+		_send_ctrl_key(main, KEY_D)
+		if state_name == "ctrl_d_menu_move":
+			_send_key(main, KEY_DOWN)
+		elif state_name == "ctrl_d_menu_after_delete":
+			_send_key(main, KEY_ENTER)
+		# Confere que o painel/menu ficou aberto e, no apagar, que a barra saiu.
+		if not bool(flow.get("roster_delete_open")):
+			printerr("erro: menu CTRL-D fechou antes do snapshot")
+			quit(1)
+			return
+		if state_name == "ctrl_d_menu_after_delete" and not bool(flow.get("roster_delete_bar_hidden")):
+			printerr("erro: a barra voltou depois de apagar")
 			quit(1)
 			return
 	elif state_name in ["signon_roster_full", "signon_hall_name"]:
@@ -490,6 +517,23 @@ func _bfs_path(adjacency: Array, start: int, goal: int) -> Array:
 				return path
 			queue.append(neighbor)
 	return []
+
+
+## Encaminha uma tecla pelo mesmo `_input` da cena principal (caminho do
+## jogador).
+func _send_key(main: Node, keycode: int) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.pressed = true
+	event.keycode = keycode
+	main.call("_input", event)
+
+
+func _send_ctrl_key(main: Node, keycode: int) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.pressed = true
+	event.ctrl_pressed = true
+	event.keycode = keycode
+	main.call("_input", event)
 
 
 ## Remove recursivamente o diretório isolado de saves dos snapshots.

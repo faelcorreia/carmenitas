@@ -206,6 +206,13 @@ const ROSTER_HEADER_UNDERLINES: Array = [
 const ROSTER_ROW_FIRST_Y: float = 36.0
 const ROSTER_ROW_STEP_Y: float = 11.0
 const ROSTER_FOOTER_Y: float = 183.0
+## F9 (§9.11, DS:0xdf99 = {35,14,11,132}): barra de seleção do menu CTRL-D.
+## O rect do original é y0=35, x1=14 (×2 = 28), passo 11 e largura 132 (×2 =
+## 264 px); a barra cobre y35..45, x28..291. O texto da linha fica em preto.
+const ROSTER_BAR_FIRST_Y: float = 35.0
+const ROSTER_BAR_HEIGHT: float = 11.0
+const ROSTER_BAR_X: float = 28.0
+const ROSTER_BAR_WIDTH: float = 264.0
 ## F7 (§9.11, 0x21a00/0x11281): Hall da Fama em tela cheia. Mesma moldura do
 ## roster; título centrado; entradas em duas colunas (índice par à esquerda em
 ## x=28, ímpar à direita em x=160), linhas de 11 px a partir de y=22.
@@ -462,6 +469,12 @@ func handle_key(event: InputEventKey) -> bool:
 		flow.close_roster()
 		queue_redraw()
 		return true
+	if flow.state == FlowScript.State.CITY and flow.roster_delete_open:
+		# F9 (§9.11): menu CTRL-D (0x210dc/0x234dc). A tecla é sempre consumida;
+		# só ENTER/ESC/setas/espaço têm efeito.
+		_handle_roster_delete_key(event)
+		queue_redraw()
+		return true
 	if flow.state == FlowScript.State.SIGN_ON and flow.sign_on_waiting_key:
 		# F33 (§9.11): 0x1a51 espera qualquer tecla depois da recusa do Hall.
 		flow.dismiss_sign_on_notice()
@@ -474,6 +487,10 @@ func handle_key(event: InputEventKey) -> bool:
 			return true
 	if _is_roster_key(event):
 		if flow.open_roster():
+			queue_redraw()
+			return true
+	if _is_roster_delete_key(event):
+		if flow.open_roster_delete():
 			queue_redraw()
 			return true
 	if _is_sound_toggle(event):
@@ -892,6 +909,11 @@ func _draw_city() -> void:
 	if flow.roster_open:
 		# F30b (§9.11): Ctrl-L reusa a página do roster do epílogo (F30).
 		_draw_roster_screen()
+		return
+	if flow.roster_delete_open:
+		# F9 (§9.11): menu CTRL-D (0x210dc) = a mesma página do roster com o
+		# rodapé 0xE225 e a barra de seleção; vazio = 0xE28D + 0xE203.
+		_draw_roster_delete_menu()
 		return
 	match flow.screen:
 		FlowScript.Screen.TRAVEL:
@@ -1354,10 +1376,25 @@ static func roster_cases_x(text_width: int) -> float:
 	return ROSTER_CASES_CENTER_X - float(int(text_width / 2.0))
 
 
+## Barra de seleção do menu CTRL-D para a linha 1-based `index`: y =
+## 35 + 11·(index−1), x28..291 (264 px). Pura para os testes; a captura
+## ctrl_d_menu_move tem a 2.ª linha em y46..56.
+static func roster_bar_rect(index: int) -> Rect2:
+	return Rect2(
+		ROSTER_BAR_X,
+		ROSTER_BAR_FIRST_Y + ROSTER_ROW_STEP_Y * float(index - 1),
+		ROSTER_BAR_WIDTH,
+		ROSTER_BAR_HEIGHT
+	)
+
+
 ## Página do roster (26_9, F30 §9.10): tela cheia, sem o chrome da cidade. A
 ## moldura é desenhada linha a linha por causa dos cantos recortados; o texto
 ## usa a posição medida na captura (títulos centrados, colunas fixas).
-func _draw_roster_screen() -> void:
+## F9 (§9.11): o menu CTRL-D reusa a mesma página com `footer_key` 0xE225 (ou
+## nenhum rodapé depois de apagar) e a barra de seleção em `highlight_index`
+## (1-based; 0 = sem barra).
+func _draw_roster_screen(footer_key: String = "roster_continue", highlight_index: int = 0) -> void:
 	_draw_roster_frame()
 	var strings: Dictionary = pack.get_program_strings()
 	_draw_centered_line_classic(
@@ -1375,15 +1412,41 @@ func _draw_roster_screen() -> void:
 	for index: int in range(records.size()):
 		var record: Dictionary = records[index] as Dictionary
 		var y: float = ROSTER_ROW_FIRST_Y + ROSTER_ROW_STEP_Y * float(index)
-		_draw_text_line(str(record.get("name", "")), ROSTER_NAME_X, y, CGA_WHITE)
-		_draw_text_line(str(record.get("rank", "")), ROSTER_RANK_X, y, CGA_WHITE)
+		var name_text: String = str(record.get("name", ""))
+		var row_color: Color = CGA_WHITE
+		if index + 1 == highlight_index and not name_text.begins_with("~"):
+			# Barra cheia y35..45, x28..291; texto preto (inversão 0x0F).
+			draw_rect(roster_bar_rect(index + 1), CGA_WHITE, true)
+			row_color = CGA_BLACK
+		_draw_text_line(name_text, ROSTER_NAME_X, y, row_color)
+		_draw_text_line(str(record.get("rank", "")), ROSTER_RANK_X, y, row_color)
 		var cases_text: String = str(int(record.get("cases", 0)))
 		_draw_text_line(
-			cases_text, roster_cases_x(font.measure_line(cases_text)), y, CGA_WHITE
+			cases_text, roster_cases_x(font.measure_line(cases_text)), y, row_color
 		)
+	if footer_key.is_empty():
+		return
 	_draw_centered_line_classic(
-		str(strings.get("roster_continue", "")), ROSTER_TITLE_CENTER_X, ROSTER_FOOTER_Y, CGA_WHITE
+		str(strings.get(footer_key, "")), ROSTER_TITLE_CENTER_X, ROSTER_FOOTER_Y, CGA_WHITE
 	)
+
+
+## F9 (§9.11, 0x210dc): menu CTRL-D. Com registros: roster + rodapé 0xE225 e a
+## barra de seleção; depois de apagar, o roster é redesenhado sem rodapé nem
+## barra (0x211aa) até a próxima tecla. Vazio: mensagem 0xE28D no rect 0x22
+## (mesma faixa do Hall vazio, y=95) + rodapé 0xE203 (qualquer tecla).
+func _draw_roster_delete_menu() -> void:
+	var strings: Dictionary = pack.get_program_strings()
+	if flow.get_roster_delete_count() <= 0:
+		_draw_roster_screen()
+		_draw_centered_line_classic(
+			str(strings.get("roster_empty", "")), ROSTER_TITLE_CENTER_X, HALL_EMPTY_Y, CGA_WHITE
+		)
+		return
+	if flow.roster_delete_bar_hidden:
+		_draw_roster_screen("")
+		return
+	_draw_roster_screen("roster_delete_footer", flow.roster_delete_index)
 
 
 func _draw_roster_frame() -> void:
@@ -1460,6 +1523,44 @@ func _is_roster_key(event: InputEventKey) -> bool:
 	if code == 0:
 		code = int(event.physical_keycode)
 	return code == KEY_L
+
+
+## F9 (§9.11, 0x04): Ctrl-D só no menu principal da cidade, como Ctrl-F/L.
+func _is_roster_delete_key(event: InputEventKey) -> bool:
+	if not event.ctrl_pressed or flow.state != FlowScript.State.CITY:
+		return false
+	if flow.screen != FlowScript.Screen.CITY_MENU:
+		return false
+	var code: int = int(event.keycode)
+	if code == 0:
+		code = int(event.physical_keycode)
+	return code == KEY_D
+
+
+## F9 (§9.11, 0x234dc): teclas do menu CTRL-D, conforme o assembly: ENTER
+## (0x0D) confirma; ESC (0x1B) aborta; ↑/← sobem (−1) e ↓/→ descem (+1), pelas
+## setas AH 0x48/0x4B/0x4D/0x50; ESPAÇO (0x20) desce (+1, 0x234e7→0x23510).
+## Qualquer outra tecla não faz nada (0x234f3 devolve 0). KP-Enter, mouse e
+## '<'/'>' (0x3C/0x3E, origem no mouse) ficam fora desta fatia.
+func _handle_roster_delete_key(event: InputEventKey) -> void:
+	if flow.get_roster_delete_count() <= 0:
+		# Menu vazio: qualquer tecla sai (0x2113d/0x28a8).
+		flow.close_roster_delete()
+		return
+	# A próxima tecla repõe a barra que 0x211aa deixou fora da tela; ENTER pode
+	# escondê-la de novo ao apagar.
+	flow.roster_delete_bar_hidden = false
+	var code: int = int(event.keycode)
+	if code == 0:
+		code = int(event.physical_keycode)
+	if code == KEY_ESCAPE:
+		flow.close_roster_delete()
+	elif code == KEY_ENTER:
+		flow.roster_delete_apply()
+	elif code == KEY_UP or code == KEY_LEFT:
+		flow.roster_delete_move(-1)
+	elif code == KEY_DOWN or code == KEY_RIGHT or code == KEY_SPACE:
+		flow.roster_delete_move(1)
 
 
 ## Etapas 0..2: P2 é o mapa sem seleção; P3 tem a frase, a perseguição ou a

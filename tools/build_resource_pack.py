@@ -184,6 +184,11 @@ PROGRAM_STRINGS = {
     "roster_rank": 0xE2A6,
     "roster_cases": 0xE21E,
     "roster_continue": 0xE203,
+    # F9 (`reference/screens-1986.md` §9.11): menu CTRL-D (0x210dc). Rodapé
+    # "Use (ENTER) to delete, (ESC) to abort." (0xE225) e vazio "No detectives
+    # to delete!" (0xE28D, mesmo rect 0x22 do Hall vazio).
+    "roster_delete_footer": 0xE225,
+    "roster_empty": 0xE28D,
     # F7 (`reference/screens-1986.md` §9.11): tela do Hall da Fama (Ctrl-F).
     # Título "Interpol Detective Hall of Fame" (0xE24C), vazio "The Hall of Fame
     # is empty." (0xE26C) e rodapé "Press any key to continue." (0xE203, o

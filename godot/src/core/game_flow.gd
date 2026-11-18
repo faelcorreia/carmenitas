@@ -75,6 +75,13 @@ var hall_of_fame_open: bool = false
 ## F30b (§9.11): página do roster aberta por Ctrl-L no menu da cidade. Também é
 ## sobreposição transitória (não é salva) e qualquer tecla a fecha (0x219c5).
 var roster_open: bool = false
+## F9 (§9.11): menu CTRL-D (0x210dc) aberto no menu principal da cidade.
+## Sobreposição transitória; seleção 1-based (inicial 1), como o widget 0x23403.
+var roster_delete_open: bool = false
+var roster_delete_index: int = 1
+## F9 (§9.11, 0x211aa): depois de apagar, o roster é redesenhado sem destaque e
+## o original não repõe a barra; o port mantém a tela até a próxima tecla.
+var roster_delete_bar_hidden: bool = false
 ## F33 (§9.11): papel impresso no sign-on (0x0588), em ordem. Cada item é a
 ## chave de um texto do pacote: as recusas 0xE444/0xE7C0 e o prompt 0xE4E3.
 ## O original acumula as chamadas no papel; só a entrada no sign-on o limpa.
@@ -156,6 +163,9 @@ func start(case_seed: int, cities: Array, p_rng_mode: String = RngFactoryScript.
 	connections_visible = false
 	hall_of_fame_open = false
 	roster_open = false
+	roster_delete_open = false
+	roster_delete_index = 1
+	roster_delete_bar_hidden = false
 	sign_on_paper.clear()
 	sign_on_waiting_key = false
 	sign_on_input_fresh = false
@@ -406,6 +416,90 @@ func close_roster() -> bool:
 	if not roster_open:
 		return false
 	roster_open = false
+	return true
+
+
+## ---- menu CTRL-D (F9, §9.11, 0x210dc) ------------------------------------
+
+## Registros da lista do menu (0xde6a): todos os desenhados pelo roster, no
+## máximo `ROSTER_MAX_LINES`.
+func get_roster_delete_count() -> int:
+	return mini(roster.size(), ROSTER_MAX_LINES)
+
+
+## F9 (§9.11, 0x210dc): Ctrl-D só abre no menu principal da cidade, como o
+## Ctrl-F/Ctrl-L. A seleção começa em 1 (0x21156); sem registros não há seleção.
+func open_roster_delete() -> bool:
+	if state != State.CITY or screen != Screen.CITY_MENU:
+		return false
+	roster_delete_open = true
+	roster_delete_bar_hidden = false
+	roster_delete_index = 1 if get_roster_delete_count() > 0 else 0
+	return true
+
+
+## F9 (§9.11): ESC (0x2116b) e, no menu vazio, qualquer tecla fecham o menu.
+func close_roster_delete() -> bool:
+	if not roster_delete_open:
+		return false
+	roster_delete_open = false
+	roster_delete_bar_hidden = false
+	return true
+
+
+## F9 (§9.11, 0x23536): registro apagado = nome começando em '~' (o original
+## compara o 1.º byte do registro com 0x7E).
+func roster_delete_record_deleted(index: int) -> bool:
+	if index < 1 or index > get_roster_delete_count():
+		return false
+	var entry: Variant = roster[index - 1]
+	if typeof(entry) != TYPE_DICTIONARY:
+		return false
+	return str((entry as Dictionary).get("name", "")).begins_with("~")
+
+
+## F9 (§9.11, 0x234dc): anda `delta` posições com wrap circular, pulando os
+## registros apagados ('~') e tentando no máximo `count` candidatos, como o
+## `LOOP` de 0x2353b. Devolve true se a seleção mudou.
+func roster_delete_move(delta: int) -> bool:
+	if not roster_delete_open:
+		return false
+	var count: int = get_roster_delete_count()
+	if count <= 0 or delta == 0:
+		return false
+	var index: int = roster_delete_index
+	for _attempt: int in range(count):
+		index += delta
+		if index == 0:
+			index = count
+		elif index > count:
+			index = 1
+		if not roster_delete_record_deleted(index):
+			roster_delete_index = index
+			roster_delete_bar_hidden = false
+			return true
+	return false
+
+
+## F9 (§9.11, 0x21179–0x211b6): ENTER apaga a linha selecionada (índice
+## 1-based), desloca os registros, esconde a barra até a próxima tecla e grava
+## na hora (`DETECTIV.DAT` + `HALLFAME.DAT`, aqui `save_profile`). O índice é
+## clampado: o original deixa `[SI+0x0c] > count` e o `REP MOVSB` seguinte copia
+## ~64 KB (bug não replicado).
+func roster_delete_apply() -> bool:
+	if not roster_delete_open:
+		return false
+	var count: int = get_roster_delete_count()
+	if roster_delete_index < 1 or roster_delete_index > count:
+		return false
+	roster.remove_at(roster_delete_index - 1)
+	roster_delete_bar_hidden = true
+	var remaining: int = get_roster_delete_count()
+	if remaining > 0:
+		roster_delete_index = clampi(roster_delete_index, 1, remaining)
+	else:
+		roster_delete_index = 0
+	_persist_profile(true)
 	return true
 
 
@@ -1082,6 +1176,9 @@ func _begin_case() -> void:
 	connections_visible = false
 	hall_of_fame_open = false
 	roster_open = false
+	roster_delete_open = false
+	roster_delete_index = 1
+	roster_delete_bar_hidden = false
 	travel_index = 0
 	map_index = 0
 	map_message = ""

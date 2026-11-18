@@ -65,6 +65,7 @@ func _run_tests() -> void:
 	_test_f30_roster_page()
 	_test_f7_hall_of_fame()
 	_test_f30b_roster_screen()
+	_test_f9_ctrl_d_menu()
 	_test_f33_signon_refusals()
 	_test_f6_case_engine()
 	_test_f6_flow_case_loop()
@@ -3679,7 +3680,7 @@ func _test_f30b_roster_screen() -> void:
 			and city_source.contains("_draw_roster_screen()"),
 		"F30b: a cidade desenha o roster por Ctrl-L quando `flow.roster_open`"
 	)
-	var roster_start: int = source.find("func _draw_roster_screen()")
+	var roster_start: int = source.find("func _draw_roster_screen(")
 	var roster_end: int = source.find("func _draw_roster_frame()")
 	var roster_source: String = source.substr(roster_start, roster_end - roster_start)
 	_check(
@@ -3761,6 +3762,286 @@ func _test_f30b_roster_screen() -> void:
 	_check(scene_flow.roster_open, "F30b: Ctrl-L reabre o roster")
 	_send_ctrl_key(main, KEY_L)
 	_check(not scene_flow.roster_open, "F30b: Ctrl-L com o roster aberto também fecha (qualquer tecla)")
+	root.remove_child(main)
+	main.free()
+
+
+## F9 (§9.11): menu CTRL-D (0x210dc) no menu principal da cidade. Teclas pela
+## tabela do assembly 0x234dc, seleção 1-based, wrap circular, pulo de '~',
+## remoção com gravação imediata (0x2198e), índice clampado e menu vazio.
+func _test_f9_ctrl_d_menu() -> void:
+	_section("F9 menu CTRL-D: seleção, destaque, remoção e menu vazio")
+	_check(
+		GameScreenScript.ROSTER_BAR_FIRST_Y == 35.0
+			and GameScreenScript.ROSTER_BAR_HEIGHT == 11.0
+			and GameScreenScript.ROSTER_BAR_X == 28.0
+			and GameScreenScript.ROSTER_BAR_WIDTH == 264.0
+			and GameScreenScript.roster_bar_rect(1) == Rect2(28.0, 35.0, 264.0, 11.0)
+			and GameScreenScript.roster_bar_rect(2) == Rect2(28.0, 46.0, 264.0, 11.0),
+		"F9: barra y35..45, x28..291 (DS:0xdf99 = 35,14,11,132; capturas ctrl_d_menu e ctrl_d_menu_move)"
+	)
+	var header_underline: Rect2 = GameScreenScript.ROSTER_HEADER_UNDERLINES[0]
+	_check(
+		header_underline.end.y <= GameScreenScript.roster_bar_rect(1).position.y,
+		"F9: a barra começa em y35 e não afeta o sublinhado do cabeçalho (y30..31)"
+	)
+	var source: String = FileAccess.get_file_as_string("res://src/app/game_screen.gd")
+	var city_start: int = source.find("func _draw_city()")
+	var city_end: int = source.find("func _draw_city_menu()")
+	var city_source: String = source.substr(city_start, city_end - city_start)
+	_check(
+		city_source.contains("flow.roster_delete_open")
+			and city_source.contains("_draw_roster_delete_menu()"),
+		"F9: a cidade desenha o menu CTRL-D quando `flow.roster_delete_open`"
+	)
+	_check(
+		not source.contains("No detectives to delete!")
+			and not source.contains("Use (ENTER) to delete, (ESC) to abort."),
+		"F9: textos do menu vêm do pacote (0xE225/0xE28D), sem literais no código"
+	)
+	if not _f6_ensure_pack():
+		print("  SKIP  F9 fluxo do menu CTRL-D (pacote gerado ausente)")
+		return
+	var strings: Dictionary = _f6_pack.get_program_strings()
+	_check(
+		str(strings.get("roster_delete_footer", "")) == "Use (ENTER) to delete, (ESC) to abort."
+			and str(strings.get("roster_empty", "")) == "No detectives to delete!",
+		"F9: rodapé 0xE225 e mensagem 0xE28D vêm do pacote"
+	)
+
+	var title_flow: FlowScript = FlowScript.new()
+	title_flow.configure(_f6_pack.load_program_data())
+	title_flow.set_case_data(_f6_city_map)
+	title_flow.start(1986, _f6_pack.get_cities())
+	_check(
+		title_flow.state == FlowScript.State.TITLE and not title_flow.open_roster_delete(),
+		"F9: Ctrl-D no título não abre o menu (só na cidade, como Ctrl-F/L)"
+	)
+
+	var flow: FlowScript = _f6_flow_to_city(1986, 0, -1)
+	if flow == null:
+		_check(false, "F9: fluxo de cidade inicia")
+		return
+	flow.roster = [
+		{"name": "alpha", "solved": 0},
+		{"name": "beta", "solved": 1},
+		{"name": "~gone", "solved": 0},
+		{"name": "gamma", "solved": 2},
+	]
+	_check(flow.open_roster_delete() and flow.roster_delete_open, "F9: Ctrl-D abre no menu principal")
+	_check(
+		flow.roster_delete_index == 1 and not flow.roster_delete_bar_hidden,
+		"F9: seleção 1-based começa em 1 (0x21156), com a barra ligada"
+	)
+	_check(
+		flow.roster_delete_move(1) and flow.roster_delete_index == 2,
+		"F9: descer vai do 1.º para o 2.º registro"
+	)
+	_check(
+		flow.roster_delete_move(1) and flow.roster_delete_index == 4,
+		"F9: descer pula o registro '~' (2 → 4, 0x2353b)"
+	)
+	_check(
+		flow.roster_delete_move(1) and flow.roster_delete_index == 1,
+		"F9: wrap circular do último para o primeiro"
+	)
+	_check(
+		flow.roster_delete_move(-1) and flow.roster_delete_index == 4,
+		"F9: wrap circular do primeiro para o último"
+	)
+	_check(
+		flow.roster_delete_move(-1) and flow.roster_delete_index == 2,
+		"F9: subir pula o registro '~' (4 → 2)"
+	)
+	flow.roster = [{"name": "~a", "solved": 0}, {"name": "~b", "solved": 0}]
+	flow.roster_delete_index = 1
+	_check(
+		not flow.roster_delete_move(1) and flow.roster_delete_index == 1,
+		"F9: se todos os registros são '~', a seleção não muda (0x2353d)"
+	)
+	flow.city_menu_activate(1)
+	_check(
+		not flow.open_roster_delete(),
+		"F9: fora do menu principal da cidade o menu não abre (não provado)"
+	)
+	flow.close_screen()
+
+	flow.roster = [
+		{"name": "alpha", "solved": 0},
+		{"name": "beta", "solved": 1},
+		{"name": "gamma", "solved": 2},
+	]
+	flow.open_roster_delete()
+	flow.roster_delete_move(1)
+	_check(flow.roster_delete_apply(), "F9: ENTER apaga a linha selecionada")
+	_check(
+		flow.get_roster_delete_count() == 2
+			and str((flow.roster[1] as Dictionary).get("name", "")) == "gamma",
+		"F9: count−1 e os registros deslocam (0x21180/REP MOVSB)"
+	)
+	_check(
+		flow.roster_delete_bar_hidden and flow.roster_delete_index == 2,
+		"F9: a barra não volta até a próxima tecla"
+	)
+	_check(
+		flow.roster_delete_apply() and flow.roster_delete_index == 1,
+		"F9: apagar o último registro clampa o índice (bug de ~64 KB não replicado)"
+	)
+	_check(
+		flow.roster_delete_apply() and flow.get_roster_delete_count() == 0
+			and flow.roster_delete_index == 0 and flow.roster_delete_bar_hidden,
+		"F9: apagar o único registro deixa count 0 e sem seleção"
+	)
+	_check(not flow.roster_delete_apply(), "F9: duplo ENTER no roster vazio não apaga nem desloca")
+
+	# Gravação imediata (0x2198e) em diretório isolado; o save real não é tocado.
+	var store_dir: String = _f8_dir("f9_ctrl_d")
+	var store: SaveStoreScript = SaveStoreScript.new(store_dir)
+	var saved_flow: FlowScript = _f6_flow_to_city(1986, 0, -1)
+	saved_flow.attach_save_store(store)
+	saved_flow.roster = [
+		{"name": "alpha", "solved": 0},
+		{"name": "beta", "solved": 1},
+		{"name": "gamma", "solved": 2},
+	]
+	saved_flow.open_roster_delete()
+	saved_flow.roster_delete_move(1)
+	var real_save_path: String = "user://saves/carmen-1986-detectiv.json"
+	var real_save_before: String = FileAccess.get_file_as_string(real_save_path)
+	_check(saved_flow.roster_delete_apply(), "F9: apagar com store grava na hora")
+	_check(
+		FileAccess.file_exists(store.detective_path())
+			and FileAccess.file_exists(store.hall_of_fame_path()),
+		"F9: DETECTIV.DAT e HALLFAME.DAT equivalentes são gravados (0x2198e)"
+	)
+	var saved_doc: Dictionary = _read_json_file(store.detective_path())
+	var saved_roster: Array = saved_doc.get("roster", []) as Array
+	var saved_names: PackedStringArray = PackedStringArray()
+	for entry_value: Variant in saved_roster:
+		if typeof(entry_value) == TYPE_DICTIONARY:
+			saved_names.append(str((entry_value as Dictionary).get("name", "")))
+	_check(
+		saved_names == PackedStringArray(["alpha", "gamma"]),
+		"F9: o arquivo salvo reflete a remoção e o deslocamento"
+	)
+	_check(
+		SaveStoreScript.default_root() == "user://f8_tests"
+			and store_dir.begins_with("user://f8_tests/"),
+		"F9: a gravação usa a raiz isolada dos testes, não `user://saves`"
+	)
+	_check(
+		FileAccess.get_file_as_string(real_save_path) == real_save_before,
+		"F9: o save real (`user://saves`) não é tocado pelo apagar"
+	)
+
+	# Teclas e menu vazio pelo caminho do jogador (cena real).
+	var main: Node = MAIN_SCENE.instantiate()
+	root.add_child(main)
+	var game_screen: Control = main.get_node_or_null("GameViewport/GameScreen") as Control
+	if game_screen == null or not bool(main.call("start_game", 1986)):
+		print("  SKIP  F9 cena do menu CTRL-D (pacote sem dados de programa)")
+		root.remove_child(main)
+		main.free()
+		return
+	var scene_flow: FlowScript = game_screen.get("flow") as FlowScript
+	_send_key(main, KEY_ENTER)
+	for letter: String in ["T", "E", "S", "T"]:
+		_send_key(main, letter.unicode_at(0))
+	_send_key(main, KEY_ENTER)
+	for _page: int in range(4):
+		_send_key(main, KEY_SPACE)
+	_check(scene_flow.state == FlowScript.State.CITY, "F9: teclado chega à cidade")
+	scene_flow.roster = [
+		{"name": "alpha", "solved": 0},
+		{"name": "beta", "solved": 1},
+		{"name": "gamma", "solved": 2},
+	]
+	_send_ctrl_key(main, KEY_D)
+	_check(
+		scene_flow.roster_delete_open and scene_flow.roster_delete_index == 1,
+		"F9: Ctrl-D abre o menu pelo caminho do jogador"
+	)
+	_send_key(main, KEY_DOWN)
+	_check(scene_flow.roster_delete_index == 2, "F9: seta ↓ desce")
+	_send_key(main, KEY_UP)
+	_check(scene_flow.roster_delete_index == 1, "F9: seta ↑ sobe")
+	_send_key(main, KEY_SPACE)
+	_check(
+		scene_flow.roster_delete_index == 2,
+		"F9: espaço desce (+1 no assembly 0x234e7→0x23510)"
+	)
+	_send_key(main, KEY_LEFT)
+	_check(scene_flow.roster_delete_index == 1, "F9: seta ← sobe")
+	_send_key(main, KEY_RIGHT)
+	_check(scene_flow.roster_delete_index == 2, "F9: seta → desce")
+	_send_key(main, KEY_A)
+	_check(
+		scene_flow.roster_delete_index == 2 and scene_flow.roster_delete_open,
+		"F9: qualquer outra tecla não faz nada"
+	)
+	_send_key(main, KEY_ESCAPE)
+	_check(not scene_flow.roster_delete_open, "F9: ESC aborta o menu")
+	_send_ctrl_key(main, KEY_D)
+	_send_key(main, KEY_DOWN)
+	var scene_real_before: String = FileAccess.get_file_as_string(real_save_path)
+	_send_key(main, KEY_ENTER)
+	_check(
+		scene_flow.get_roster_delete_count() == 2
+			and str((scene_flow.roster[1] as Dictionary).get("name", "")) == "gamma"
+			and scene_flow.roster_delete_bar_hidden,
+		"F9: ENTER na cena apaga, desloca e esconde a barra"
+	)
+	var scene_doc: Dictionary = _read_json_file(
+		"user://f8_tests/carmen-1986-detectiv.json"
+	)
+	var scene_names: PackedStringArray = PackedStringArray()
+	for entry_value: Variant in (scene_doc.get("roster", []) as Array):
+		if typeof(entry_value) == TYPE_DICTIONARY:
+			scene_names.append(str((entry_value as Dictionary).get("name", "")))
+	_check(
+		scene_names == PackedStringArray(["alpha", "gamma"]),
+		"F9: a cena grava o roster apagado no diretório isolado na hora"
+	)
+	_check(
+		FileAccess.get_file_as_string(real_save_path) == scene_real_before,
+		"F9: a cena também não toca o save real"
+	)
+	_send_key(main, KEY_A)
+	_check(
+		scene_flow.roster_delete_open and not scene_flow.roster_delete_bar_hidden,
+		"F9: a próxima tecla repõe a barra"
+	)
+	_send_key(main, KEY_ESCAPE)
+	_check(not scene_flow.roster_delete_open, "F9: ESC fecha depois de repor a barra")
+
+	scene_flow.roster = [{"name": "only", "solved": 0}]
+	_send_ctrl_key(main, KEY_D)
+	_check(
+		scene_flow.roster_delete_open and scene_flow.roster_delete_index == 1,
+		"F9: menu reabre com um registro"
+	)
+	_send_key(main, KEY_ENTER)
+	_check(
+		scene_flow.get_roster_delete_count() == 0 and scene_flow.roster_delete_index == 0,
+		"F9: apagar o último registro deixa o menu vazio"
+	)
+	_send_key(main, KEY_A)
+	_check(not scene_flow.roster_delete_open, "F9: no menu vazio qualquer tecla fecha (0x28a8)")
+	_send_ctrl_key(main, KEY_D)
+	_check(
+		scene_flow.roster_delete_open and scene_flow.get_roster_delete_count() == 0
+			and scene_flow.roster_delete_index == 0,
+		"F9: menu vazio abre sem seleção (captura ctrl_d_menu_empty)"
+	)
+	_send_key(main, KEY_ESCAPE)
+	_check(not scene_flow.roster_delete_open, "F9: ESC também fecha o menu vazio")
+
+	scene_flow.city_menu_activate(1)
+	_send_ctrl_key(main, KEY_D)
+	_check(
+		not scene_flow.roster_delete_open,
+		"F9: Ctrl-D não abre fora do menu principal (menu de viagem)"
+	)
 	root.remove_child(main)
 	main.free()
 
