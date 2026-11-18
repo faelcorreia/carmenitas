@@ -273,6 +273,8 @@ def scenario_city(name, xinput, env, run_dir, save_dir, out, fixture):
             # redraws the roster without it; the menu closes after a short
             # delay (0x211b6, 0x48 ticks), so the redrawn frame is detected
             # and captured at once, and the saved PNG is checked afterwards.
+            # The restore before the redraw (0x211a4) brings back a blank
+            # page, so the ENTER/ESC footer is not on screen in this state.
             xinput.tap("Return")
             image = cap.wait_until(is_ctrl_d_menu_after_delete, env,
                                    timeout=10.0, interval=0.05)
