@@ -8,6 +8,7 @@ extends RefCounted
 
 const RngBaseScript = preload("res://src/core/rng_base.gd")
 const RngFactoryScript = preload("res://src/core/rng_factory.gd")
+const Lcg32Script = preload("res://src/core/lcg32_1990.gd")
 const ClockScript = preload("res://src/core/game_clock.gd")
 const CaseFileScript = preload("res://src/core/case_file.gd")
 const EngineScript = preload("res://src/core/case_engine.gd")
@@ -127,10 +128,15 @@ var _save_store: SaveStoreScript = null
 ## configuração só vale para a próxima sessão; o caso em andamento mantém o
 ## gerador com que começou.
 var rng_mode: String = RngFactoryScript.MODE_CLASSIC
+## `1986` (LCG16 e ordem cidade -> suspeito -> tesouro) ou `1990` (LCG32,
+## grafo de 0xFBF6 e ordem cidade -> tesouro -> suspeito). Vem do programa;
+## o caminho 1990 e' o unico que define `case_style`.
+var case_style: String = "1986"
 
 
 func configure(program_data: Dictionary) -> void:
 	_program_data = program_data
+	case_style = str(program_data.get("case_style", "1986"))
 	_strings = _dictionary(program_data, "strings")
 	_ranks = _array(program_data, "ranks")
 	_rank_levels = _array(program_data, "rank_levels")
@@ -186,11 +192,15 @@ func start(case_seed: int, cities: Array, p_rng_mode: String = RngFactoryScript.
 	outcome_blocks_1990.clear()
 	outcome_prompt_ready = false
 	_outcome_applied = false
-	_rng = RngFactoryScript.create(rng_mode, seed)
+	if _is_case_1990():
+		_rng = Lcg32Script.new(seed)
+		_adjacency = TravelGraphScript.build_1990(_rng, cities.size())
+	else:
+		_rng = RngFactoryScript.create(rng_mode, seed)
+		# 0x10a7c: grafo da sessao construido antes do sign-on.
+		_adjacency = TravelGraphScript.build(_rng, cities.size())
 	clock = ClockScript.new()
 	clock.advance_minutes(START_MINUTES)
-	# 0x10a7c: grafo da sessao construido antes do sign-on.
-	_adjacency = TravelGraphScript.build(_rng, cities.size())
 	return _draw_case()
 
 
@@ -1124,9 +1134,13 @@ func restore_from_save(data: Dictionary, cities: Array) -> bool:
 	var restored_mode: String = RngFactoryScript.normalize_mode(
 		data.get("rng_mode", RngFactoryScript.MODE_CLASSIC)
 	)
-	var restored_rng: RngBaseScript = RngFactoryScript.create(
-		restored_mode, int(data.get("seed", DEFAULT_SEED))
-	)
+	var restored_rng: RngBaseScript
+	if _is_case_1990():
+		restored_rng = Lcg32Script.new(int(data.get("seed", DEFAULT_SEED)))
+	else:
+		restored_rng = RngFactoryScript.create(
+			restored_mode, int(data.get("seed", DEFAULT_SEED))
+		)
 	if data.has("flow_rng_state"):
 		if not restored_rng.set_state(int(data.get("flow_rng_state", 0))):
 			return false
@@ -1276,11 +1290,18 @@ func _name_in_hall_of_fame(name_value: String) -> bool:
 
 
 ## Cidade, suspeito (sem Carmen) e tesouro; depois o checkpoint do caso.
-## 0x10c64-0x10c76: a cidade e o no (draw + 1) da lista ciclica.
+## 1986 (`0x10c64-0x10c76`): cidade = no `(draw + 1) % n`, depois suspeito e
+## tesouro. 1990: a cidade e' o indice direto 0..n-1 (`0x1181D`), o tesouro vem
+## antes (`0x11870`) e o suspeito depois (`0x11C14`, `rng(8)+1`).
 func _draw_case() -> bool:
 	if _rng == null or _cities.is_empty() or _suspects.size() < 2:
 		return false
-	var city_index: int = (_rng.next_int(0, _cities.size() - 1) + 1) % _cities.size()
+	var is_1990: bool = _is_case_1990()
+	var city_index: int
+	if is_1990:
+		city_index = _rng.next_int(0, _cities.size() - 1)
+	else:
+		city_index = (_rng.next_int(0, _cities.size() - 1) + 1) % _cities.size()
 	var city_value: Variant = _cities[city_index]
 	if typeof(city_value) != TYPE_DICTIONARY:
 		return false
@@ -1288,25 +1309,25 @@ func _draw_case() -> bool:
 	city_stem = str(city.get("stem", ""))
 	city_name = str(city.get("name", city_stem))
 
-	suspect_index = 1 + _rng.next_int(0, _suspects.size() - 2)
+	var city_data: Dictionary = {}
+	var city_data_value: Variant = _city_data_map.get(city_stem, {})
+	if typeof(city_data_value) == TYPE_DICTIONARY:
+		city_data = city_data_value as Dictionary
+	var items: Array = _array(city_data, "items")
+
+	item_name = ""
+	if is_1990:
+		item_name = _draw_item_name(items)
+		suspect_index = 1 + _rng.next_int(0, _suspects.size() - 2)
+	else:
+		suspect_index = 1 + _rng.next_int(0, _suspects.size() - 2)
+		item_name = _draw_item_name(items)
 	var suspect_value: Variant = _suspects[suspect_index]
 	if typeof(suspect_value) != TYPE_DICTIONARY:
 		return false
 	var suspect: Dictionary = suspect_value as Dictionary
 	suspect_name = str(suspect.get("name", ""))
 	suspect_sex = int(suspect.get("sex", 1))
-
-	item_name = ""
-	var city_data: Dictionary = {}
-	var city_data_value: Variant = _city_data_map.get(city_stem, {})
-	if typeof(city_data_value) == TYPE_DICTIONARY:
-		city_data = city_data_value as Dictionary
-	var items: Array = _array(city_data, "items")
-	if not items.is_empty():
-		item_name = str(items[_rng.next_int(0, items.size() - 1)])
-	else:
-		# O registro original tem 3 tesouros; preserva o consumo do draw.
-		_rng.next_int(0, 2)
 
 	seed = _rng.get_state()
 	case_file = CaseFileScript.new(case_number, seed, StringName(city_stem))
@@ -1316,6 +1337,18 @@ func _draw_case() -> bool:
 	for index: int in range(mini(attributes.size(), 5)):
 		case_file.suspect_attributes[index + 1] = int(attributes[index])
 	return true
+
+
+func _is_case_1990() -> bool:
+	return case_style == "1990"
+
+
+## Um draw no tesouro; sem itens, preserva o consumo do registro de 3.
+func _draw_item_name(items: Array) -> String:
+	if not items.is_empty():
+		return str(items[_rng.next_int(0, items.size() - 1)])
+	_rng.next_int(0, 2)
+	return ""
 
 
 func _begin_case() -> void:
@@ -1341,7 +1374,10 @@ func _begin_case() -> void:
 		return
 	if _adjacency.is_empty():
 		# Fallback apenas para documentos antigos sem grafo salvo.
-		_adjacency = TravelGraphScript.build(_rng, _cities.size())
+		if _is_case_1990():
+			_adjacency = TravelGraphScript.build_1990(_rng, _cities.size())
+		else:
+			_adjacency = TravelGraphScript.build(_rng, _cities.size())
 	var actual_suspect: int = 0 if _detective_solved >= CARMEN_SOLVED_THRESHOLD else suspect_index
 	var candidate: EngineScript = EngineScript.new()
 	if candidate.start_in_session(

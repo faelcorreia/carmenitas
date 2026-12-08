@@ -9,6 +9,8 @@ extends SceneTree
 
 const MAIN_SCENE: PackedScene = preload("res://src/app/main.tscn")
 const RngScript = preload("res://src/core/deterministic_rng.gd")
+const Lcg32Script = preload("res://src/core/lcg32_1990.gd")
+const TravelGraphScript = preload("res://src/core/travel_graph.gd")
 const AltRngScript = preload("res://src/core/alternate_rng.gd")
 const RngBaseScript = preload("res://src/core/rng_base.gd")
 const RngFactoryScript = preload("res://src/core/rng_factory.gd")
@@ -36,6 +38,75 @@ const BootMenuScript = preload("res://src/app/boot_menu.gd")
 const BOOT_MENU_SCENE: PackedScene = preload("res://src/app/boot_menu.tscn")
 const MAIN_1990_SCENE: PackedScene = preload("res://src/app/main_1990.tscn")
 
+## Adjacencia do grafo 1990 extraida dos dois dumps do DOSBox (run1/run2 em
+## build/1990/ui/dbg). A lista de cidades e' a ordem alfabetica do pack
+## (Athens..Tokyo, indices 0..29). O estado inicial do RNG e' 0x0EDAC6/0x0EE26E
+## e o estado final e' 0x565BB9B3/0x47B0DEDC; ver README 1990 §5.12.
+const GRAPH_1990_A: Array = [
+	[28, 29, 20, 25],
+	[8, 25, 9, 4],
+	[25, 6, 3, 11],
+	[21, 27, 2],
+	[16, 5, 19, 1],
+	[6, 4, 14, 29],
+	[5, 2, 18],
+	[29, 8, 11, 22],
+	[1, 7, 12],
+	[17, 18, 1, 27],
+	[11, 28, 13],
+	[10, 19, 7, 2],
+	[13, 14, 8, 20],
+	[12, 16, 10],
+	[15, 12, 5],
+	[14, 24, 25],
+	[4, 13, 21],
+	[9, 20, 22],
+	[26, 9, 6],
+	[20, 11, 4, 24],
+	[19, 17, 0, 12],
+	[3, 22, 16],
+	[23, 21, 17, 7],
+	[22, 26, 24],
+	[27, 15, 23, 19],
+	[2, 1, 15, 0],
+	[18, 23, 28],
+	[24, 3, 29, 9],
+	[0, 10, 26],
+	[7, 0, 27, 5],
+]
+const GRAPH_1990_B: Array = [
+	[12, 9, 2, 26],
+	[7, 10, 6, 16],
+	[3, 11, 0, 20],
+	[2, 4, 5],
+	[21, 3, 7, 27],
+	[29, 24, 3, 15],
+	[8, 12, 1],
+	[1, 13, 4],
+	[6, 14, 11, 21],
+	[10, 0, 14],
+	[9, 1, 22, 19],
+	[13, 2, 8],
+	[0, 6, 18],
+	[11, 7, 15, 18],
+	[24, 8, 9],
+	[25, 23, 13, 5],
+	[17, 20, 24, 1],
+	[16, 18, 21],
+	[19, 17, 12, 13],
+	[18, 29, 27, 10],
+	[28, 16, 23, 2],
+	[4, 22, 17, 8],
+	[23, 21, 10],
+	[22, 15, 20],
+	[14, 5, 16],
+	[15, 26],
+	[27, 25, 0],
+	[26, 28, 19, 4],
+	[20, 27],
+	[5, 19],
+]
+
 var _passed: int = 0
 var _failed: int = 0
 var _f6_pack: ResourcePackScript = null
@@ -53,6 +124,7 @@ func _run_tests() -> void:
 	_prepare_save_environment()
 	print("== F3 core/app tests ==")
 	_test_rng_determinism()
+	_test_rng_1990_dump_vectors()
 	_test_game_clock()
 	_test_case_types()
 	_test_screen_scaler()
@@ -129,6 +201,36 @@ func _check(condition: bool, message: String) -> void:
 func _section(name: String) -> void:
 	print("")
 	print("[%s]" % name)
+
+
+## Vetores do LCG32 e do grafo 1990 extraidos de dois dumps do DOSBox.
+func _test_rng_1990_dump_vectors() -> void:
+	_section("rng_1990")
+	var first: Lcg32Script = Lcg32Script.new(0x0EDAC6)
+	var first_graph: Array = TravelGraphScript.build_1990(first, 30)
+	_check(
+		first.get_state() == 0x565BB9B3,
+		"1990 LCG32 state after graph dump A"
+	)
+	_check(first_graph == GRAPH_1990_A, "1990 graph matches DOSBox dump A")
+
+	var second: Lcg32Script = Lcg32Script.new(0x0EE26E)
+	var second_graph: Array = TravelGraphScript.build_1990(second, 30)
+	_check(
+		second.get_state() == 0x47B0DEDC,
+		"1990 LCG32 state after graph dump B"
+	)
+	_check(second_graph == GRAPH_1990_B, "1990 graph matches DOSBox dump B")
+
+	# Vetor do inicio do caso (dump B): o estado depois do grafo e' 0x47B0DEDC
+	# e os proximos draws sao cidade (20 = Paris) e tesouro (2).
+	second.set_state(0x47B0DEDC)
+	_check(second.next_int(0, 29) == 20, "1990 case city draw is 20 (Paris)")
+	_check(
+		second.next_int(0, 2) == 2,
+		"1990 case treasure draw is 2 (third Paris item)"
+	)
+	_check(second.get_state() == 0x1A78C436, "1990 case state after city+treasure")
 
 
 func _test_rng_determinism() -> void:
@@ -2696,6 +2798,26 @@ func _test_ui_1990_city_data(pack: ResourcePack1990Script) -> void:
 			"stem": str(int(city.get("id", -1))),
 			"name": str(city.get("name", "")),
 		})
+	# Vetor do dump B: o estado do RNG depois do grafo e' 0x0EE26E; a cidade
+	# e' Paris (id 120), o terceiro item e o suspeito 4. O checkpoint final
+	# (depois do suspeito) e' 0x117CAA21.
+	var case_flow: FlowScript = FlowScript.new()
+	case_flow.configure(program)
+	case_flow.set_case_data(case_map)
+	_check(
+		case_flow.start(0x0EE26E, engine_cities),
+		"1990 flow starts with the dumped graph state"
+	)
+	_check(
+		case_flow.city_stem == "120"
+			and case_flow.city_name == "Paris"
+			and case_flow.item_name == "a secret recipe for escargot"
+			and case_flow.suspect_index == 4
+			and case_flow.case_file != null
+			and case_flow.case_file.case_seed == 0x117CAA21,
+		"1990 case order city -> treasure -> suspect matches dump B"
+	)
+
 	var all_three: bool = true
 	var all_resolved: bool = true
 	for index: int in range(engine_cities.size()):

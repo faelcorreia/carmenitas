@@ -323,15 +323,109 @@ são os mesmos de `_attribute_clue` no motor 1986; só o RNG concreto difere.
 - `0x11C14`: suspeito, `rng(8)+1` (1..9, sem Carmen), quando o campo da
   cidade em `0x3A7C` é `< 0x1D`.
 
-Não há comparação draw a draw com o DOSBox: a semente do original vem do PIT
-e não é controlável pelo port, que parte de `SESSION_SEED`. A captura de
-testemunha existente (`build/1990/ui/crop_witness.png`, `probe*`) valida a
-composição da fala e o retrato, não os índices sorteados; os vetores acima vêm
-da decompilação.
+**Dumps do DOSBox (debugger interno).** Dois dumps foram obtidos com o
+debugger (`Alt+Pause`), via `MEMDUMPBIN DS:0000 ffff`, depois do init:
+`build/1990/ui/dbg/run1` e `run2` (ignorados). Em ambos `0x36AA = 30` e a
+lista `0x36AC` tem 30 nós na **ordem alfabética do pack** (Athens..Tokyo,
+índices 0..29). A simulação do LCG32 com o algoritmo de `0xFBF6` reproduz a
+adjacência exata e o estado final:
 
-O port 1990 ainda sorteia cidade -> suspeito -> tesouro com o LCG16, porque
-faltam provas para trocar o núcleo: a ordem dos 30 nós da lista de cidades, a
-construção do grafo de viagem (`FUN_0000_FBF6`, que consome draws antes do
-caso), a ordem completa dos draws da pista da testemunha (categoria em três
-grupos de três, prefixo/fala/atributo e a variante do papel) e o relógio. Esses
-pontos ficam `[unk]`; ver `ui-layout.md` §7 (G14).
+| Dump | Estado inicial (`0x36A6/0x36A8`) | Draws | Estado final (`0x3494/0x3496`) |
+|---|---|---|---|
+| run1 | `0x0EDAC6` | 67 | `0x565BB9B3` |
+| run2 | `0x0EE26E` | 70 | `0x47B0DEDC` |
+
+No run2, depois do grafo o RNG vai para `0x1A78C436` com cidade 20 (Paris) e
+tesouro 2 (terceiro item), exatamente como o dump. Isso prova a lista, o
+grafo, o LCG32 e a ordem cidade -> tesouro. Os vetores estão em
+`godot/tests/run_tests.gd` (`GRAPH_1990_A/B`).
+
+O port 1990 agora usa `lcg32_1990.gd`, `TravelGraphScript.build_1990` e a
+ordem 1990 em `GameFlow._draw_case`; o caminho 1986 continua no LCG16 e na
+ordem antiga. O §5.12 lista o que ainda não foi ligado (pista e mandado).
+
+### 5.12 G14: semente, lista de cidades, grafo, pista e relógio
+
+**Semente (provada).** `FUN_1000_0117` (`0x10138`) chama
+`FUN_1000_5432(0,0x3494)`; essa função (`0x15432`) executa `INT 1A AH=0` em
+`0x1543C` e grava `DX` e `CX` direto em `DS:0x3494/0x3496`. Não há mistura
+com o relógio: o estado inicial é o contador de ticks do BIOS. A semente do
+DOSBox não é observável sem dump de memória ou hook de `INT 1A`; o port usa
+`SESSION_SEED` como escolha determinística, sem afirmar paridade.
+
+**Lista circular de cidades (provada e implementada).** `0x108C6..0x10947`
+monta `0x36AC` como lista circular de 30 nós de `0x26` bytes; o nome fica em
+`+6` e casa com `CITIES.DAT` registro `cidade*100+0`, payload `+5`. Os dois
+dumps mostram `0x36AA = 30` e a ordem Athens..Tokyo, igual ao `cities.json`
+(id 100..129). O draw da cidade é o índice direto 0..29.
+
+**Grafo de viagem (provado e implementado).** `FUN_0000_FBF6` (`0xFBF6`)
+guarda o estado do RNG em `0x36A6/0x36A8`, zera o grau e, para nível 1..4,
+tenta dar até quatro vizinhos a cada nó com `rng(0x36AA)` (0..30). O nó
+escolhido anda `draw` passos a partir da própria cidade e a aresta é aceita
+se o candidato tem grau livre e não está a até 4 saltos. A simulação sem o
+`FUN_0000_F31E` reproduziu **as duas adjacências e os dois estados finais**
+dos dumps; `F31E` (posicionamento de linhas no mapa 300x107) não rejeitou
+nenhuma aresta nesses seeds. `TravelGraphScript.build_1990` implementa esse
+algoritmo; se um dia um seed divergir, o primeiro suspeito é `F31E`.
+
+**Pista da testemunha (draws provados; falta o mapeamento das tabelas).** Em
+`FUN_1000_2B42` (`0x12B42`), para cada uma das três pistas:
+1. `rng(3)` em `0x12DC0` escolhe o deslocamento; a categoria é
+   `pista*4 + rng + 1` (grupos 1-3, 5-7, 9-11; 4/8/12 não aparecem);
+2. se a cidade atual é a do suspeito: `rng(at_suspect_count-1)+1`
+   (`0x12D5C`); se é a anterior: `rng(7)+1` para o prefixo (`0x12BCA`) e
+   `rng(city_phrase_count-1)+1` para a frase (`0x12C24`); senão **não há
+   draw** — a resposta genérica é indexada pela categoria (`0x12D54`);
+3. atributo: `rng(4)` (`0x12C63`), até cinco tentativas
+   `rng(255) <= threshold` (`0x12C76`) e `rng(phrase_count-1)+1` para a
+   frase (`0x12CC9`);
+4. por último `rng(2)` em `0x12DA0` escolhe a variante do papel; o índice
+   1-based é `categoria*3 - rng(2)`.
+
+O port **ainda não liga** essa ordem: a categoria sorteada precisa existir
+na lista da cidade do suspeito **e** na da cidade atual (`piVar1`/`piVar2` em
+`0x12B42`), e a varredura para quando uma das listas acaba. Isso pode gerar
+**duas** pistas (ex.: Sydney com a categoria 11, ausente no registro +10),
+enquanto a UI 1990 atual assume três locais/clues. Ligar a ordem exige tratar
+esse caso na investigação (item 18/21), não só trocar os draws. O resto da
+tabela (36 papéis, templates por cidade) já está no pack; falta provar a
+semântica do caso com 2 pistas. **Evidência que fecha:** captura de uma
+investigação 1990 com a categoria sorteada ausente e a resposta do original
+ao terceiro local, mais o teste de `piVar1`/`piVar2`.
+
+**Relógio e movimento (provados).** `FUN_1000_3AC6` (`0x13AC6`) avança a hora
+`0x19EA` e o dia `0x19E8`, **sem RNG**; a pausa noturna é `hora < 8` ou
+`hora >= 23` (+9 h, `0x13B69/0x13B70`) e o timeout é `dia >= 6 && hora >= 17`
+(`0x13BA5/0x13BAC`). O 1986 usa `hora >= 22` ou `< 7` e domingo 17h. O
+movimento do suspeito em `0xEA0E` faz `rng(neighbors-1)` e **repete o draw**
+enquanto cai na cidade anterior (`0xEA28..0xEA4E`), diferente do 1986, que
+avança o anel sem novo draw. O mandado (`0xE001`) usa `rng(4)`/`rng(0xF)`
+apenas no laço de animação quando não há match; o draw condicional ainda
+precisa de traço.
+
+**Como os dumps foram obtidos (debugger do DOSBox).** O `dosbox` do pacote
+não traz a tabela de comandos do debugger; foi compilado um 0.74-3 com
+`./configure --enable-debug` (a única correção foi trocar `win->_begy` por
+`getbegy(win)` em `src/debug/debug_gui.cpp`). O debugger desenha em curses no
+**terminal/PTY** do processo, não na janela SDL. O probe sobe o DOSBox no
+Xvfb `:96`, espera o caso, envia `Alt+Pause`, e digita no PTY:
+
+```
+MEMDUMPBIN 1b11:0000 ffff
+RUN
+```
+
+`MEMDUMPBIN` grava `MEMDUMP.BIN` no diretório de trabalho do processo. O
+segmento de dados no dump é `DS=0x1B11` (carga `0x1A2` + `0x196F`); a lista
+`0x36AC`, o RNG `0x3494` e o grafo ficam nesse dump. Os arquivos ficam em
+`build/1990/ui/dbg/run1` e `run2` (ignorados). O `MEMDUMP.BIN` do run1/run2
+tem 65535 bytes (`ffff`); para 64 KiB exatos, usar `10000`.
+
+**Decisão.** O caminho 1990 já usa o **LCG32**, a **lista alfabética**, o
+**grafo de `0xFBF6`** e a ordem **cidade -> tesouro -> suspeito**; o
+movimento repete o draw na cidade anterior e a pausa noturna é `<8`/`>=23`.
+O caminho 1986 permanece no LCG16 e na ordem antiga. `[unk]` restante: a
+ordem da pista (a interseção de categorias pode dar 2 pistas e a UI assume
+3), o efeito exato de `0xF31E` em seeds não amostrados e os draws
+condicionais do mandado (`0xE001`).

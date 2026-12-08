@@ -825,6 +825,7 @@ static func extend_program_1990(
 	var attribute_major: Array = _attribute_thresholds_1990(attribute_thresholds)
 	if not attribute_major.is_empty():
 		clue_tables["attribute_thresholds"] = attribute_major
+	data["case_style"] = "1990"
 	data["clue_tables"] = clue_tables
 	return data
 

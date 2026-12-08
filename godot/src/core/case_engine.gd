@@ -15,6 +15,7 @@ extends RefCounted
 
 const RngBaseScript = preload("res://src/core/rng_base.gd")
 const RngFactoryScript = preload("res://src/core/rng_factory.gd")
+const Lcg32Script = preload("res://src/core/lcg32_1990.gd")
 const ClockScript = preload("res://src/core/game_clock.gd")
 const CaseFileScript = preload("res://src/core/case_file.gd")
 const CaseTypesScript = preload("res://src/core/case_types.gd")
@@ -98,6 +99,9 @@ var adjacency: Array = []
 ## `last_role_index` é o índice do papel sorteado na última pista construída,
 ## guardado no clue para o retrato 1990 (1101 + (categoria-1)*3 + índice).
 var clue_style: String = CLUE_STYLE_1986
+## `1986` ou `1990`: muda movimento, pausa noturna e ordem da pista. Vem do
+## programa; o caminho 1986 não define `case_style`.
+var case_style: String = "1986"
 var last_role_index: int = -1
 
 var outcome: int = Outcome.NONE
@@ -123,10 +127,19 @@ func start(
 	p_solved_cases: int,
 	p_case_number: int = 1
 ) -> bool:
-	var session_rng: RngBaseScript = RngFactoryScript.create(
-		RngFactoryScript.MODE_CLASSIC, case_seed
-	)
-	var session_adjacency: Array = TravelGraphScript.build(session_rng, p_cities.size())
+	var is_1990: bool = str(program.get("case_style", "")) == "1990"
+	var session_rng: RngBaseScript
+	var session_adjacency: Array
+	if is_1990:
+		session_rng = Lcg32Script.new(case_seed)
+		session_adjacency = TravelGraphScript.build_1990(
+			session_rng, p_cities.size()
+		)
+	else:
+		session_rng = RngFactoryScript.create(
+			RngFactoryScript.MODE_CLASSIC, case_seed
+		)
+		session_adjacency = TravelGraphScript.build(session_rng, p_cities.size())
 	return start_in_session(
 		session_rng,
 		session_adjacency,
@@ -177,6 +190,7 @@ func start_in_session(
 	movement_budget = _array(program, "movement_budget")
 	rng_spans = _dictionary(program, "rng_spans")
 	clue_style = str(program.get("clue_style", CLUE_STYLE_1986))
+	case_style = str(program.get("case_style", "1986"))
 	if suspects.is_empty():
 		return false
 
@@ -679,11 +693,17 @@ func _move_suspect() -> void:
 	var count: int = neighbors.size()
 	var draw: int = rng.next_int(0, count - 1)
 	var candidate: int = int(neighbors[draw])
-	var remaining: int = count
-	while candidate == previous_suspect_city_index and remaining > 1:
-		draw = (draw + 1) % count
-		candidate = int(neighbors[draw])
-		remaining -= 1
+	if case_style == "1990":
+		# 0xEA28..0xEA4E: repete o draw enquanto cair na cidade anterior.
+		while candidate == previous_suspect_city_index and count > 1:
+			draw = rng.next_int(0, count - 1)
+			candidate = int(neighbors[draw])
+	else:
+		var remaining: int = count
+		while candidate == previous_suspect_city_index and remaining > 1:
+			draw = (draw + 1) % count
+			candidate = int(neighbors[draw])
+			remaining -= 1
 	previous_suspect_city_index = suspect_city_index
 	suspect_city_index = candidate
 	if moves_used != 0:
@@ -923,6 +943,9 @@ func _advance_hours(hours: int, overnight_skip: bool) -> void:
 
 func _needs_overnight_skip() -> bool:
 	var hour: int = clock.get_hour()
+	if case_style == "1990":
+		# 0x13B69/0x13B70: hora < 8 ou >= 23.
+		return hour >= 23 or hour < 8
 	return hour >= 22 or hour < 7
 
 
@@ -1100,7 +1123,12 @@ func restore_from_save(
 	var saved_rng_mode: String = RngFactoryScript.normalize_mode(
 		data.get("rng_mode", RngFactoryScript.MODE_CLASSIC)
 	)
-	var restored_rng: RngBaseScript = RngFactoryScript.create(saved_rng_mode, 0)
+	var is_1990: bool = str(program.get("case_style", "")) == "1990"
+	var restored_rng: RngBaseScript
+	if is_1990:
+		restored_rng = Lcg32Script.new(0)
+	else:
+		restored_rng = RngFactoryScript.create(saved_rng_mode, 0)
 	if not restored_rng.set_state(saved_rng_state):
 		return false
 	var saved_outcome: int = int(data.get("outcome", -1))
@@ -1136,6 +1164,7 @@ func restore_from_save(
 	movement_budget = _array(program, "movement_budget")
 	rng_spans = _dictionary(program, "rng_spans")
 	clue_style = str(program.get("clue_style", CLUE_STYLE_1986))
+	case_style = str(program.get("case_style", "1986"))
 
 	seed = int(data.get("seed", 0))
 	case_number = maxi(int(data.get("case_number", 1)), 1)

@@ -40,6 +40,47 @@ static func build(rng: RngBaseScript, city_count: int) -> Array:
 	return adjacency
 
 
+## Grafo de viagem 1990 (`FUN_0000_FBF6`, `0xFBF6`), separado do 1986.
+##
+## Duas diferenças provadas: o draw e' `rng(0x36AA)` = `next_int(0, count)`
+## (0..30 para 30 cidades, nao 0..29) e o no' escolhido anda `draw` passos a
+## partir da propria cidade (`draw + 1` no 1986). A aceitacao usa a mesma
+## checagem de alcance `within_hops(..., 4)`; o `FUN_0000_F31E` do original
+## valida a colocacao das linhas no mapa e aprovou todas as arestas nos dois
+## dumps usados como vetor (README §5.12), por isso ele nao entra aqui.
+static func build_1990(rng: RngBaseScript, city_count: int) -> Array:
+	var adjacency: Array = []
+	var counts: Array[int] = []
+	for index: int in range(city_count):
+		adjacency.append([])
+		counts.append(0)
+	if city_count <= 0:
+		return adjacency
+	for level: int in range(1, MAX_NEIGHBORS + 1):
+		for city: int in range(city_count):
+			if counts[city] >= level:
+				continue
+			var draw: int = rng.next_int(0, city_count)
+			var candidate: int = city
+			for _step: int in range(draw):
+				candidate = (candidate + 1) % city_count
+			var start: int = candidate
+			while true:
+				if (
+					counts[candidate] < level
+					and not within_hops(adjacency, candidate, city, MAX_HOPS)
+				):
+					(adjacency[city] as Array).append(candidate)
+					counts[city] += 1
+					(adjacency[candidate] as Array).append(city)
+					counts[candidate] += 1
+					break
+				candidate = (candidate + 1) % city_count
+				if candidate == start:
+					break
+	return adjacency
+
+
 static func within_hops(adjacency: Array, candidate: int, source: int, hops: int) -> bool:
 	if candidate == source:
 		return true

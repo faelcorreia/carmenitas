@@ -175,7 +175,11 @@ cidade usa `body`/`small`, medidos por `src/core/bitmap_font_1990.gd`. O shell
 também abre o roster/Hall pelo menu Acme, o dropdown Dossiers (10 vilões), o
 Options (Sound alterna o check e o áudio 1990; Joystick mostra a caixa do
 original) e o desfecho/página do próximo caso. Os saves usam `SaveStore` com
-`variant = "1990"` (arquivos `carmen-1990-*`), separados do 1986.
+`variant = "1990"` (arquivos `carmen-1990-*`), separados do 1986. O caso 1990
+usa o LCG de 32 bits (`src/core/lcg32_1990.gd`), o grafo de viagem de
+`TravelGraphScript.build_1990` e a ordem cidade→tesouro→suspeito; os vetores
+vêm dos dumps do debugger do DOSBox e estão em `tests/run_tests.gd`
+(`reference/1990/README.md` §5.11/§5.12).
 
 Snapshot headless (estados: `title`, `sign_on`, `yesno`, `assignment`, `city`,
 `see`, `query`, `witness`, `suspect`, `witness_capture`, `travel`, `warrant`,
