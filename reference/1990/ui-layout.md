@@ -348,13 +348,32 @@ Fluxo `[live]`:
 
 - O retrato é um dos 36 do grupo `1100` (34×54); o papel/cargo vem da tabela
   de 36 papéis extraída do EXE (12 locais × 3). `[dat]`
-- O suspeito é do grupo `1400` (corpos/poses 46×42, 48×32), escolhido pelo
-  suspeito do caso. `[dat]`
-- `CARMEN09` mostra 6 linhas no balão fixo; para texto maior a regra do
-  original não foi medida (`[unk]`). Em Airport a captura mostra o papel
-  "BAGGAGE CLERK" (3.º papel de Airport na tabela de roles) e o retrato 1118,
-  terceiro da trinca `1101 + (categoria-1)*3`: a variante do retrato acompanha
-  o índice do papel. `[live]`
+- O suspeito é do grupo `1400` (corpos/poses 46×42, 48×32). O grupo é **um
+  único personagem em poses**, não um corpo por suspeito: a captura estática
+  `CARMEN12` e a captura viva de Singapore casam pixel a pixel com o **1407**
+  (46×42) em `(184,122)`, base `y=163`, para qualquer caso. Não há tabela
+  suspeito→corpo. As faixas 1401–1404 (busto), 1405–1409 (surpresa/parado) e
+  1410–1417 (correndo com sacola) são quadros da animação de fuga de
+  `FUN_1000_2edd` (`0x132cb`/`0x13369`/`0x13385`), não a tela estática; a
+  escolha entre as três faixas é um sorteio `FUN_1000_3fe9(2)` (0..2), não o
+  índice do suspeito. `[dec][cap]`
+- O balão de fala é desenhado por `FUN_1000_27da` (`0x127da`): ele quebra o
+  texto na largura útil (100 px), conta as linhas `n` e calcula o topo como
+  `146 - (6 + 10n)`, mantendo a **base fixa em `y=146`** e desenhando **todas**
+  as linhas (sem rolagem, corte ou limite). A captura `CARMEN09` é o caso n=6:
+  retângulo `(202,80)-(309,145)`, texto em `x=208`, primeira linha em `y=84`
+  (topo+4), passo 10. Para fala com mais de 6 linhas o balão sobe 10 px por
+  linha e o retrato/papel não se movem; o topo pode passar do painel se o texto
+  for muito longo, porque o original não o limita. `[dec][cap]`
+  Uma combinação real de templates do EXE (prefixo longo "The person you're
+  looking for was here and" + frase do país + atributo "was carrying a tennis
+  raquet") quebra em **8 linhas** na fonte `narrow` com 100 px; pela fórmula, o
+  balão fica com altura 86 (`146 - (6 + 10*8) = 60` de topo). `[dec]`
+- `CARMEN09` mostra 6 linhas no balão; a regra para texto maior é a fórmula
+  acima. Em Airport a captura mostra o papel "BAGGAGE CLERK" (3.º papel de
+  Airport na tabela de roles) e o retrato 1118, terceiro da trinca
+  `1101 + (categoria-1)*3`: a variante do retrato acompanha o índice do papel.
+  `[live]`
 - A fala é composta por prefixo 1990 + sujeito + frase do país + ponto, e
   depois o atributo 1990 com o próprio sujeito e ponto; a captura é o golden
   ("A reliable source told me she left in a plane with a red and blue flag on
@@ -1008,6 +1027,7 @@ falta, com o roteiro de DOSBox:
 | G12 | Tabela de nomes de local | **Fechado:** 12 nomes contíguos no EXE em `0x1A558` (Bank … Foreign Ministry), índices 1..12; `locations.json` no pack e `find_location(index)` no loader. Falta só achar o ponteiro explícito se existir. |
 | G13 | Textos das telas 1990 | Confirmar no binário/strings os rótulos exatos (READY., Wait…, Suspect:, cabeçalhos do roster/Hall) e os templates das páginas de atribuição. **Roster/Hall fechados no item 22:** `Acme Detective Roster` `0x1B293`, `Name/Rank/Cases` `0x1B490/95/9A`, `Hall of Fame` `0x1B286` e `The Hall of Fame is empty.` `0x1B464`. **Epílogo/próximo caso fechados no item 15:** `outcome_strings.json` com os sete ramos e `One..Ten` (`0x1B894..0x1BD2E`) e a pergunta `0x1BCCD`. |
 | G14 | Dados do caso e RNG 1990 (item 17) | **Fechado para a tabela de atributos:** 12x5 em `0x1BD9E`, lida em `0x12C88`, transposta exata da 1986; `attribute_thresholds.json` e a ponte `extend_program_1990` já a carregam. **Fechado para o RNG:** LCG de 32 bits (`0x343FD`/`0x269EC3`, estado `DS:0x3494/0x3496`, `FUN_1000_3FE9`), com `draw = (state >> 16) % (max+1)`; a semente é `INT 1A AH=0` lida em `0x1543C` e gravada direto em `0x3494/0x3496` (`0x10138`). **Fechado para os draws diretos do início:** cidade (`0x1181D`, `rng(0x36AA-1)`), tesouro (`0x11870`, `rng(itens-1)`) e suspeito (`0x11C14`, `rng(8)+1`). **Fechado para a pista:** categoria `rng(3)`, fonte `rng(n-1)` (suspeito/anterior; genérico sem draw), atributo `rng(4)` + até 5×`rng(255)` + frase `rng(n-1)`, variante do papel `rng(2)` depois. **Fechado para o relógio:** `0x13AC6`, sem RNG; noite `<8`/`>=23` +9 h e timeout `dia>=6 && hora>=17`. **Fechado para o movimento:** `0xEA0E` repete `rng(vizinhos-1)` se cair na cidade anterior. **Implementado no caminho 1990:** LCG32 (`lcg32_1990.gd`), lista alfabética (dump `0x36AC`), grafo de `0xFBF6` (`TravelGraphScript.build_1990`, validado por dois dumps), ordem cidade→tesouro→suspeito, movimento com redraw e pausa noturna `<8`/`>=23`. **`[unk]`:** a ordem da pista (a interseção de categorias em `0x12B42` pode gerar 2 pistas e a UI assume 3), o efeito de `FUN_0000_F31E` em seeds não amostrados e os draws condicionais do mandado (`0xE001`, ramo de animação). O 1986 continua no LCG16/ordem antiga (README §5.12). |
+| G15 | Balão longo e corpo do suspeito (item 18) | **Fechado para a regra e para o corpo estático:** `FUN_1000_27da` (`0x127da`) quebra o texto em 100 px, conta `n` linhas e calcula o topo em `146 - (6 + 10n)` com a base fixa em `y=146`, desenhando todas as linhas sem rolar, cortar ou limitar; a captura `CARMEN09` é n=6 (`(202,80)`, texto em 84). O grupo 1400 é um único personagem em poses; `CARMEN12` e a captura viva de Singapore casam pixel a pixel com o 1407 (46×42) em `(184,122)` e não há tabela suspeito→corpo. As faixas 1401–1404/1405–1409/1410–1417 são a animação de fuga de `FUN_1000_2edd`. Resta `[unk]` a pose exata dos quadros intermediários da fuga (não é a tela estática). |
 
 O roteiro de captura usado nesta análise está em
 `build/1990/ui/probe3_flow.py` … `probe14_roster.py` (reuso de

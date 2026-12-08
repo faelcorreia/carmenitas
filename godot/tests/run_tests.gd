@@ -1227,6 +1227,7 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 
 	_test_ui_1990_city_data(pack)
 	_test_ui_1990_witness_text(pack)
+	_test_ui_1990_body_and_balloon(pack)
 	screen.free()
 
 
@@ -2942,6 +2943,86 @@ func _test_ui_1990_witness_text(pack: ResourcePack1990Script) -> void:
 			and str((roles[category - 1] as Array)[role_index])
 				== display.get_slice(":", 0),
 		"1990 engine role text comes from the 1990 role table"
+	)
+
+
+## Balão de fala e corpo do suspeito provados na origem (item 18).
+##
+## Balão: o decompilado `FUN_1000_27da` (0x127da) mantém a base em `y=146` e
+## calcula o topo por `146 - (6 + 10*n)`, desenhando todas as linhas sem cortar
+## nem rolar. O caso de 6 linhas é a captura CARMEN09 e dá `(202,80,108,66)`.
+## Corpo: as duas capturas (CARMEN12 e a viva de Singapore) casam pixel a pixel
+## com o 1407; o grupo 1400 é um personagem só, em poses de animação, então não
+## existe mapa suspeito->corpo.
+func _test_ui_1990_body_and_balloon(pack: ResourcePack1990Script) -> void:
+	var six: Rect2 = GameScreen1990Script.witness_balloon_rect(6)
+	_check(
+		six == Rect2(202, 80, 108, 66),
+		"1990 six-line balloon matches the CARMEN09 capture"
+	)
+	_check(
+		GameScreen1990Script.witness_balloon_height(6) == 66,
+		"1990 balloon height is 6 + 10*lines"
+	)
+	var seven: Rect2 = GameScreen1990Script.witness_balloon_rect(7)
+	_check(
+		seven.size.y == 76 and seven.position.y == 70,
+		"1990 seven-line balloon grows upward by one line step"
+	)
+	_check(
+		int(seven.position.y + seven.size.y) == 146
+			and int(six.position.y + six.size.y) == 146,
+		"1990 balloon keeps the y=146 base for every line count"
+	)
+	var nine: Rect2 = GameScreen1990Script.witness_balloon_rect(9)
+	_check(
+		nine.size.y == 96 and nine.position.y == 50,
+		"1990 nine-line balloon follows the decompiled 6 + 10*n rule"
+	)
+	# Sem limite de 12 linhas: o original não tem corte nem rolagem.
+	_check(
+		GameScreen1990Script.witness_balloon_height(12) == 126
+			and GameScreen1990Script.witness_balloon_rect(12).position.y == 20,
+		"1990 balloon does not clamp long text at twelve lines"
+	)
+	var long_text: String = (
+		"The person you're looking for was here and she left in a plane "
+		+ "with a red and blue flag on its wing. She was carrying a tennis "
+		+ "raquet."
+	)
+	var narrow: Font1990Script = Font1990Script.new()
+	narrow.load_font(pack.find_font("narrow"))
+	narrow.build_atlas()
+	var wrapped: PackedStringArray = narrow.wrap_text(
+		long_text, GameScreen1990Script.WITNESS_TEXT_WIDTH
+	)
+	_check(
+		wrapped.size() >= 8,
+		"1990 real long-template speech wraps to eight lines at 100 px"
+	)
+	var long_rect: Rect2 = GameScreen1990Script.witness_balloon_rect(wrapped.size())
+	_check(
+		long_rect.position.y < 80
+			and int(long_rect.position.y + long_rect.size.y) == 146,
+		"1990 long speech raises the balloon top and keeps the base"
+	)
+	var body_constant: bool = true
+	for suspect_index: int in range(10):
+		if GameScreen1990Script.suspect_body_id_for(suspect_index) != 1407:
+			body_constant = false
+			break
+	_check(
+		body_constant,
+		"1990 suspect panel uses body 1407 for every suspect"
+	)
+	var body: Dictionary = pack.find_resource(1407)
+	_check(
+		int(body.get("width", 0)) == 46 and int(body.get("height", 0)) == 42,
+		"1990 body 1407 is the 46x42 pose from the captures"
+	)
+	_check(
+		pack.load_resource_texture(1407) != null,
+		"1990 body 1407 exists in the pack"
 	)
 
 

@@ -183,9 +183,20 @@ const QUERY_BAR: Rect2 = Rect2(110, 139, 100, 11)
 ## papel em `x=156`, topo `y=155` (fonte `small`, só maiúsculas). O corpo do
 ## suspeito (`CARMEN12.png`) fica com a base no rodapé do painel, centrado em
 ## `x=207`; o 1407 de 46x42 casa em `(184,122)`.
+##
+## Balão longo: `FUN_1000_27da` (0x127da) conta as linhas do texto quebrado,
+## calcula o topo como `base - 6 - 10*n` e desenha todas as linhas; a base é
+## fixa (o balão cresce para cima) e não há limite, rolagem nem corte no
+## decompilado. A captura `CARMEN09` é o caso n=6 (`topo=80`, texto em `84`);
+## a fórmula fecha com as âncoras medidas e é usada para qualquer n.
 const WITNESS_PORTRAIT_X: int = 156
 const WITNESS_PORTRAIT_Y: int = 98
 const WITNESS_BALLOON: Rect2 = Rect2(202, 80, 108, 66)
+## Base do balão (exclusiva) e cabeçalho fixo acima da primeira linha:
+## `topo = 146 - (6 + 10*n)`. Para n=6 dá o retângulo medido
+## `(202,80)-(309,145)`.
+const WITNESS_BALLOON_BOTTOM: int = 146
+const WITNESS_BALLOON_HEAD: int = 6
 const WITNESS_TEXT_X: int = 208
 const WITNESS_TEXT_FIRST_TOP: int = 84
 const WITNESS_TEXT_STEP: int = 10
@@ -197,6 +208,13 @@ const WITNESS_ROLE_X: int = 156
 const WITNESS_ROLE_Y: int = 155
 const CITY_PANEL_CENTER_X: float = 207.0
 const CITY_PANEL_BOTTOM: int = 163
+## O grupo 1400 é um único personagem em poses/quadros de animação, não um
+## corpo por suspeito. A tela de suspeito vista (`CARMEN12` e a captura viva de
+## Singapore) mostra sempre o 1407 (46x42) com a base em `y=163`; os outros
+## quadros são da animação de fuga de `FUN_1000_2edd` (0x132cb/0x13369/0x13385:
+## faixas 1401-1404, 1405-1409 e 1410-1417). A faixa é sorteada por
+## `FUN_1000_3fe9(2)`, não pelo suspeito. Não há tabela suspeito->corpo.
+const SUSPECT_BODY_ID: int = 1407
 
 ## Viagem (ui-layout §3.9), medido em `probe9/03_depart.png` (3 destinos) e
 ## confirmado no BMP `CARMEN10` (4 destinos). A caixa da lista tem moldura
@@ -3145,6 +3163,10 @@ func _draw_query() -> void:
 ## Testemunha: retrato 1100 à esquerda, balão branco com a fala em `narrow` e o
 ## papel/cargo em `small`. A fala vem de `flow.get_clue_text` (tabelas 1990); o
 ## cargo é a primeira linha do texto ("Role:\r...").
+##
+## O balão acompanha o número de linhas: `FUN_1000_27da` mantém a base fixa e
+## sobe `6 + 10*n` pixels, desenhando todas as linhas (sem rolar nem cortar).
+## O caso de 6 linhas é o da captura; a fórmula cobre a fala longa.
 func _draw_witness() -> void:
 	if flow == null or _pack == null:
 		return
@@ -3167,27 +3189,17 @@ func _draw_witness() -> void:
 			Rect2(WITNESS_PORTRAIT_X, WITNESS_PORTRAIT_Y, 34, 54),
 			false
 		)
-	# A captura CARMEN09 mostra o balão fixo `(202,80)-(309,145)` com 6 linhas
-	# na fonte `narrow`. Quando a fala 1990 passa de 6 linhas, o balão cresce
-	# para cima mantendo a base; a regra do original para texto longo é `[unk]`.
 	var lines: PackedStringArray = PackedStringArray()
 	var bubble_font: BitmapFont1990Script = _narrow_font
 	if bubble_font == null:
 		bubble_font = _body_font
 	if bubble_font != null:
 		lines = bubble_font.wrap_text(speech, WITNESS_TEXT_WIDTH)
-	var visible_lines: int = mini(lines.size(), 12)
-	var balloon_height: int = maxi(int(WITNESS_BALLOON.size.y), 6 + WITNESS_TEXT_STEP * visible_lines)
-	var balloon: Rect2 = Rect2(
-		WITNESS_BALLOON.position.x,
-		WITNESS_BALLOON.position.y + WITNESS_BALLOON.size.y - float(balloon_height),
-		WITNESS_BALLOON.size.x,
-		float(balloon_height)
-	)
+	var balloon: Rect2 = witness_balloon_rect(lines.size())
 	_draw_rounded_rect(balloon, 6, WHITE)
 	if bubble_font != null:
 		var first_top: int = int(balloon.position.y) + 4
-		for index: int in range(visible_lines):
+		for index: int in range(lines.size()):
 			bubble_font.draw_text(
 				self,
 				Vector2(WITNESS_TEXT_X, float(first_top + index * WITNESS_TEXT_STEP)),
@@ -3203,12 +3215,32 @@ func _draw_witness() -> void:
 		)
 
 
+## Altura do balão para `line_count` linhas: `6 + 10*n` (cabeçalho + passo).
+## Igual ao `FUN_1000_27da`; n=6 reproduz os 66 px da captura.
+static func witness_balloon_height(line_count: int) -> int:
+	return WITNESS_BALLOON_HEAD + WITNESS_TEXT_STEP * maxi(line_count, 0)
+
+
+## Retângulo do balão: largura fixa, base fixa em `y=146` e topo subindo com o
+## número de linhas. O n=6 devolve exatamente `(202,80,108,66)`.
+static func witness_balloon_rect(line_count: int) -> Rect2:
+	var height: int = witness_balloon_height(line_count)
+	return Rect2(
+		WITNESS_BALLOON.position.x,
+		float(WITNESS_BALLOON_BOTTOM - height),
+		WITNESS_BALLOON.size.x,
+		float(height)
+	)
+
+
 ## Suspeito visto: corpo 1400 com a base no rodapé do painel, centrado em
-## `x=207` (CARMEN12 usa o 1407 de 46x42 em `(184,122)`).
+## `x=207` (CARMEN12 usa o 1407 de 46x42 em `(184,122)`). O índice do suspeito
+## não escolhe o corpo: o grupo 1400 é um personagem só, em poses; ver a nota
+## de `SUSPECT_BODY_ID`.
 func _draw_suspect() -> void:
 	if flow == null or _pack == null:
 		return
-	var body_id: int = 1401 + posmod(flow.suspect_index - 1, 17)
+	var body_id: int = suspect_body_id_for(flow.suspect_index)
 	var body: Texture2D = _pack.load_resource_texture(body_id)
 	if body == null:
 		return
@@ -3218,6 +3250,15 @@ func _draw_suspect() -> void:
 	var x: float = CITY_PANEL_CENTER_X - float(width) * 0.5
 	var y: float = float(CITY_PANEL_BOTTOM - height + 1)
 	draw_texture_rect(body, Rect2(Vector2(x, y), Vector2(width, height)), false)
+
+
+## Corpo/pose fixo da tela de suspeito visto. A captura estática (`CARMEN12`)
+## e a captura viva de Singapore casam pixel a pixel com o 1407 na posição
+## `(184,122)`; nenhuma das 10 fichas de suspeito muda o corpo. `[unk]` fica
+## apenas a pose dos quadros intermediários da animação de fuga, que não é a
+## tela estática.
+static func suspect_body_id_for(_suspect_index: int) -> int:
+	return SUSPECT_BODY_ID
 
 
 ## Três retratos por categoria (36 no grupo 1100). A captura de Airport mostra
