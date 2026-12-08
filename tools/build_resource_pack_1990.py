@@ -15,8 +15,8 @@ image (strings.json), the witness/clue tables (clue_strings.json), the CRIME
 screen labels and result messages (computer_strings.json), the ten villain
 dossier records and labels (dossier_strings.json), the About credits plus
 the Game > New prompt (about_strings.json), the epilogue/outcome block
-(outcome_strings.json) and the 12x5 case attribute thresholds
-(attribute_thresholds.json).
+(outcome_strings.json), the save-resume question (resume_strings.json) and the
+12x5 case attribute thresholds (attribute_thresholds.json).
 
 Usage:
     python3 -I tools/build_resource_pack_1990.py \
@@ -285,6 +285,17 @@ OUTCOME_STRING_OFFSETS = {
     "number_ten": 0x1BD19,
 }
 
+# Save resume prompt (G8/item 20). The three plain ASCII/NUL strings sit after
+# the sign-on block in the unpacked EXE: the question at 0x1B6D7, the "(Y/N)"
+# suffix at 0x1B71A and the failed-resume notice at 0x1B722. The capture
+# `probe43` proves the question is printed on the sign-on paper with the same
+# Yes/No buttons of the New prompt.
+RESUME_STRING_OFFSETS = {
+    "resume_prompt": 0x1B6D7,
+    "resume_yes_no": 0x1B71A,
+    "resume_failed": 0x1B722,
+}
+
 UI_STRING_OFFSETS = {
     "headquarters": 0x1B106,
     # Menu/roster/Hall texts of the 1990 EXE. The roster title and columns are
@@ -403,6 +414,29 @@ def read_about_strings(image: Path) -> dict[str, str]:
     # title and the version, and the whole copyright line.
     for key in ("about_title", "about_version"):
         strings[key] = strings[key].split("\r", 1)[0]
+    return strings
+
+
+def read_resume_strings(image: Path) -> dict[str, str]:
+    """Read the save-resume question and notices (G8/item 20).
+
+    The three entries are plain ASCII/NUL in the unpacked EXE. Trailing CRs
+    and the space after ``(Y/N)`` are dropped; the shell wraps the question on
+    the paper and draws the suffix as its own line.
+    """
+    data = image.read_bytes()
+    strings: dict[str, str] = {}
+    for key, offset in RESUME_STRING_OFFSETS.items():
+        if offset <= 0 or offset >= len(data):
+            raise SystemExit(f"resume string offset outside the image: {key}")
+        end = data.find(b"\x00", offset)
+        if end < 0:
+            raise SystemExit(f"unterminated resume string: {key}")
+        strings[key] = data[offset:end].decode("ascii").strip("\r ")
+    # 0x1B6D7 and 0x1B71A are two offsets inside the same NUL-terminated
+    # block: "...erased)?\r(Y/N) \0". The question is the first line; the
+    # "(Y/N)" suffix is drawn separately, like the sign-on dialog.
+    strings["resume_prompt"] = strings["resume_prompt"].split("\r", 1)[0].strip()
     return strings
 
 
@@ -846,6 +880,12 @@ def build(source: Path, image: Path, out: Path) -> int:
         json.dumps(outcome_strings, ensure_ascii=False, indent=1,
                    sort_keys=True).encode("utf-8"),
     )
+    resume_strings = read_resume_strings(image)
+    files["resume_strings.json"] = write_bytes(
+        out / "resume_strings.json",
+        json.dumps(resume_strings, ensure_ascii=False, indent=1,
+                   sort_keys=True).encode("utf-8"),
+    )
     rank_thresholds = read_rank_thresholds(image)
     files["rank_thresholds.json"] = write_bytes(
         out / "rank_thresholds.json",
@@ -949,6 +989,7 @@ def build(source: Path, image: Path, out: Path) -> int:
         "dossier_strings": "dossier_strings.json",
         "options_strings": "options_strings.json",
         "outcome_strings": "outcome_strings.json",
+        "resume_strings": "resume_strings.json",
         "rank_thresholds": "rank_thresholds.json",
         "attribute_thresholds": "attribute_thresholds.json",
         "counts": {
@@ -965,6 +1006,7 @@ def build(source: Path, image: Path, out: Path) -> int:
             "dossier_strings": dossier_string_count,
             "options_strings": len(options_strings),
             "outcome_strings": len(outcome_strings),
+            "resume_strings": len(resume_strings),
             "rank_thresholds": len(rank_thresholds["thresholds"]),
             "attribute_thresholds": len(attribute_thresholds["thresholds"]),
         },
@@ -983,6 +1025,7 @@ def build(source: Path, image: Path, out: Path) -> int:
           f"dossier_strings={dossier_string_count} "
           f"options_strings={len(options_strings)} "
           f"outcome_strings={len(outcome_strings)} "
+          f"resume_strings={len(resume_strings)} "
           f"rank_thresholds={len(rank_thresholds['thresholds'])} "
           f"attribute_thresholds={len(attribute_thresholds['thresholds'])}")
     return 0

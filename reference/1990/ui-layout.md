@@ -220,7 +220,7 @@ atalho é decisão do port (o original não foi testado com entrada nesse trecho
 | Cursor de bloco | depois do nome digitado | desenhado |
 | Painel direito (preto) | moldura `(149,13)-(318,167)`, preto `(152,16)-(313,163)` | desenhado |
 | Rodapé "Press any key or button to continue." | centrado em `x=234`, `y=178..192` | fonte `narrow` |
-| Diálogo Yes/No | botões `(152,174)-(233,192)` e `(236,174)-(318,192)` | desenhado (fundo amarelo, rótulo vermelho) |
+| Diálogo Yes/No | botões `(150,176)-(229,188)` e `(234,176)-(313,188)`; o Yes padrão tem sombra cinza 2 px à direita/1 abaixo | desenhado (fundo amarelo, rótulo vermelho/preto) |
 
 > Medição revisada nas capturas `probe4/03_typed.png`, `probe4/05_wait.png` e
 > `probe4/07_next_2.png`. A tabela anterior (`papel (18,96)-(136,148)`, texto
@@ -243,11 +243,31 @@ Fluxo `[live]`:
 
 - A página de identificação/rank ("You have been identified… Your current rank
   is…") precede as 3 páginas de atribuição e rola junto com elas no papel.
-- Variantes do sign-on ainda não capturadas (§7, G8): nome já existente
-  pergunta se retoma o save (`Do you wish to resume your saved game…`), nome no
-  Hall/Ace Detective pode ser recusado, roster cheio (`Interpol files are
-  full.`), nome com registro criminal. As strings existem no binário; só o
-  caminho "nome novo" foi percorrido.
+- Retomada de save `[live]` (`probe43`): com o nome já no roster e um save do
+  original (`GAME0.SAV`), depois da página de identificação/rank o original
+  imprime no **mesmo papel** a pergunta
+  "Do you wish to resume your saved game (if not, it will be erased)?" e o
+  `(Y/N)`. O texto vem de `0x1B6D7` e o sufixo de `0x1B71A` (as três strings
+  estão em `resume_strings.json`). A quebra é a do papel (`narrow`, `x=24`,
+  passo 10, largura 98) e a última linha fica em `y=138`; com 10 linhas
+  visíveis, as primeiras saem pelo topo (a captura deixa "identified, test."
+  no topo e a pergunta em quatro linhas). Enquanto o diálogo está aberto não
+  há rodapé; os botões são os mesmos Yes/No medidos na tabela acima.
+  - **Yes** (`Return`/`Y`): retoma o caso e apaga o `GAME%d.SA` (o save é de
+    uso único), caindo na cidade do caso (`20_yes_key_Return`).
+  - **No** (`N`): apaga o save, ecoa `(Y/N) N` e o papel **limpa**, imprimindo
+    a atribuição do caso novo a partir do `*** FLASH ***` (`10_no_after_03`).
+  - `Esc` no diálogo abre o menu Game e não responde; o `(Y/N)` continua
+    esperando (`30_esc`).
+  - Save ausente/ilegível: o original ainda pergunta, porque o `ACME.DAT`
+    guarda o slot do detetive; Yes imprime "Sorry, it was not possible to
+    resume your saved game." + "Press any key or button to continue." e a
+    próxima tecla segue o caso novo (`60_gone`). O port pergunta só quando o
+    `SaveStore` 1990 tem um caso salvo do próprio nome digitado; sem esse caso,
+    não pergunta.
+- As demais variantes do sign-on (Hall/Ace Detective, roster cheio, nome com
+  registro criminal) continuam `[unk]` (§7, G8). As strings existem no
+  binário; só o caminho "nome novo" e a retomada foram percorridos.
 
 - O papel rola para cima quando o texto passa da altura; o topo do texto
   anterior desaparece. `[live]`
@@ -736,9 +756,10 @@ gerou `GAME0.SAV` (o sufixo `.SAV` observado difere do `GAME%d.SA` do EXE,
 título do caso NUL-terminado em `0x1A` (15 e 28 bytes observados), 47 bytes
 fixos em `0x37..0x65` e seis `0xFF` no fim; a semântica de cada campo é
 `[unk]`. O port não grava esse binário: usa o `SaveStore` do variant 1990 no
-slot único do perfil/caso e mantém os saves 1986 separados. Save fica
-desabilitado (cinza) antes de um caso começar, como na captura do sign-on
-(`probe25/04_save_focus`).
+slot único do perfil/caso e mantém os saves 1986 separados; a retomada é
+perguntada no papel do sign-on quando o nome do caso salvo é digitado (§3.3,
+G8). Save fica desabilitado (cinza) antes de um caso começar, como na captura
+do sign-on (`probe25/04_save_focus`).
 
 **Quit** — o original sai para o DOS imediatamente: `probe27/08_quit_00`
 mostra o prompt do DOS 0,15 s depois do `Return`, sem confirmação. A string
@@ -802,7 +823,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 | Options | Sound alterna o check; Joystick abre a caixa de mensagem; o Ok do Joystick fecha (`probe37/04_after_click`) |
 | About | o diálogo fecha com `Return`/`Esc`; clique no diálogo não foi testado (`[unk]`) |
 | Título/intro | qualquer ponto |
-| Sign-on/atribuição | página (qualquer ponto), Yes/No, campo do papel |
+| Sign-on/atribuição | página (qualquer ponto), Yes/No (novo nome e retomada de save), campo do papel |
 | Cidade | os 4 botões; o resto não é clicável |
 | SEE | lista de conexões (informativa; HIDE no botão) |
 | Viagem | linhas de destino; (voltar por Esc) |
@@ -817,9 +838,11 @@ com o framebuffer 320×200. Alvos clicáveis:
 `[live]`:
 
 - Texto: caracteres, Backspace, Return (o nome ecoa no papel).
-- Yes/No: `Return` escolhe Yes (o padrão); clicar no botão também. Digitar
-  `Y`/`N` **não** responde ao diálogo — as letras caem no campo do nome, que
-  continua ativo por trás do diálogo. `[live]`
+- Yes/No do nome novo ("Are you new here?"): `Return` escolhe Yes (o padrão);
+  clicar no botão também. Digitar `Y`/`N` **não** responde a esse diálogo — as
+  letras caem no campo do nome, que continua ativo por trás dele. Na
+  **retomada de save** (`probe43`) o diálogo aceita `Return`/`Y` (Yes) e `N`
+  (No); `Esc` abre o menu Game e não responde.
 - Páginas de atribuição e falas: qualquer tecla.
 - Cidade: `Left`/`Right` movem o foco entre os 4 botões com volta; `Space`
   anda o foco como `Right` (não ativa); `Down`/`Up` não mudam o foco;
@@ -878,7 +901,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 | Mandado | `compute_warrant` e a eliminação por 5 atributos (SEX, HOBBY, HAIR, FEATURE, VEHICLE/AUTO). |
 | Desfecho | composição das páginas e estágios arrest/chase/jail, roster/Hall no fim. |
 | Roster/Hall | modelo de dados (nome, rank, casos; limite 28) e promoção por casos. |
-| Saves | `save_store.gd` com `variant = "1990"` (arquivos JSON separados), mantendo o mesmo esquema. O original usa `GAME%d.SA`/`ACME.DAT`; compatibilidade com esses arquivos é opcional (§7, G8). |
+| Saves | `save_store.gd` com `variant = "1990"` (arquivos JSON separados), mantendo o mesmo esquema; a pergunta de retomada e os ramos Yes/No usam esse store (§3.3, G8). O original usa `GAME%d.SA`/`ACME.DAT`; compatibilidade com esses arquivos é opcional. |
 | Fluxo | `game_flow.gd` como esqueleto de estados; `State.TITLE/SIGN_ON/ASSIGNMENT/CITY` e `Screen` continuam válidos. |
 | Entrada | `handle_key`/`handle_touch`, teclado virtual, opções de aleatoriedade, áudio. |
 
@@ -969,7 +992,8 @@ paleta.
   epílogo com os textos de cada ramo e as palavras `One..Ten`
   (`outcome_strings.json`: `0x1B894`..`0x1BD2E`), as duas linhas do cartaz da
   intro em `strings.json` 37 entradas (`intro_caper` `0x19874` e `intro_crack`
-  `0x1989C`) e a progressão de rank 1990
+  `0x1989C`), a pergunta/avisos da retomada de save (`resume_strings.json`:
+  `0x1B6D7`, `0x1B71A`, `0x1B722`) e a progressão de rank 1990
   de seis limiares em `0x1B3CC` (`rank_thresholds.json`). O loader
   (`godot/src/assets/resource_pack_1990.gd`) expõe `resources.json` por
   `find_resource(id)`/`load_resource_texture(id)`, `locations.json` por
@@ -982,7 +1006,9 @@ paleta.
   `options_strings.json` por `has_options_strings()`/
   `get_options_strings()`/`find_options_string(key)` e `outcome_strings.json`
   por `has_outcome_strings()`/`get_outcome_strings()`/
-  `find_outcome_string(key)`; `rank_thresholds.json` por
+  `find_outcome_string(key)`; `resume_strings.json` por
+  `has_resume_strings()`/`get_resume_strings()`/`find_resume_string(key)`;
+  `rank_thresholds.json` por
   `has_rank_thresholds()`/`get_rank_thresholds()`;
   `godot/src/core/bitmap_font_1990.gd` mede e quebra texto.
 
@@ -1028,7 +1054,7 @@ falta, com o roteiro de DOSBox:
 | G5 | About Carmen / New / Save / Quit | **Fechado para os quatro itens:** About é a caixa `(59,39)-(260,94)` com 5 páginas de crédito (fonte `narrow`/`small`, fecho por Return/Esc); New é a pergunta do próximo caso no papel, sem os quatro botões, com Yes/No medidos; Save grava 102 bytes no primeiro `GAME%d.SAV` livre, sem diálogo; Quit sai para o DOS sem confirmação. Textos em `about_strings.json`. Restam `[unk]`: teclas de About além de Return/Esc, o destino exato do cancelamento do New (a captura só mostrou o N ecoado), o uso da string "Do you really want to quit?" (`0x198FF`), a semântica dos campos do `GAME0.SAV` e o sufixo `.SAV` vs `GAME%d.SA`. |
 | G6 | Options (Sound/Joystick) | **Fechado para o comportamento visível:** `probe35` capturou o dropdown no título, sign-on e cidade; Sound começa ligado com o check `0x80` da fonte `body`, alterna e fecha o menu, mantém o estado em memória entre telas e **não** grava em `ACME.DAT`/`DESKTOPD.CFG` (`probe36`/`probe37`; após Quit + relançar, volta ligado). Joystick abre a caixa modal `(79,49)-(240,95)` com "Joystick improperly centered or not present." e o botão Ok `(180,78)`; fecha com Return/Esc/O/clique, não com Space (`probe36/03_after_space`). Textos em `options_strings.json` (`0x1B224/0x1B231/0x1B23A/0x1AA6D/0x1AA5E`). Restam `[unk]`: o efeito audível exato do check (DOSBox rodou com `nosound=true`; o port liga o flag ao `SoundBoard` 1990) e a calibração quando há joystick presente (o ambiente de captura não tinha). |
 | G7 | Interação fina | **Fechado (`probe39`, `probe40`, `probe41`, `probe42`):** (1) clique nos rótulos da barra **não** abre menu: esquerdo rápido (0,08 s), lento (0,25–0,35 s), duplo, direito simples/duplo e `y=2/5/9`; só `Alt+letra` (e `Esc` para o Game). (2) Clique num item de dropdown **fecha sem escolher**; a seleção é só por teclado. (3) `Down`/`Up` nos dropdowns são lineares, param nas pontas e `Up` no primeiro limpa o destaque (`-1`); no popup de investigar as setas dão a volta nas 3 linhas. (4) O foco inicial dos 4 botões é o **`?`** ao chegar por clique; `Space` anda o foco como `Right` e `Down`/`Up` não movem. (5) `Ctrl-F`, `Ctrl-L` e `Ctrl-D` no menu da cidade **não existem** (sem efeito); `Esc` alterna o menu Game. (6) No computador `Left/Right` andam os valores do atributo (brown→vazio→brown→blond). (7) No roster `Up`/`Down`/`PageUp`/`PageDown` navegam (param nas pontas), clique na linha seleciona, `Delete` sozinho não apaga, `Ctrl-D`/botão Delete apagam e gravam, `Esc`/Cancel fecham. `probe14/09_down_*` e `probe9/03_depart` continuam válidos. `[unk]` restantes: a tecla que dispensa a testemunha/suspeito; o limiar exato da scrollbar se o número de registros passar de 17 (a fórmula foi medida até 17). |
-| G8 | Save/roster 1990 | Inspecionar `GAME1.SA`, `C_FILE_INF` e `ACME.DAT` gerados (tamanho, campos, slots). Só necessário se o port for importar saves originais. |
+| G8 | Save/roster 1990 | **Fechado para o fluxo de retomada (item 20):** `probe43` capturou a pergunta "Do you wish to resume your saved game (if not, it will be erased)?" + `(Y/N)` no papel do sign-on, com a quebra/posição do §3.3 e os botões Yes/No do §3.14. Yes (`Return`/`Y`) retoma o caso e apaga o save; No (`N`) apaga e segue o `*** FLASH ***` do caso novo; `Esc` abre o Game. Save ausente/ilegível ainda pergunta (o `ACME.DAT` guarda o slot) e Yes imprime "Sorry, it was not possible to resume your saved game." + "Press any key or button to continue."; a tecla segue o caso novo. Textos em `resume_strings.json` (`0x1B6D7`, `0x1B71A`, `0x1B722`). Restam `[unk]`: a semântica dos 13 words/47 bytes do `GAME0.SAV` (a captura salvou em Bamako e o Yes caiu em Budapest, então não está provado se o binário guarda cidade/relógio ou reinicia o caso pela semente; o port restaura o estado exato do `SaveStore`), o sufixo `.SAV` vs `GAME%d.SA`, o comportamento com o save corrompido no lugar de ausente (a captura com os primeiros bytes zerados ficou presa no `(Y/N) Y`, sem o aviso) e o vínculo exato roster→slot (o port usa o nome do caso salvo no `SaveStore`). |
 | G9 | Coordenadas do mapa 1990 | **Fechado para a viagem:** o registro 0 dá o ponto `(x,y)` do 1003; o marcador é 4×4 em `(x-2,y-2)` e o rótulo `small` em `(x+4,y-3)`, com contorno preto. Quando o rótulo passaria da borda direita, ele vai para a esquerda do marcador (`x-3-largura`), como Port Moresby. Só a cidade atual (branca) e os destinos (amarelos) recebem marcador/rótulo, não as 30. O limiar exato da virada é `[unk]`; o port usa `x+4+largura > 299`. |
 | G10 | Recursos 1500/1601–1629/2002–2005/1004–1008/2200–2500 | **Fechado para 1004–1008 (item 19):** são os ícones dos quatro botões da cidade em 33×23, em `(x+4,172)`, comparados pixel a pixel com `probe_outcome_burst2/t50_007` (1004 HIDE, 1006 DEPART, 1007 ?, 1008 CRIME) e `probe_item18_body5/06_result_03` (1005 SEE); o shell passou a desenhá-los. **Fechado para 1601–1629:** o grupo 1600 é a arte da intro e do desfecho; `probe15` prova o ladrão (1613/1615/1617/1619, y=148) e o trio de policiais (1607–1611, y=149), e `FUN_1000_17c8` (`0x11ef0..0x12083`) usa as faixas 1–6, 7–11, 12–19 e 20–29 na animação de perseguição/prisão. O shell já usa os quadros na intro; 1601–1606/1620–1629 são a mesma animação de desfecho (não implementada). **Fechado para 2200–2500:** o cartaz da intro usa a fachada `2201 + 100i`, escolhida por `(segundos % 12)/3` na tabela `DS:0x1C1A` (arquivo `0x1B30A`, `[2200,2300,2400,2500]`) por `FUN_1000_0998`; `probe2/c_t32` mostra 2201 em `(30,32)`, com as linhas `0x19874`/`0x1989C` em `narrow` (y=18/185, centro 159,5); o shell desenha as quatro. **Fechado como não-UI/`[unk]` para 1500:** `FUN_1000_2edd` usa as faixas 1–4/5–8/9 (as armas 1501–1509) na animação de perseguição quando a cidade atual é a do suspeito (`*0x3982 == *0x399c`), não na tela estática da cidade; o port não desenha a animação, então geometria e tempo ficam `[unk]`. **`[unk]` para 2002–2005:** não são reticências nem o cursor (o cursor das capturas é o arrow padrão do driver de mouse, desenhado fora do pack); as quatro imagens 15×20 são overlays com pixels esparsos/cruzes e não aparecem em nenhuma captura; não há call site de desenho nos `FUN_*` decompilados, só a carga do grupo 2000 em `0x10117`/`0x10998`. **`[unk]` para 1631/1632:** a jaula com o preso não foi encontrada nos trechos decompilados (parte de `FUN_1000_17c8` falhou); G3 já registrava o uso na jaula como aberto. |
 | G11 | Ordem/tempo da intro | **Parcial (medido em `probe15`, 0,4 s):** splash 2001 de ≈1,2 s a 14,0 s (≈12,8 s); preto de 0,4 s; ladrão com `CARMEN01/02` de 14,8 s a 20,4 s (≈5,6 s, ≈60 px/s); preto de ≈5,6 s; policiais com `CARMEN03/04/05` de 26,0 s a 30,8 s (≈4,8 s, ≈79 px/s); preto de ≈0,8 s; cartaz da ACME de 31,6 s a 36,4 s (≈4,8 s); título em 36,8 s. Continua `[unk]`: as poses intermediárias dos ciclos (4 poses no ladrão, 5 nos policiais; só 2 e 3 estão nos BMPs), o tick exato (a amostra é de 0,4 s), a resposta a tecla/clique durante a intro e a arte/fonte do cartaz da ACME (não está no pack atual). |
@@ -1075,8 +1101,10 @@ clique/tecla no título, esperar o papel (~14 s), digitar o nome, `Return`,
    sem abrir o card (`probe39`/`probe40`).
 7. **Saves**: `variant = "1990"` no `save_store` para não misturar com 1986;
    importar `GAME*.SA`/`ACME.DAT` só se for requisito. — **Feito:** o shell
-   anexa `SaveStore(default_root(), "1990")` e carrega o perfil salvo; a
-   importação dos arquivos originais continua opcional (G8).
+   anexa `SaveStore(default_root(), "1990")`, carrega o perfil salvo e, quando
+   o nome digitado tem um caso salvo, pergunta a retomada no papel (§3.3/G8,
+   `probe43`): Yes restaura o caso e apaga o save, No apaga e segue o caso
+   novo. A importação dos arquivos originais continua opcional.
 
 ## 9. Artefatos desta análise
 

@@ -209,6 +209,35 @@ class PureTest(unittest.TestCase):
         self.assertEqual(parsed["joystick_error"],
                          "Joystick improperly centered or not present.")
 
+    def test_reads_synthetic_resume_block(self) -> None:
+        # Bloco sintético no mesmo layout do EXE: pergunta em 0x1B6D7,
+        # "(Y/N)" em 0x1B71A e o aviso de falha em 0x1B722.
+        import tempfile
+        payload = {
+            0x1B6D7: b"Do you wish to resume your saved game (if not, it "
+                      b"will be erased)?\r\x00",
+            0x1B71A: b"(Y/N) \x00",
+            0x1B722: b"Sorry, it was not possible to resume your saved "
+                      b"game.\r\x00",
+        }
+        data = bytearray(0x1B800)
+        for offset, chunk in payload.items():
+            data[offset:offset + len(chunk)] = chunk
+        handle = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
+        handle.write(data)
+        handle.close()
+        parsed = packer.read_resume_strings(Path(handle.name))
+        self.assertEqual(
+            parsed["resume_prompt"],
+            "Do you wish to resume your saved game (if not, it will be "
+            "erased)?",
+        )
+        self.assertEqual(parsed["resume_yes_no"], "(Y/N)")
+        self.assertEqual(
+            parsed["resume_failed"],
+            "Sorry, it was not possible to resume your saved game.",
+        )
+
     def test_reads_synthetic_outcome_block(self) -> None:
         # Bloco sintético no mesmo layout do EXE: 25 textos de epílogo em
         # 0x1B894..0x1BD2E e a tabela One..Ten em 0x1BCEC..0x1BD19.
@@ -340,6 +369,7 @@ class IntegrationTest(unittest.TestCase):
              "clue_strings": 100, "computer_strings": 13,
              "dossiers": 10, "dossier_strings": 98,
              "options_strings": 5, "outcome_strings": 35,
+             "resume_strings": 3,
              "rank_thresholds": 6, "attribute_thresholds": 12},
         )
         self.assertFalse(manifest["palette_pending"])
@@ -471,6 +501,18 @@ class IntegrationTest(unittest.TestCase):
             "Fame!",
         )
         self.assertEqual(outcome["number_ten"], "Ten")
+        resume = json.loads((first / "resume_strings.json").read_text())
+        self.assertEqual(len(resume), 3)
+        self.assertEqual(
+            resume["resume_prompt"],
+            "Do you wish to resume your saved game (if not, it will be "
+            "erased)?",
+        )
+        self.assertEqual(resume["resume_yes_no"], "(Y/N)")
+        self.assertEqual(
+            resume["resume_failed"],
+            "Sorry, it was not possible to resume your saved game.",
+        )
         ranks = json.loads((first / "rank_thresholds.json").read_text())
         self.assertEqual(ranks["thresholds"], [0, 1, 5, 12, 20, 30])
         attributes = json.loads((first / "attribute_thresholds.json").read_text())

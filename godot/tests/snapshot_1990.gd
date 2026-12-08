@@ -5,10 +5,11 @@ extends SceneTree
 ## Uso (precisa de servidor X; rode com `xvfb-run -a`):
 ##   xvfb-run -a godot --path godot --script res://tests/snapshot_1990.gd \
 ##     -- --out /caminho/absoluto/ui1990.png \
-##     --state splash|intro_thief|intro_cops|intro_poster|title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome|outcome_prompt|outcome_timeout|outcome_carmen|outcome_promotion|about|about_credits|new_case|options|options_sound_off|options_joystick
+##     --state splash|intro_thief|intro_cops|intro_poster|title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome|outcome_prompt|outcome_timeout|outcome_carmen|outcome_promotion|about|about_credits|new_case|options|options_sound_off|options_joystick|resume_prompt|resume_yes|resume_no|resume_none|resume_error
 
 const MAIN_SCENE: PackedScene = preload("res://src/app/main_1990.tscn")
 const EngineScript = preload("res://src/core/case_engine.gd")
+const ResourcePack1990Script = preload("res://src/assets/resource_pack_1990.gd")
 
 
 func _initialize() -> void:
@@ -70,6 +71,9 @@ func _render() -> void:
 		game_screen.set_process(false)
 	else:
 		game_screen.call("skip_intro")
+
+	if state.begins_with("resume_"):
+		_prepare_resume(game_screen, state)
 
 	var city_states: Array[String] = [
 		"city", "see", "query", "witness", "suspect", "witness_capture",
@@ -290,6 +294,50 @@ func _render() -> void:
 		return
 	print("snapshot 1990: %s" % out_path)
 	quit(0)
+
+
+## Item 20: monta um save 1990 determinístico com o detetive TEST, reinicia o
+## shell carregando o perfil e para no estado pedido da retomada. O caso salvo
+## é o mesmo caso determinístico do shell (SESSION_SEED).
+func _prepare_resume(game_screen: Control, state: String) -> void:
+	var pack: ResourcePack1990Script = ResourcePack1990Script.new()
+	if not pack.load_pack(ResourcePack1990Script.DEFAULT_PACK_PATH):
+		printerr("erro: pack 1990 ausente para o snapshot de retomada")
+		return
+	# Cria o caso no mesmo caminho do snapshot `city`: title -> sign-on TEST ->
+	# Are you new here? Yes -> quatro páginas -> cidade.
+	_press(game_screen, KEY_ENTER)
+	for character: int in [KEY_T, KEY_E, KEY_S, KEY_T]:
+		_press(game_screen, character)
+	_press(game_screen, KEY_ENTER)
+	_press(game_screen, KEY_ENTER)
+	for _page: int in range(4):
+		_press(game_screen, KEY_SPACE)
+	var flow: Object = game_screen.call("get_flow")
+	flow.call("save_current_case")
+	if state == "resume_none":
+		var store_none: Object = game_screen.call("get_saves")
+		store_none.call(
+			"save_profile",
+			flow.get("roster"),
+			flow.get("hall_of_fame"),
+			null
+		)
+	# Reinicia carregando o perfil/caso recém-gravado.
+	game_screen.call("setup", pack, true)
+	_press(game_screen, KEY_ENTER)
+	for character2: int in [KEY_T, KEY_E, KEY_S, KEY_T]:
+		_press(game_screen, character2)
+	_press(game_screen, KEY_ENTER)
+	if state == "resume_no":
+		_press(game_screen, KEY_N)
+	elif state == "resume_yes":
+		_press(game_screen, KEY_ENTER)
+	elif state == "resume_error":
+		# O save some depois da pergunta: Yes falha e imprime o "Sorry...".
+		var store_bad: Object = game_screen.call("get_saves")
+		DirAccess.remove_absolute(str(store_bad.call("detective_path")))
+		_press(game_screen, KEY_ENTER)
 
 
 func _press(game_screen: Control, keycode: int) -> void:

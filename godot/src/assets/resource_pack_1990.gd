@@ -16,6 +16,7 @@ extends RefCounted
 ## dez registros de vilão e os rótulos do card (G4); `about_strings.json` traz
 ## os créditos do About Carmen e o prompt do Game > New (G5);
 ## `outcome_strings.json` os textos do epílogo/desfecho 1990 (G3);
+## `resume_strings.json` a pergunta de retomada de save (item 20);
 ## `rank_thresholds.json` a progressão de rank 1990; e
 ## `attribute_thresholds.json` a tabela 12x5 de atributos do caso 1990
 ## (provada igual à de 1986 transposta; ver `reference/1990/README.md` §5.10).
@@ -39,6 +40,7 @@ const COMPUTER_STRINGS_PATH: String = "computer_strings.json"
 const DOSSIER_STRINGS_PATH: String = "dossier_strings.json"
 const OPTIONS_STRINGS_PATH: String = "options_strings.json"
 const OUTCOME_STRINGS_PATH: String = "outcome_strings.json"
+const RESUME_STRINGS_PATH: String = "resume_strings.json"
 const RANK_THRESHOLDS_PATH: String = "rank_thresholds.json"
 const ATTRIBUTE_THRESHOLDS_PATH: String = "attribute_thresholds.json"
 
@@ -61,6 +63,7 @@ var _computer_strings: Dictionary = {}
 var _dossier_strings: Dictionary = {}
 var _options_strings: Dictionary = {}
 var _outcome_strings: Dictionary = {}
+var _resume_strings: Dictionary = {}
 var _rank_thresholds: Array = []
 var _attribute_thresholds: Array = []
 var _texture_cache: Dictionary = {}
@@ -214,6 +217,16 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 			return false
 		_outcome_strings = outcome_value as Dictionary
 
+	# resume_strings.json carries the save-resume question and notices read
+	# from the EXE (item 20). Optional for older packs; without it the shell
+	# keeps the question hidden and never asks to resume.
+	if _files.has(RESUME_STRINGS_PATH):
+		var resume_value: Variant = _read_json(RESUME_STRINGS_PATH)
+		if typeof(resume_value) != TYPE_DICTIONARY:
+			_error("resume_strings.json inválido")
+			return false
+		_resume_strings = resume_value as Dictionary
+
 	# rank_thresholds.json carries the 1990 rank progression (solved counts
 	# 0/1/5/12/20/30) used by the promotion countdown. Optional for older packs.
 	if _files.has(RANK_THRESHOLDS_PATH):
@@ -280,6 +293,9 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 	if counts.has("outcome_strings"):
 		if _outcome_strings.size() != int(counts.get("outcome_strings", -1)):
 			_error("contagem de outcome strings não confere com o manifest")
+	if counts.has("resume_strings"):
+		if _resume_strings.size() != int(counts.get("resume_strings", -1)):
+			_error("contagem de resume strings não confere com o manifest")
 	if counts.has("rank_thresholds"):
 		if _rank_thresholds.size() != int(counts.get("rank_thresholds", -1)):
 			_error("contagem de rank thresholds não confere com o manifest")
@@ -308,6 +324,7 @@ func get_counts() -> Dictionary:
 		"dossier_strings": _dossier_string_total(),
 		"options_strings": _options_strings.size(),
 		"outcome_strings": _outcome_strings.size(),
+		"resume_strings": _resume_strings.size(),
 		"rank_thresholds": _rank_thresholds.size(),
 		"attribute_thresholds": _attribute_thresholds.size(),
 	}
@@ -400,6 +417,20 @@ func get_outcome_strings() -> Dictionary:
 
 func find_outcome_string(key: String) -> String:
 	return str(_outcome_strings.get(key, ""))
+
+
+## Pergunta e avisos da retomada de save 1990 (item 20), lidos do EXE. O
+## caminho 1986 não lê este arquivo.
+func has_resume_strings() -> bool:
+	return not _resume_strings.is_empty()
+
+
+func get_resume_strings() -> Dictionary:
+	return _resume_strings
+
+
+func find_resume_string(key: String) -> String:
+	return str(_resume_strings.get(key, ""))
 
 
 ## Progressão de rank 1990 (contagens de casos resolvidos): 0/1/5/12/20/30.
@@ -631,6 +662,7 @@ func _reset_state() -> void:
 	_strings = {}
 	_clue_strings = {}
 	_computer_strings = {}
+	_resume_strings = {}
 	_texture_cache = {}
 
 

@@ -660,6 +660,20 @@ func _test_resource_pack_1990() -> void:
 		"1990 countdown words One..Ten come from the EXE"
 	)
 	_check(
+		int(counts.get("resume_strings", -1)) == 3,
+		"1990 resume string count is 3"
+	)
+	_check(pack.has_resume_strings(), "1990 resume strings are indexed")
+	_check(
+		pack.find_resume_string("resume_prompt")
+			== "Do you wish to resume your saved game (if not, it will be "
+			+ "erased)?"
+			and pack.find_resume_string("resume_yes_no") == "(Y/N)"
+			and pack.find_resume_string("resume_failed")
+				== "Sorry, it was not possible to resume your saved game.",
+		"1990 resume question and notices come from the EXE"
+	)
+	_check(
 		int(counts.get("rank_thresholds", -1)) == 6
 			and pack.get_rank_thresholds().size() == 6
 			and int(pack.get_rank_thresholds()[0]) == 0
@@ -996,6 +1010,7 @@ func _test_ui_1990() -> void:
 	_test_ui_1990_modals(pack)
 	_test_ui_1990_options(pack)
 	_test_ui_1990_saves(pack)
+	_test_ui_1990_resume(pack)
 	_test_ui_1990_game_menu(pack)
 
 	screen.free()
@@ -2577,6 +2592,155 @@ func _test_ui_1990_saves(pack: ResourcePack1990Script) -> void:
 	)
 	saved.free()
 	screen.free()
+	ProjectSettings.set_setting("carmen/saves/root", "user://f8_tests")
+
+
+## Item 20 (G8): retomada de save 1990. A pergunta aparece no papel do sign-on
+## depois da identificação/rank, quando o nome do roster tem um caso salvo
+## (`probe43`). Yes restaura o caso e apaga o save; No apaga e segue o caso
+## novo; sem save não pergunta; save ilegível imprime "Sorry..." e segue o caso
+## novo depois de uma tecla.
+func _test_ui_1990_resume(pack: ResourcePack1990Script) -> void:
+	_section("ui_1990_resume")
+	var dir: String = _f8_dir("ui_1990_resume")
+	ProjectSettings.set_setting("carmen/saves/root", dir)
+
+	var base: GameScreen1990Script = _make_1990_city_screen(pack)
+	if base == null:
+		_check(false, "1990 resume test boots into the city")
+		ProjectSettings.set_setting("carmen/saves/root", "user://f8_tests")
+		return
+	var base_flow: FlowScript = base.get_flow()
+	var saved_city: int = base.get_city_id()
+	var case_doc: Dictionary = base_flow.to_save_dict()
+	_check(
+		base_flow.save_current_case() and base_flow.has_saved_case(),
+		"1990 resume test writes a current case to the 1990 store"
+	)
+	_check(
+		base_flow.saved_case_detective_name() == "OVER",
+		"1990 saved case keeps the detective name"
+	)
+	base.free()
+
+	# Yes: retoma o caso e apaga o save (uso único).
+	var yes_screen: GameScreen1990Script = GameScreen1990Script.new()
+	_check(yes_screen.setup(pack, true), "1990 resume shell boots with a saved case")
+	var yes_flow: FlowScript = yes_screen.get_flow()
+	_press_screen(yes_screen, KEY_ENTER)
+	for character: int in [KEY_O, KEY_V, KEY_E, KEY_R]:
+		_press_screen(yes_screen, character)
+	_press_screen(yes_screen, KEY_ENTER)
+	_check(
+		yes_screen.get_sign_on_dialog() == "resume"
+			and yes_screen.get_state() == GameScreen1990Script.State.SIGN_ON,
+		"1990 resume asks the question for a known name with a saved case"
+	)
+	_check(
+		yes_flow.state == FlowScript.State.ASSIGNMENT,
+		"1990 resume question keeps the prepared assignment behind it"
+	)
+	_press_screen(yes_screen, KEY_ENTER)
+	_check(
+		yes_screen.get_state() == GameScreen1990Script.State.CITY
+			and yes_flow.engine != null
+			and yes_screen.get_city_id() == saved_city,
+		"1990 Yes restores the saved case and returns to its city"
+	)
+	_check(
+		yes_screen.get_last_action() == &"sign_on_resume_yes"
+			and not yes_flow.has_saved_case(),
+		"1990 Yes consumes the save after resuming"
+	)
+	yes_screen.free()
+
+	# No: apaga o save e segue a atribuição do caso novo (página 1/flash).
+	var store: SaveStoreScript = SaveStoreScript.new(dir, "1990")
+	_check(
+		store.save_profile([{"name": "OVER", "solved": 0}], [], case_doc),
+		"1990 resume test rewrites the case for the No branch"
+	)
+	var no_screen: GameScreen1990Script = GameScreen1990Script.new()
+	_check(no_screen.setup(pack, true), "1990 No branch boots with a saved case")
+	var no_flow: FlowScript = no_screen.get_flow()
+	_press_screen(no_screen, KEY_ENTER)
+	for character: int in [KEY_O, KEY_V, KEY_E, KEY_R]:
+		_press_screen(no_screen, character)
+	_press_screen(no_screen, KEY_ENTER)
+	_check(
+		no_screen.get_sign_on_dialog() == "resume",
+		"1990 No branch shows the resume question"
+	)
+	_press_screen(no_screen, KEY_N)
+	_check(
+		no_screen.get_sign_on_dialog() == ""
+			and no_screen.get_state() == GameScreen1990Script.State.ASSIGNMENT
+			and no_flow.page_index == 1
+			and no_screen.get_last_action() == &"sign_on_resume_no",
+		"1990 No erases the save and continues on the assignment flash"
+	)
+	_check(
+		not no_flow.has_saved_case(),
+		"1990 No leaves no saved case behind"
+	)
+	no_screen.free()
+
+	# Sem save: o nome conhecido segue direto para a atribuição.
+	_check(
+		store.save_profile([{"name": "OVER", "solved": 0}], [], null),
+		"1990 resume test clears the case"
+	)
+	var none_screen: GameScreen1990Script = GameScreen1990Script.new()
+	_check(none_screen.setup(pack, true), "1990 no-save flow boots")
+	var none_flow: FlowScript = none_screen.get_flow()
+	_press_screen(none_screen, KEY_ENTER)
+	for character: int in [KEY_O, KEY_V, KEY_E, KEY_R]:
+		_press_screen(none_screen, character)
+	_press_screen(none_screen, KEY_ENTER)
+	_check(
+		none_screen.get_sign_on_dialog() == ""
+			and none_screen.get_state() == GameScreen1990Script.State.ASSIGNMENT
+			and none_flow.state == FlowScript.State.ASSIGNMENT,
+		"1990 known name without a saved case does not ask to resume"
+	)
+	none_screen.free()
+
+	# Save ilegível: Yes imprime "Sorry..." e a próxima tecla segue o caso novo.
+	_check(
+		store.save_profile([{"name": "OVER", "solved": 0}], [], case_doc),
+		"1990 resume test rewrites the case for the invalid branch"
+	)
+	var bad_screen: GameScreen1990Script = GameScreen1990Script.new()
+	_check(bad_screen.setup(pack, true), "1990 invalid-save flow boots")
+	var bad_flow: FlowScript = bad_screen.get_flow()
+	_press_screen(bad_screen, KEY_ENTER)
+	for character: int in [KEY_O, KEY_V, KEY_E, KEY_R]:
+		_press_screen(bad_screen, character)
+	_press_screen(bad_screen, KEY_ENTER)
+	_check(
+		bad_screen.get_sign_on_dialog() == "resume",
+		"1990 invalid-save flow shows the resume question first"
+	)
+	_write_file_text(store.detective_path(), "{not valid json")
+	_press_screen(bad_screen, KEY_ENTER)
+	_check(
+		bad_screen.get_sign_on_dialog() == "resume_error"
+			and bad_screen.get_state() == GameScreen1990Script.State.SIGN_ON
+			and bad_screen.get_last_action() == &"sign_on_resume_failed",
+		"1990 failed resume prints the Sorry notice and waits for a key"
+	)
+	_press_screen(bad_screen, KEY_SPACE)
+	_check(
+		bad_screen.get_sign_on_dialog() == ""
+			and bad_screen.get_state() == GameScreen1990Script.State.ASSIGNMENT
+			and bad_screen.get_last_action() == &"sign_on_resume_failed_dismiss",
+		"1990 dismissed Sorry notice continues with a new case"
+	)
+	_check(
+		not bad_flow.has_saved_case(),
+		"1990 failed resume erases the unreadable save"
+	)
+	bad_screen.free()
 	ProjectSettings.set_setting("carmen/saves/root", "user://f8_tests")
 
 

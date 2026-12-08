@@ -599,6 +599,9 @@ var city_id: int = 100
 var flow: FlowScript = null
 var saves: SaveStoreScript = null
 var sign_on_dialog: String = ""
+## Cidades da sessão no formato do `GameFlow`; `restore_saved_case` precisa da
+## mesma lista usada no `start` para retomar o caso salvo (item 20).
+var _flow_cities: Array = []
 
 ## Estado da tela da cidade. `_city_panel` é o conteúdo do painel direito
 ## (`""` = descrição, `witness`, `suspect`); `_map_result_kind` guarda o
@@ -639,6 +642,7 @@ var _narrow_font: BitmapFont1990Script = null
 var _strings: Dictionary = {}
 var _about_strings: Dictionary = {}
 var _options_strings: Dictionary = {}
+var _resume_strings: Dictionary = {}
 var _paper_lines: Array = []
 var _assignment_appended: int = 0
 var _touch_mode: bool = false
@@ -676,6 +680,7 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_touch_mode = false
 	_dossier_open = false
 	_dossier_index = 0
+	_resume_strings = {}
 	# O original começa cada lançamento com o som ligado (check presente em
 	# `probe35/01_title_options`); o estado não vai para disco (probe37).
 	sound_enabled = true
@@ -710,6 +715,8 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 		_about_strings = pack.get_about_strings()
 	if pack.has_options_strings():
 		_options_strings = pack.get_options_strings()
+	if pack.has_resume_strings():
+		_resume_strings = pack.get_resume_strings()
 	if pack.has_computer_strings():
 		_computer_strings = pack.get_computer_strings()
 	if not _start_flow():
@@ -762,6 +769,7 @@ func _start_flow() -> bool:
 	flow = FlowScript.new()
 	flow.configure(program_data)
 	flow.set_case_data(build_city_case_data(_pack))
+	_flow_cities = cities
 	if not flow.start(SESSION_SEED, cities):
 		flow = null
 		return false
@@ -1524,6 +1532,23 @@ func _handle_sign_on_key(event: InputEventKey, key: int) -> void:
 		flow.dismiss_sign_on_notice()
 		queue_redraw()
 		return
+	if sign_on_dialog == "resume":
+		# `probe43`: Return escolhe Yes e N escolhe No; o `(Y/N)` é ecoado.
+		# Esc alterna o menu Game e a pergunta continua na tela.
+		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_Y:
+			_mark_resume_choice(" Y")
+			_answer_resume(true)
+			return
+		if key == KEY_N:
+			_answer_resume(false)
+			return
+		if key == KEY_ESCAPE:
+			_open_menu("game")
+		return
+	if sign_on_dialog == "resume_error":
+		# Qualquer tecla dispensa o "Sorry..." e segue o caso novo.
+		_dismiss_resume_error()
+		return
 	if sign_on_dialog != "":
 		if key == KEY_ENTER or key == KEY_KP_ENTER:
 			_answer_new_here(true)
@@ -1866,6 +1891,16 @@ func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
 
 
 func _handle_sign_on_touch(local: Vector2, is_real_touch: bool) -> void:
+	if sign_on_dialog == "resume":
+		if DIALOG_YES_RECT.has_point(local):
+			_mark_resume_choice(" Y")
+			_answer_resume(true)
+		elif DIALOG_NO_RECT.has_point(local):
+			_answer_resume(false)
+		return
+	if sign_on_dialog == "resume_error":
+		_dismiss_resume_error()
+		return
 	if sign_on_dialog != "":
 		if DIALOG_YES_RECT.has_point(local):
 			_answer_new_here(true)
@@ -1975,11 +2010,130 @@ func _submit_sign_on() -> void:
 	if flow.detective_name.is_empty():
 		return
 	if flow.has_detective(flow.detective_name):
+		if _resume_available():
+			_start_resume_prompt()
+			return
 		_enter_assignment(_sign_on_lines())
 	else:
 		sign_on_dialog = "new_here"
 		last_action = &"sign_on_new_here"
 		queue_redraw()
+
+
+## O original pergunta a retomada quando o nome já está no roster e o registro
+## aponta para um save (captura `probe43`): o `GAME0.SAV` guarda o nome do
+## detetive. O port usa o `SaveStore` 1990: só pergunta se o caso salvo existe
+## e pertence ao nome digitado.
+func _resume_available() -> bool:
+	if flow == null or not flow.has_saved_case():
+		return false
+	if not pack_has_resume_strings():
+		return false
+	return (
+		flow.saved_case_detective_name().to_upper()
+		== flow.detective_name.strip_edges().to_upper()
+	)
+
+
+func pack_has_resume_strings() -> bool:
+	return not _resume_strings.is_empty()
+
+
+func _resume_string(key: String) -> String:
+	return str(_resume_strings.get(key, ""))
+
+
+## Mantém o papel do sign-on (prompt + nome + identificação/rank) e imprime a
+## pergunta com o `(Y/N)`, como na captura `probe43/10_no_12_prompt`. A shell
+## fica em `SIGN_ON` enquanto o diálogo está aberto; o fluxo já preparou as
+## páginas de atribuição para o ramo No.
+func _start_resume_prompt() -> void:
+	if flow == null or not flow.submit_name():
+		sign_on_dialog = ""
+		last_action = &"sign_on_refused"
+		queue_redraw()
+		return
+	_paper_lines = _sign_on_lines()
+	if not flow.pages.is_empty():
+		_paper_lines.append_array(_wrap_lines(str(flow.pages[0])))
+	_append_resume_paragraph()
+	sign_on_dialog = "resume"
+	state = State.SIGN_ON
+	_touch_mode = false
+	last_action = &"sign_on_resume"
+	queue_redraw()
+
+
+## Parágrafo em branco antes da pergunta, mas sem duplicar o vazio que a
+## página de identificação já deixa no fim do papel.
+func _append_resume_paragraph() -> void:
+	if not _paper_lines.is_empty() and str(_paper_lines[_paper_lines.size() - 1]) != "":
+		_paper_lines.append("")
+	_paper_lines.append_array(_wrap_lines(_resume_string("resume_prompt")))
+	_paper_lines.append(_resume_string("resume_yes_no"))
+
+
+func _answer_resume(yes: bool) -> void:
+	if flow == null or sign_on_dialog != "resume":
+		return
+	if yes:
+		if flow.restore_saved_case(_flow_cities):
+			# O original também apaga o `GAME%d.SA` depois de retomar (o save é
+			# de uso único; `probe43/20_yes` termina sem arquivo).
+			flow.clear_saved_case()
+			sign_on_dialog = ""
+			_enter_city()
+			last_action = &"sign_on_resume_yes"
+			return
+		# Arquivo ausente/corrompido: o original imprime o aviso no papel e
+		# espera uma tecla; o próximo key segue para o caso novo (`probe43`).
+		flow.clear_saved_case()
+		sign_on_dialog = "resume_error"
+		_paper_lines.append("")
+		_paper_lines.append_array(_wrap_lines(_resume_string("resume_failed")))
+		# O original deixa uma linha em branco depois do aviso (a impressão do
+		# parágrafo termina com CR); a captura `probe43` mostra o papel com um
+		# slot vazio no rodapé.
+		_paper_lines.append("")
+		last_action = &"sign_on_resume_failed"
+		queue_redraw()
+		return
+	# No: apaga o save (o texto avisa) e segue a atribuição do caso novo.
+	_mark_resume_choice(" N")
+	flow.clear_saved_case()
+	_finish_resume_new_case()
+	last_action = &"sign_on_resume_no"
+
+
+## Dismiss do aviso de falha: mesmo destino do No, sem repetir o eco.
+func _dismiss_resume_error() -> void:
+	if sign_on_dialog != "resume_error":
+		return
+	flow.clear_saved_case()
+	_finish_resume_new_case()
+	last_action = &"sign_on_resume_failed_dismiss"
+
+
+func _mark_resume_choice(suffix: String) -> void:
+	if not _paper_lines.is_empty():
+		_paper_lines[_paper_lines.size() - 1] = (
+			str(_paper_lines[_paper_lines.size() - 1]) + suffix
+		)
+
+
+## Continua a atribuição a partir da página 1 (o flash) num papel limpo: a
+## captura `probe43/10_no_after_03` mostra o original apagando a pergunta e
+## imprimindo `*** FLASH ***` no topo depois do No.
+func _finish_resume_new_case() -> void:
+	sign_on_dialog = ""
+	state = State.ASSIGNMENT
+	if flow != null:
+		flow.page_index = mini(1, maxi(flow.pages.size() - 1, 0))
+		_paper_lines = []
+		_assignment_appended = flow.page_index
+		_sync_assignment_text()
+	last_action = &"sign_on_resume_no"
+	queue_redraw()
 
 
 func _answer_new_here(yes: bool) -> void:
@@ -2757,7 +2911,19 @@ func _draw_title() -> void:
 
 func _draw_sign_on() -> void:
 	_draw_sign_on_base()
-	_draw_paper(_sign_on_lines(), true)
+	var resume_dialog: bool = (
+		sign_on_dialog == "resume" or sign_on_dialog == "resume_error"
+	)
+	if resume_dialog:
+		_draw_paper(_paper_lines, false)
+	else:
+		_draw_paper(_sign_on_lines(), true)
+	if sign_on_dialog == "resume":
+		_draw_dialog()
+		return
+	if sign_on_dialog == "resume_error":
+		_draw_footer()
+		return
 	if sign_on_dialog != "":
 		_draw_dialog()
 		return

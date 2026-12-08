@@ -242,6 +242,21 @@ grava `about_strings.json` (`counts.about_strings = 14`) e o loader expõe
 geometria do diálogo e o 102 bytes do Save estão em
 `reference/1990/ui-layout.md` §3.14.
 
+### 5.7.1 Retomada de save (`resume_strings.json`, G8/item 20)
+
+A pergunta de retomada é uma única string NUL-terminada em `0x1B6D7`:
+"Do you wish to resume your saved game (if not, it will be erased)?\r(Y/N) ".
+O `(Y/N)` fica no offset `0x1B71A` da mesma string; o aviso de falha está em
+`0x1B722` ("Sorry, it was not possible to resume your saved game."). O pack
+grava `resume_strings.json` (`counts.resume_strings = 3`) com a pergunta já
+separada do sufixo, e o loader expõe `has_resume_strings()`/
+`get_resume_strings()`/`find_resume_string(key)`. A captura `probe43` prova o
+fluxo no papel do sign-on (quebra 98 px, `x=24`, passo 10, última linha em
+`y=138`), os botões Yes/No e os ramos: Yes retoma o caso e apaga o save; No
+apaga e imprime o `*** FLASH ***` do caso novo; save ausente ainda pergunta e
+Yes imprime o "Sorry...". A geometria e o que ficou `[unk]` estão em
+`reference/1990/ui-layout.md` §3.3/§7 (G8).
+
 ### 5.8 Options: Sound e Joystick (`options_strings.json`, G6)
 
 O bloco de menu em `0x1B1F1` codifica cada item como

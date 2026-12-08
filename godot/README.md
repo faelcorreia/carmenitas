@@ -143,8 +143,9 @@ agora com `roster_title`, `roster_name/rank/cases`, `hall_title` e
 (`options_strings.json`: `Options`, `Sound`, `Joystick`, a mensagem e `Ok`) e
 os textos do epílogo/desfecho com as palavras `One..Ten`
 (`outcome_strings.json`: timeout, perseguição, sem mandado, suspeito errado,
-sucesso/promoção e Carmen/Hall), a progressão de rank 1990
-(`rank_thresholds.json`: `0,1,5,12,20,30`) e a tabela de atributos do caso
+sucesso/promoção e Carmen/Hall), a pergunta/avisos da retomada de save
+(`resume_strings.json`: `0x1B6D7`, `0x1B71A`, `0x1B722`), a progressão de rank
+1990 (`rank_thresholds.json`: `0,1,5,12,20,30`) e a tabela de atributos do caso
 1990 (`attribute_thresholds.json`: 12 categorias x 5 atributos, transposta
 exata da tabela 1986; ver `reference/1990/README.md` §5.10):
 
@@ -179,7 +180,10 @@ pack traz as três fontes bitmap 1990 (`small`, `body`, `narrow`); a barra usa
 também abre o roster/Hall pelo menu Acme, o dropdown Dossiers (10 vilões), o
 Options (Sound alterna o check e o áudio 1990; Joystick mostra a caixa do
 original) e o desfecho/página do próximo caso. Os saves usam `SaveStore` com
-`variant = "1990"` (arquivos `carmen-1990-*`), separados do 1986. O caso 1990
+`variant = "1990"` (arquivos `carmen-1990-*`), separados do 1986; quando o
+nome digitado tem um caso salvo, o sign-on pergunta a retomada no papel
+(`probe43`): Yes restaura o caso e apaga o save, No apaga e segue o caso novo.
+O caso 1990
 usa o LCG de 32 bits (`src/core/lcg32_1990.gd`), o grafo de viagem de
 `TravelGraphScript.build_1990` e a ordem cidade→tesouro→suspeito; os vetores
 vêm dos dumps do debugger do DOSBox e estão em `tests/run_tests.gd`
@@ -189,7 +193,8 @@ Snapshot headless (estados: `splash`, `intro_thief`, `intro_cops`,
 `intro_poster`, `title`, `sign_on`, `yesno`, `assignment`, `city`, `see`,
 `query`, `witness`, `suspect`, `witness_capture`, `travel`, `warrant`,
 `warrant_result`, `acme`, `roster`, `hall`, `dossiers`, `dossier_card`,
-`options`, `options_sound_off`, `options_joystick`, `outcome`,
+`options`, `options_sound_off`, `options_joystick`, `resume_prompt`,
+`resume_yes`, `resume_no`, `resume_none`, `resume_error`, `outcome`,
 `outcome_prompt`, `outcome_timeout`, `outcome_carmen`, `outcome_promotion`):
 
 ```sh

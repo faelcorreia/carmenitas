@@ -1025,6 +1025,28 @@ func has_saved_case() -> bool:
 	return typeof(profile.get("current_case", null)) == TYPE_DICTIONARY
 
 
+## Nome do detetive gravado no caso salvo; "" quando não há caso. O original
+## liga o save ao registro do roster (`ACME.DAT`), então o shell só pergunta a
+## retomada quando o nome digitado é o dono do caso salvo (item 20).
+func saved_case_detective_name() -> String:
+	if _save_store == null:
+		return ""
+	_save_store.clear_errors()
+	var profile: Dictionary = _save_store.load_profile()
+	var case_value: Variant = profile.get("current_case", null)
+	if typeof(case_value) != TYPE_DICTIONARY:
+		return ""
+	return str((case_value as Dictionary).get("detective_name", ""))
+
+
+## Apaga só o caso salvo (o equivalente ao `GAME%d.SA` do original), mantendo
+## roster e Hall no perfil 1990.
+func clear_saved_case() -> bool:
+	if _save_store == null:
+		return false
+	return _save_store.save_profile(roster, hall_of_fame, null)
+
+
 ## Grava roster, HALLFAME e o caso atual se houver um caso em andamento.
 func save_current_case() -> bool:
 	if _save_store == null or engine == null or state != State.CITY or engine.finished:
