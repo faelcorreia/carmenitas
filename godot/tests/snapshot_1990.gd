@@ -5,7 +5,7 @@ extends SceneTree
 ## Uso (precisa de servidor X; rode com `xvfb-run -a`):
 ##   xvfb-run -a godot --path godot --script res://tests/snapshot_1990.gd \
 ##     -- --out /caminho/absoluto/ui1990.png \
-##     --state splash|intro_thief|intro_cops|title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome|about|about_credits|new_case|options|options_sound_off|options_joystick
+##     --state splash|intro_thief|intro_cops|title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome|outcome_prompt|outcome_timeout|outcome_carmen|outcome_promotion|about|about_credits|new_case|options|options_sound_off|options_joystick
 
 const MAIN_SCENE: PackedScene = preload("res://src/app/main_1990.tscn")
 const EngineScript = preload("res://src/core/case_engine.gd")
@@ -70,8 +70,10 @@ func _render() -> void:
 	var city_states: Array[String] = [
 		"city", "see", "query", "witness", "suspect", "witness_capture",
 		"travel", "warrant", "warrant_result", "acme", "roster", "hall",
-		"dossiers", "dossier_card", "outcome", "about", "about_credits",
-		"new_case", "options", "options_sound_off", "options_joystick"
+		"dossiers", "dossier_card", "outcome", "outcome_prompt",
+		"outcome_timeout", "outcome_carmen", "outcome_promotion", "about",
+		"about_credits", "new_case", "options", "options_sound_off",
+		"options_joystick"
 	]
 	if state == "sign_on" or state == "yesno" or state == "assignment" or city_states.has(state):
 		_press(game_screen, KEY_ENTER)
@@ -233,22 +235,42 @@ func _render() -> void:
 		_press_alt(game_screen, KEY_D)
 		_press(game_screen, KEY_DOWN)
 		_press(game_screen, KEY_ENTER)
-	if state == "outcome":
-		# Força o sucesso no esconderijo (o teste da fatia percorre o caminho
-		# real de perseguição): suspeito/cidade, mandado e local 1.
+	if state == "outcome" or state == "outcome_prompt" or state == "outcome_timeout" or state == "outcome_carmen" or state == "outcome_promotion":
+		# Força o desfecho no motor (o teste da fatia percorre o caminho real de
+		# perseguição). O timeout e Carmen usam o mesmo `_sync_outcome` público
+		# do fluxo; a promoção é o sucesso com `promoted`.
 		var flow_outcome: Object = game_screen.call("get_flow")
 		var engine_outcome: Object = flow_outcome.get("engine")
 		engine_outcome.set("city_index", engine_outcome.get("suspect_city_index"))
 		engine_outcome.set("previous_suspect_city_index", -1)
 		engine_outcome.set("hideout_location", 1)
-		engine_outcome.set("warrant_suspect_index", engine_outcome.get("suspect_index"))
 		var outcome_stem: String = str(engine_outcome.call("get_city_stem"))
 		flow_outcome.set("city_stem", outcome_stem)
 		flow_outcome.set("city_name", str(engine_outcome.call("get_city_name")))
 		game_screen.call("_load_city", int(outcome_stem))
-		flow_outcome.call("city_menu_activate", 2)
-		flow_outcome.set("map_index", 0)
-		flow_outcome.call("map_confirm")
+		if state == "outcome_timeout":
+			engine_outcome.set("outcome", EngineScript.Outcome.TIMEOUT)
+			engine_outcome.set("finished", true)
+			flow_outcome.call("_sync_outcome")
+		else:
+			if state == "outcome_carmen":
+				engine_outcome.set("suspect_index", 0)
+				engine_outcome.set("warrant_suspect_index", 0)
+			elif state == "outcome_promotion":
+				engine_outcome.set("warrant_suspect_index",
+					engine_outcome.get("suspect_index"))
+				engine_outcome.set("promoted", true)
+				engine_outcome.set(
+					"rank_level_after",
+					int(engine_outcome.get("rank_level_before")) + 1
+				)
+			else:
+				engine_outcome.set("warrant_suspect_index",
+					engine_outcome.get("suspect_index"))
+			flow_outcome.call("city_menu_activate", 2)
+			flow_outcome.set("map_index", 0)
+			flow_outcome.call("map_confirm")
+		game_screen.call("advance_outcome_print", 1000000.0)
 	await process_frame
 	await process_frame
 

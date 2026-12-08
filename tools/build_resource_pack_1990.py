@@ -13,8 +13,9 @@ three proportional bitmap fonts embedded in the unpacked EXE (fonts.json), the
 sign-on/assignment/roster/Hall UI strings read from the ASCII block of that
 image (strings.json), the witness/clue tables (clue_strings.json), the CRIME
 screen labels and result messages (computer_strings.json), the ten villain
-dossier records and labels (dossier_strings.json) and the About credits plus
-the Game > New prompt (about_strings.json).
+dossier records and labels (dossier_strings.json), the About credits plus
+the Game > New prompt (about_strings.json) and the epilogue/outcome block
+(outcome_strings.json).
 
 Usage:
     python3 -I tools/build_resource_pack_1990.py \
@@ -222,6 +223,50 @@ OPTIONS_STRING_OFFSETS = {
     "ok": 0x1AA5E,
 }
 
+# Outcome/epilogue strings (G3). The block at 0x1B894..0x1BD2E is plain
+# ASCII/NUL in the unpacked EXE; the original prints each entry on the paper
+# with a leading CR and word-wraps it (`FUN_1000_40ea` -> `FUN_0000_b8f`).
+# Offsets point at the first visible character (the leading CR is not part of
+# the text; the shell adds the paragraph break). The number words are the
+# contiguous One..Ten table at 0x1BCEC used by the success countdown.
+OUTCOME_STRING_OFFSETS = {
+    "timeout_header": 0x1B894,
+    "timeout_bad_news": 0x1B8AD,
+    "timeout_text": 0x1B8BB,
+    "chase_headline": 0x1B924,
+    "no_warrant_interpol": 0x1B93D,
+    "caught_up": 0x1B94E,
+    "no_warrant_text": 0x1B96C,
+    "gang_escaped": 0x1B9A8,
+    "wrong_interpol": 0x1B9EA,
+    "trailed": 0x1B9FB,
+    "wrong_warrant": 0x1BA1C,
+    "false_arrest": 0x1BA48,
+    "better_luck": 0x1BA7D,
+    "success_police": 0x1BAA8,
+    "success_loot": 0x1BAE2,
+    "success_thanks": 0x1BB31,
+    "success_record": 0x1BB72,
+    "promotion": 0x1BB9F,
+    "new_rank": 0x1BBCC,
+    "case_singular": 0x1BBE4,
+    "case_plural": 0x1BBE9,
+    "countdown": 0x1BBF0,
+    "carmen_fantastic": 0x1BC19,
+    "carmen_caught": 0x1BC26,
+    "carmen_hof": 0x1BC88,
+    "number_one": 0x1BCEC,
+    "number_two": 0x1BCF0,
+    "number_three": 0x1BCF4,
+    "number_four": 0x1BCFA,
+    "number_five": 0x1BCFF,
+    "number_six": 0x1BD04,
+    "number_seven": 0x1BD08,
+    "number_eight": 0x1BD0E,
+    "number_nine": 0x1BD14,
+    "number_ten": 0x1BD19,
+}
+
 UI_STRING_OFFSETS = {
     "headquarters": 0x1B106,
     # Menu/roster/Hall texts of the 1990 EXE. The roster title and columns are
@@ -262,6 +307,28 @@ UI_STRING_OFFSETS = {
     "pronoun_his": 0x1BD91,
     "pronoun_him": 0x1BD97,
 }
+
+
+# 1990 rank thresholds (solved cases): `FUN_1000_0e3c` compares a solved count
+# with the u16 tables at DS:0x1CDC/0x1CDE (file 0x1B3CC/0x1B3CE). The six
+# values are the five rank starts plus the next threshold of Ace Detective:
+# Rookie 0, Sleuth 1, Private Eye 5, Investigator 12, Ace 20, next 30. This is
+# the 1990 progression; the 1986 per-case `rank_levels` table is different and
+# is not reused by the 1990 bridge.
+RANK_THRESHOLDS_OFFSET = 0x1B3CC
+RANK_THRESHOLD_COUNT = 6
+
+
+def read_rank_thresholds(image: Path) -> dict:
+    data = image.read_bytes()
+    if RANK_THRESHOLDS_OFFSET + RANK_THRESHOLD_COUNT * 2 > len(data):
+        raise SystemExit("rank threshold table outside the image")
+    thresholds = list(
+        struct.unpack_from("<6H", data, RANK_THRESHOLDS_OFFSET)
+    )
+    if thresholds != [0, 1, 5, 12, 20, 30]:
+        raise SystemExit(f"unexpected 1990 rank thresholds: {thresholds!r}")
+    return {"thresholds": thresholds}
 
 
 def read_ui_strings(image: Path) -> dict[str, str]:
@@ -350,6 +417,26 @@ def read_options_strings(image: Path) -> dict[str, str]:
         if end < 0:
             raise SystemExit(f"unterminated options string: {key}")
         strings[key] = data[offset:end].decode("ascii").strip("\r ")
+    return strings
+
+
+def read_outcome_strings(image: Path) -> dict[str, str]:
+    """Read the epilogue/outcome strings and the number words (G3).
+
+    Each entry is NUL-terminated ASCII. Inner CRs are structural line breaks
+    kept as-is (`chase_headline` = "There goes\\rthe suspect!"); the leading CR
+    that the original's printer consumes as a paragraph break is outside the
+    documented offset and is re-added by the shell between blocks.
+    """
+    data = image.read_bytes()
+    strings: dict[str, str] = {}
+    for key, offset in OUTCOME_STRING_OFFSETS.items():
+        if offset <= 0 or offset >= len(data):
+            raise SystemExit(f"outcome string offset outside the image: {key}")
+        end = data.find(b"\x00", offset)
+        if end < 0:
+            raise SystemExit(f"unterminated outcome string: {key}")
+        strings[key] = data[offset:end].decode("ascii").strip("\r")
     return strings
 
 
@@ -697,6 +784,17 @@ def build(source: Path, image: Path, out: Path) -> int:
         json.dumps(options_strings, ensure_ascii=False, indent=1,
                    sort_keys=True).encode("utf-8"),
     )
+    outcome_strings = read_outcome_strings(image)
+    files["outcome_strings.json"] = write_bytes(
+        out / "outcome_strings.json",
+        json.dumps(outcome_strings, ensure_ascii=False, indent=1,
+                   sort_keys=True).encode("utf-8"),
+    )
+    rank_thresholds = read_rank_thresholds(image)
+    files["rank_thresholds.json"] = write_bytes(
+        out / "rank_thresholds.json",
+        json.dumps(rank_thresholds, indent=1).encode("utf-8"),
+    )
     clue_string_count = (
         len(clue_strings["at_previous_city"])
         + len(clue_strings["at_suspect_city"])
@@ -789,6 +887,8 @@ def build(source: Path, image: Path, out: Path) -> int:
         "computer_strings": "computer_strings.json",
         "dossier_strings": "dossier_strings.json",
         "options_strings": "options_strings.json",
+        "outcome_strings": "outcome_strings.json",
+        "rank_thresholds": "rank_thresholds.json",
         "counts": {
             "cities": len(cities),
             "screens": len(screens),
@@ -802,6 +902,8 @@ def build(source: Path, image: Path, out: Path) -> int:
             "dossiers": len(dossier_strings["records"]),
             "dossier_strings": dossier_string_count,
             "options_strings": len(options_strings),
+            "outcome_strings": len(outcome_strings),
+            "rank_thresholds": len(rank_thresholds["thresholds"]),
         },
         "files": files,
     }
@@ -816,7 +918,9 @@ def build(source: Path, image: Path, out: Path) -> int:
           f"computer_strings={len(computer_strings)} "
           f"dossiers={len(dossier_strings['records'])} "
           f"dossier_strings={dossier_string_count} "
-          f"options_strings={len(options_strings)}")
+          f"options_strings={len(options_strings)} "
+          f"outcome_strings={len(outcome_strings)} "
+          f"rank_thresholds={len(rank_thresholds['thresholds'])}")
     return 0
 
 

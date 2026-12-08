@@ -192,6 +192,81 @@ class PureTest(unittest.TestCase):
         self.assertEqual(parsed["joystick_error"],
                          "Joystick improperly centered or not present.")
 
+    def test_reads_synthetic_outcome_block(self) -> None:
+        # Bloco sintético no mesmo layout do EXE: 25 textos de epílogo em
+        # 0x1B894..0x1BD2E e a tabela One..Ten em 0x1BCEC..0x1BD19.
+        import tempfile
+        texts = {
+            "timeout_header": "Message from Interpol:",
+            "timeout_bad_news": "Bad news...",
+            "timeout_text": "We've just received word that %s slipped through "
+                            "your fingers because your investigation took too "
+                            "long!",
+            "chase_headline": "There goes\rthe suspect!",
+            "no_warrant_interpol": "Interpol here.",
+            "caught_up": "You have caught up with %s.",
+            "no_warrant_text": "However, without a warrant we cannot make a "
+                               "legal arrest!",
+            "gang_escaped": "It looks like Carmen's gang has gotten away with "
+                            "another caper!",
+            "wrong_interpol": "Interpol here.",
+            "trailed": "You have trailed %s correctly.",
+            "wrong_warrant": "Unfortunately, you have a warrant for %s.",
+            "false_arrest": "Be careful, we could all be sued for false arrest!",
+            "better_luck": "We hope you do better on your next case.",
+            "success_police": "Thanks to your help, the %s police have "
+                              "apprehended %s.",
+            "success_loot": "%s had the loot, %s, which will be returned to "
+                            "the grateful residents of %s.",
+            "success_thanks": "We here at Interpol thank you for your good "
+                              "work on this case.",
+            "success_record": "Your success will be noted on your record.",
+            "promotion": "Good job, %s, you have earned a promotion.",
+            "new_rank": "Your new rank is: %Fs.",
+            "case_singular": "case",
+            "case_plural": "cases",
+            "countdown": "%Fs more %s until your next promotion.",
+            "carmen_fantastic": "Fantastic!",
+            "carmen_caught": "You have successfully arrested the ring-leader, "
+                             "Carmen Sandiego, and sent her to jail for good!",
+            "carmen_hof": "Congratulations, your name will go into the "
+                          "Interpol Hall of Fame!",
+            "number_one": "One",
+            "number_two": "Two",
+            "number_three": "Three",
+            "number_four": "Four",
+            "number_five": "Five",
+            "number_six": "Six",
+            "number_seven": "Seven",
+            "number_eight": "Eight",
+            "number_nine": "Nine",
+            "number_ten": "Ten",
+        }
+        data = bytearray(0x1BE00)
+        for key, value in texts.items():
+            offset = packer.OUTCOME_STRING_OFFSETS[key]
+            chunk = value.encode() + b"\x00"
+            data[offset:offset + len(chunk)] = chunk
+        handle = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
+        handle.write(data)
+        handle.close()
+        parsed = packer.read_outcome_strings(Path(handle.name))
+        self.assertEqual(parsed, texts)
+        self.assertEqual(parsed["chase_headline"],
+                         "There goes\rthe suspect!")
+        self.assertEqual(parsed["number_ten"], "Ten")
+
+    def test_reads_synthetic_rank_thresholds(self) -> None:
+        import struct
+        import tempfile
+        data = bytearray(0x1B400)
+        struct.pack_into("<6H", data, 0x1B3CC, 0, 1, 5, 12, 20, 30)
+        handle = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
+        handle.write(data)
+        handle.close()
+        parsed = packer.read_rank_thresholds(Path(handle.name))
+        self.assertEqual(parsed["thresholds"], [0, 1, 5, 12, 20, 30])
+
 
 class IntegrationTest(unittest.TestCase):
     def _paths(self) -> tuple[Path, Path, Path]:
@@ -215,7 +290,8 @@ class IntegrationTest(unittest.TestCase):
              "about_strings": 14,
              "clue_strings": 100, "computer_strings": 13,
              "dossiers": 10, "dossier_strings": 98,
-             "options_strings": 5},
+             "options_strings": 5, "outcome_strings": 35,
+             "rank_thresholds": 6},
         )
         self.assertFalse(manifest["palette_pending"])
         cities = json.loads((first / "cities.json").read_text())
@@ -318,6 +394,29 @@ class IntegrationTest(unittest.TestCase):
             options["joystick_error"],
             "Joystick improperly centered or not present.",
         )
+        outcome = json.loads((first / "outcome_strings.json").read_text())
+        self.assertEqual(len(outcome), 35)
+        self.assertEqual(outcome["timeout_header"], "Message from Interpol:")
+        self.assertEqual(outcome["timeout_bad_news"], "Bad news...")
+        self.assertEqual(
+            outcome["timeout_text"],
+            "We've just received word that %s slipped through your fingers "
+            "because your investigation took too long!",
+        )
+        self.assertEqual(outcome["chase_headline"],
+                         "There goes\rthe suspect!")
+        self.assertEqual(
+            outcome["success_police"],
+            "Thanks to your help, the %s police have apprehended %s.",
+        )
+        self.assertEqual(
+            outcome["carmen_hof"],
+            "Congratulations, your name will go into the Interpol Hall of "
+            "Fame!",
+        )
+        self.assertEqual(outcome["number_ten"], "Ten")
+        ranks = json.loads((first / "rank_thresholds.json").read_text())
+        self.assertEqual(ranks["thresholds"], [0, 1, 5, 12, 20, 30])
         computer = json.loads((first / "computer_strings.json").read_text())
         self.assertEqual(len(computer), 13)
         self.assertEqual(

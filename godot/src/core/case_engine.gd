@@ -611,8 +611,27 @@ func get_success_countdown_page(strings: Dictionary) -> String:
 	return str(strings.get(keys[count - 1], "")) + str(strings.get("rank_count_suffix", ""))
 
 
+## Conta os casos que faltam para a próxima promoção, sem o limite de 4 do
+## 1986. O 1990 usa a tabela One..Ten do EXE no lugar das quatro strings de
+## contagem; a ponte do pack troca `rank_levels` pela tabela de limiares 1990,
+## então o mesmo cálculo devolve o número do original.
+func get_success_countdown_count() -> int:
+	var count: int = 1
+	var start: int = clampi(solved_after, 0, maxi(rank_levels.size() - 1, 0))
+	var level: int = rank_level_after
+	var index: int = start + 1
+	while index < rank_levels.size() and int(rank_levels[index]) == level:
+		count += 1
+		index += 1
+	return count
+
+
 ## Item roubado sorteado por `attach_city`; o epilogo precisa citar o mesmo
 ## tesouro mostrado na atribuicao. Sem ele, cai no item da cidade atual.
+func get_stolen_item_name() -> String:
+	return _stolen_item_text()
+
+
 func set_stolen_item_name(value: String) -> void:
 	stolen_item_name = value
 

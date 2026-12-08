@@ -501,6 +501,54 @@ func _test_resource_pack_1990() -> void:
 		"1990 About copyright keeps the original 0x7F glyph"
 	)
 
+	_check(
+		int(counts.get("outcome_strings", -1)) == 35,
+		"1990 outcome string count is 35"
+	)
+	_check(pack.has_outcome_strings(), "1990 epilogue strings are indexed")
+	_check(
+		pack.find_outcome_string("timeout_header") == "Message from Interpol:"
+			and pack.find_outcome_string("timeout_bad_news") == "Bad news...",
+		"1990 timeout header comes from the EXE"
+	)
+	_check(
+		pack.find_outcome_string("timeout_text")
+			== "We've just received word that %s slipped through your fingers "
+			+ "because your investigation took too long!",
+		"1990 timeout body comes from the EXE"
+	)
+	_check(
+		pack.find_outcome_string("chase_headline")
+			== "There goes\rthe suspect!"
+			and pack.find_outcome_string("no_warrant_text")
+				== "However, without a warrant we cannot make a legal arrest!",
+		"1990 chase/no-warrant texts come from the EXE"
+	)
+	_check(
+		pack.find_outcome_string("success_police")
+			== "Thanks to your help, the %s police have apprehended %s."
+			and pack.find_outcome_string("carmen_hof")
+				== "Congratulations, your name will go into the Interpol Hall "
+				+ "of Fame!",
+		"1990 success/Carmen texts come from the EXE"
+	)
+	_check(
+		pack.find_outcome_string("number_one") == "One"
+			and pack.find_outcome_string("number_ten") == "Ten",
+		"1990 countdown words One..Ten come from the EXE"
+	)
+	_check(
+		int(counts.get("rank_thresholds", -1)) == 6
+			and pack.get_rank_thresholds().size() == 6
+			and int(pack.get_rank_thresholds()[0]) == 0
+			and int(pack.get_rank_thresholds()[1]) == 1
+			and int(pack.get_rank_thresholds()[2]) == 5
+			and int(pack.get_rank_thresholds()[3]) == 12
+			and int(pack.get_rank_thresholds()[4]) == 20
+			and int(pack.get_rank_thresholds()[5]) == 30,
+		"1990 rank thresholds come from the EXE"
+	)
+
 	_check(int(counts.get("clue_strings", -1)) == 100, "1990 clue string count is 100")
 	_check(pack.has_clue_strings(), "1990 witness clue strings are indexed")
 	var clue_strings: Dictionary = pack.get_clue_strings()
@@ -1658,11 +1706,22 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		flow.get_outcome_page_text() != "",
 		"1990 outcome exposes the current page text"
 	)
-	var stage_before: int = flow.get_outcome_stage()
+	_check(flow.outcome_is_1990(), "1990 outcome uses the EXE transcript")
+	_check(
+		flow.get_outcome_1990_blocks().size() >= 3,
+		"1990 outcome has the ordered EXE blocks"
+	)
+	screen.call("advance_outcome_print", 0.1)
+	_check(
+		flow.screen == FlowScript.Screen.OUTCOME
+			and not flow.is_outcome_prompt_ready(),
+		"1990 paper printing starts without a key"
+	)
 	screen.handle_touch(Vector2(160, 100), false)
 	_check(
-		flow.get_outcome_stage() == stage_before + 1,
-		"1990 clicking the outcome advances the stage"
+		flow.screen == FlowScript.Screen.NEXT_CASE
+			and flow.is_outcome_prompt_ready(),
+		"1990 click skips the print and shows the next-case prompt"
 	)
 	var guard: int = 0
 	while flow.screen == FlowScript.Screen.OUTCOME and guard < 12:
@@ -1673,6 +1732,133 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 	_check(
 		screen.get_state() == 0 and flow.state == FlowScript.State.TITLE,
 		"1990 N on the next-case prompt returns to the title"
+	)
+
+	# Textos e ordem de cada ramo do epílogo 1990, direto do
+	# `outcome_strings.json` extraído do EXE. O contexto é sintético, mas os
+	# templates e as palavras One..Ten vêm do pack.
+	var outcome_strings: Dictionary = {}
+	for key_value: Variant in pack.get_outcome_strings().keys():
+		var key: String = str(key_value)
+		outcome_strings["outcome_" + key] = pack.find_outcome_string(key)
+	var rank_levels: Array = GameScreen1990Script._rank_levels_from_thresholds(
+		pack.get_rank_thresholds()
+	)
+	_check(
+		rank_levels.size() == 31
+			and int(rank_levels[0]) == 1
+			and int(rank_levels[1]) == 2
+			and int(rank_levels[4]) == 2
+			and int(rank_levels[5]) == 3
+			and int(rank_levels[11]) == 3
+			and int(rank_levels[12]) == 4
+			and int(rank_levels[20]) == 5,
+		"1990 rank thresholds expand to the per-case rank levels"
+	)
+	var outcome_context: Dictionary = {
+		"suspect": "Lady Agatha",
+		"warrant_suspect": "Scar Graynolt",
+		"city": "Cairo",
+		"item": "the golden scarab",
+		"detective": "probe",
+		"rank": "Rookie",
+		"count_word": "Three",
+		"case_word": "cases",
+		"promoted": false,
+	}
+	var timeout_blocks: Array = FlowScript.build_outcome_1990_blocks(
+		EngineScript.Outcome.TIMEOUT, outcome_strings, outcome_context
+	)
+	_check(
+		timeout_blocks.size() == 3
+			and str((timeout_blocks[0] as Dictionary).get("text", ""))
+				== "Message from Interpol:"
+			and str((timeout_blocks[1] as Dictionary).get("text", ""))
+				== "Bad news..."
+			and str((timeout_blocks[2] as Dictionary).get("text", ""))
+				== "We've just received word that Lady Agatha slipped through "
+				+ "your fingers because your investigation took too long!",
+		"1990 timeout transcript has the EXE lines and suspect"
+	)
+	_check(
+		float((timeout_blocks[0] as Dictionary).get("delay", -1.0)) == 0.0
+			and float((timeout_blocks[1] as Dictionary).get("delay", -1.0)) == 2.0
+			and float((timeout_blocks[2] as Dictionary).get("delay", -1.0)) == 1.0,
+		"1990 timeout pauses match the burst (2 s / 1 s)"
+	)
+	var no_warrant_blocks: Array = FlowScript.build_outcome_1990_blocks(
+		EngineScript.Outcome.NO_WARRANT, outcome_strings, outcome_context
+	)
+	_check(
+		no_warrant_blocks.size() == 5
+			and str((no_warrant_blocks[0] as Dictionary).get("text", ""))
+				== "There goes\rthe suspect!"
+			and str((no_warrant_blocks[2] as Dictionary).get("text", ""))
+				== "You have caught up with Lady Agatha."
+			and str((no_warrant_blocks[4] as Dictionary).get("text", ""))
+				== "It looks like Carmen's gang has gotten away with another "
+				+ "caper!",
+		"1990 no-warrant transcript follows the EXE order"
+	)
+	var wrong_blocks: Array = FlowScript.build_outcome_1990_blocks(
+		EngineScript.Outcome.WRONG_SUSPECT, outcome_strings, outcome_context
+	)
+	_check(
+		wrong_blocks.size() == 6
+			and str((wrong_blocks[2] as Dictionary).get("text", ""))
+				== "You have trailed Lady Agatha correctly."
+			and str((wrong_blocks[3] as Dictionary).get("text", ""))
+				== "Unfortunately, you have a warrant for Scar Graynolt."
+			and str((wrong_blocks[5] as Dictionary).get("text", ""))
+				== "We hope you do better on your next case.",
+		"1990 wrong-suspect transcript follows the EXE order"
+	)
+	var success_blocks: Array = FlowScript.build_outcome_1990_blocks(
+		EngineScript.Outcome.SUCCESS, outcome_strings, outcome_context
+	)
+	_check(
+		success_blocks.size() == 6
+			and str((success_blocks[1] as Dictionary).get("text", ""))
+				== "Thanks to your help, the Cairo police have apprehended "
+				+ "Lady Agatha."
+			and str((success_blocks[2] as Dictionary).get("text", ""))
+				== "Lady Agatha had the loot, the golden scarab, which will be "
+				+ "returned to the grateful residents of Cairo."
+			and str((success_blocks[4] as Dictionary).get("text", ""))
+				== "Your success will be noted on your record."
+			and str((success_blocks[5] as Dictionary).get("text", ""))
+				== "Three more cases until your next promotion.",
+		"1990 success transcript (no promotion) follows the EXE order"
+	)
+	var promoted_context: Dictionary = outcome_context.duplicate(true)
+	promoted_context["promoted"] = true
+	var promoted_blocks: Array = FlowScript.build_outcome_1990_blocks(
+		EngineScript.Outcome.SUCCESS, outcome_strings, promoted_context
+	)
+	_check(
+		promoted_blocks.size() == 7
+			and str((promoted_blocks[4] as Dictionary).get("text", ""))
+				== "Good job, probe, you have earned a promotion."
+			and str((promoted_blocks[5] as Dictionary).get("text", ""))
+				== "Your new rank is: Rookie."
+			and str((promoted_blocks[6] as Dictionary).get("text", ""))
+				== "Three more cases until your next promotion.",
+		"1990 promotion transcript adds the rank page"
+	)
+	var carmen_blocks: Array = FlowScript.build_outcome_1990_blocks(
+		EngineScript.Outcome.CARMEN, outcome_strings, outcome_context
+	)
+	_check(
+		carmen_blocks.size() == 4
+			and str((carmen_blocks[1] as Dictionary).get("text", ""))
+				== "Fantastic!"
+			and str((carmen_blocks[2] as Dictionary).get("text", ""))
+				== "You have successfully arrested the ring-leader, Carmen "
+				+ "Sandiego, and sent her to jail for good!"
+			and str((carmen_blocks[3] as Dictionary).get("text", ""))
+				== "Congratulations, your name will go into the Interpol Hall "
+				+ "of Fame!",
+		"1990 Carmen transcript has the Hall message"
 	)
 
 	screen.free()

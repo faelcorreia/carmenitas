@@ -479,14 +479,26 @@ const DOSSIER_FIELD_TOPS: Array[int] = [58, 70, 82, 106, 118, 130, 142, 166]
 const DOSSIER_LINE_STEP: int = 10
 const DOSSIER_WRAP_RIGHT: int = 294
 
-## Desfecho (`ui-layout.md` §3.13, G3 aberto). Sem captura 1990: página cheia
-## preta, arte 1630 (JAIL, 124x121) à esquerda quando há prisão e texto no
-## painel direito; a posição exata é `[unk]`. O texto vem das páginas do fluxo,
-## uma por tecla, e a pergunta do próximo caso fica na mesma página.
+## Desfecho 1990 (`ui-layout.md` §3.13, G3 fechado pelo burst do timeout):
+## a tela é a do sign-on com o cabeçalho da cidade, o papel à esquerda, a jaula
+## 1630 centrada no painel direito (`(172,30)`, 124x121) e o texto impresso no
+## papel. O `outcome_strings.json` traz os textos do EXE; o 1990 imprime os
+## blocos sozinho (pausas de 2 s/1 s) e a pergunta do próximo caso entra no
+## mesmo papel, com o Yes/No medido no item 13.
+const OUTCOME_JAIL_RECT: Rect2 = Rect2(172, 30, 124, 121)
+const OUTCOME_PAPER_BOTTOM: int = 147
+const OUTCOME_PAPER_MIN_TOP: int = 47
+const OUTCOME_PAPER_MAX_LINES: int = 9
+const OUTCOME_PAPER_MARGIN: int = 11
+const OUTCOME_TEXT_WIDTH: int = 92
+const OUTCOME_CHAR_SECONDS: float = 0.02
+const OUTCOME_PROMPT_DELAY: float = 2.0
+## Fallback conservador quando o pack não traz `outcome_strings.json` (o
+## `GameScreen1990` só o usa se o fluxo não estiver no estilo 1990).
 const OUTCOME_ART: Rect2 = Rect2(8, 16, 124, 121)
 const OUTCOME_TEXT_X: int = 140
 const OUTCOME_TEXT_TOP: int = 20
-const OUTCOME_TEXT_WIDTH: int = 172
+const OUTCOME_FALLBACK_TEXT_WIDTH: int = 172
 const OUTCOME_NEXT_TEXT_X: int = 16
 const OUTCOME_NEXT_TEXT_WIDTH: int = 288
 const OUTCOME_FOOTER_TOP: int = 178
@@ -545,6 +557,13 @@ var _monitor_texture: Texture2D = null
 var _map_texture: Texture2D = null
 var _hall_texture: Texture2D = null
 var _jail_texture: Texture2D = null
+## Estado da impressão contínua do epílogo 1990: bloco atual, caracteres já
+## revelados e a pausa restante (as pausas vêm dos blocos do `GameFlow`).
+var _outcome_block_index: int = 0
+var _outcome_char_index: int = 0
+var _outcome_wait: float = 0.0
+var _outcome_printing: bool = false
+var _outcome_transcript: String = ""
 var _computer_strings: Dictionary = {}
 var _city_name: String = ""
 var _city_description: String = ""
@@ -729,7 +748,9 @@ func _build_program_data(source: Dictionary) -> Dictionary:
 		data,
 		_pack.get_locations(),
 		_pack.get_clue_strings(),
-		_pack.get_computer_strings()
+		_pack.get_computer_strings(),
+		_pack.get_outcome_strings(),
+		_pack.get_rank_thresholds()
 	)
 
 
@@ -744,10 +765,18 @@ static func extend_program_1990(
 	data: Dictionary,
 	locations: Array,
 	clue_strings: Dictionary = {},
-	computer_strings: Dictionary = {}
+	computer_strings: Dictionary = {},
+	outcome_strings: Dictionary = {},
+	rank_thresholds: Array = []
 ) -> Dictionary:
 	if not computer_strings.is_empty():
 		_apply_computer_strings(data, computer_strings)
+	if not outcome_strings.is_empty():
+		_apply_outcome_strings(data, outcome_strings)
+	if not rank_thresholds.is_empty():
+		var levels: Array = _rank_levels_from_thresholds(rank_thresholds)
+		if not levels.is_empty():
+			data["rank_levels"] = levels
 	var clue_tables_value: Variant = data.get("clue_tables", {})
 	if typeof(clue_tables_value) != TYPE_DICTIONARY:
 		return data
@@ -812,6 +841,41 @@ static func _apply_computer_strings(data: Dictionary, strings: Dictionary) -> vo
 		target["warrant_issued"] = issued
 	data["strings"] = target
 	data["warrant_style"] = "1990"
+
+
+## Textos do epílogo 1990 (G3) no dicionário que o `GameFlow._string()` lê.
+## Cada chave ganha o prefixo `outcome_` para não colidir com as chaves do
+## programa 1986 (o caminho comum continua intacto). `outcome_style` só é
+## ligado quando o bloco essencial do EXE está presente.
+static func _apply_outcome_strings(data: Dictionary, strings: Dictionary) -> void:
+	if not strings.has("timeout_text") or not strings.has("success_police"):
+		return
+	var target_value: Variant = data.get("strings", {})
+	var target: Dictionary = {}
+	if typeof(target_value) == TYPE_DICTIONARY:
+		target = (target_value as Dictionary).duplicate(true)
+	for key: String in strings.keys():
+		target["outcome_" + key] = str(strings.get(key, ""))
+	data["strings"] = target
+	data["outcome_style"] = "1990"
+
+
+## Converte a tabela 1990 de limiares (0/1/5/12/20/30) no `rank_levels`
+## per-caso que o motor consome. Para cada total resolvido, o nível é o maior
+## limiar já alcançado (1..5); o 1986 usa a tabela per-caso original e não
+## passa por aqui.
+static func _rank_levels_from_thresholds(thresholds: Array) -> Array:
+	if thresholds.size() < 2:
+		return []
+	var last: int = int(thresholds[thresholds.size() - 1])
+	var levels: Array = []
+	for solved: int in range(0, last + 1):
+		var level: int = 1
+		for index: int in range(1, thresholds.size()):
+			if solved >= int(thresholds[index - 1]) and index <= 5:
+				level = index
+		levels.append(level)
+	return levels
 
 
 ## Converte os tokens 1990 (`0x80..0x83`) em `@0..@3` em qualquer nível das
@@ -1709,6 +1773,8 @@ func _load_city(id: int) -> void:
 func _process(delta: float) -> void:
 	if menu_dialog == "about":
 		advance_about(delta)
+	if state == State.CITY and flow != null and flow.screen == FlowScript.Screen.OUTCOME:
+		advance_outcome_print(delta)
 	if state != State.SPLASH and state != State.INTRO:
 		return
 	advance_intro(delta)
@@ -2083,8 +2149,20 @@ func _query_open() -> bool:
 ## Desfecho: cada tecla/clique avança a etapa ou a página pelo dono
 ## (`GameFlow.outcome_advance`). Quando as páginas acabam, o fluxo entra em
 ## `NEXT_CASE`; o shell passa a desenhar a pergunta do próximo caso.
+## Desfecho: no 1990 o papel imprime sozinho; uma tecla/clique adianta a
+## impressão até o fim (decisão do port, o original não foi testado com entrada
+## durante a impressão). Quando o papel termina, o fluxo entra em `NEXT_CASE` e
+## o shell desenha a pergunta no mesmo papel. O 1986 mantém
+## `GameFlow.outcome_advance` por página.
 func _advance_outcome() -> void:
 	if flow == null or flow.screen != FlowScript.Screen.OUTCOME:
+		return
+	if flow.outcome_is_1990():
+		advance_outcome_print(1000000.0)
+		last_action = (
+			&"next_case" if flow.screen == FlowScript.Screen.NEXT_CASE else &"outcome"
+		)
+		queue_redraw()
 		return
 	flow.outcome_advance()
 	last_action = (
@@ -3284,14 +3362,16 @@ func _wrap_dossier_value(
 	return lines
 
 
-## Desfecho (§3.13, G3): página cheia preta, arte 1630 (JAIL) quando há prisão
-## e o texto da página corrente. A posição exata da arte e do texto no original
-## não foi capturada; o port usa a área da ilustração e o painel direito como
-## referência conservadora. `Press any key` é o rodapé do sign-on.
+## Desfecho 1990 (§3.13, G3): layout medido no burst do timeout. O caminho
+## 1986 não usa esta tela; o fallback conservador fica para pack antigo sem
+## `outcome_strings.json`.
 func _draw_outcome() -> void:
-	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
 	if flow == null:
 		return
+	if flow.outcome_is_1990():
+		_draw_outcome_1990()
+		return
+	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
 	var page: String = flow.get_outcome_page_text()
 	if page == FlowScript.OUTCOME_PAGE_ROSTER:
 		_draw_roster()
@@ -3302,9 +3382,199 @@ func _draw_outcome() -> void:
 	if flow.outcome_arrest_shown() and _jail_texture != null:
 		draw_texture_rect(_jail_texture, OUTCOME_ART, false)
 		text_x = OUTCOME_TEXT_X
-		text_width = OUTCOME_TEXT_WIDTH
+		text_width = OUTCOME_FALLBACK_TEXT_WIDTH
 	_draw_page_text(page, text_x, OUTCOME_TEXT_TOP, text_width)
 	_draw_outcome_footer()
+
+
+## Tela do epílogo 1990: fundo branco, cabeçalho da cidade, mesa/papel 1001 à
+## esquerda, jaula 1630 em `(172,30)` e o Yes/No do próximo caso. As linhas do
+## papel são os blocos do `GameFlow`, já com a revelação do momento.
+func _draw_outcome_1990() -> void:
+	# A captura `probe_outcome_burst2/t51_018` tem branco fora dos painéis e do
+	# cabeçalho, inclusive na faixa dos botões Yes/No.
+	_sync_outcome_print_state()
+	draw_rect(Rect2(0, 12, 320, 188), WHITE, true)
+	draw_rect(HEADER_FRAME, WHITE, true)
+	draw_rect(HEADER_INNER, BLACK, true)
+	var city_label: String = _city_name
+	if city_label.is_empty():
+		city_label = str(flow.city_name)
+	_center_body_line(city_label, 73.0, 18)
+	_center_body_line(flow.get_header_time_text(), 73.0, 28)
+	draw_rect(LEFT_FRAME, WHITE, true)
+	draw_rect(Rect2(3, 45, 141, 151), BLACK, true)
+	if _desk_texture != null:
+		draw_texture_rect(_desk_texture, ART_RECT, false)
+	draw_rect(RIGHT_FRAME, WHITE, true)
+	draw_rect(RIGHT_INNER, BLACK, true)
+	if _jail_texture != null:
+		draw_texture_rect(_jail_texture, OUTCOME_JAIL_RECT, false)
+	_draw_outcome_paper(_outcome_visible_lines())
+	if flow.is_outcome_prompt_ready():
+		_draw_dialog()
+
+
+## Linhas visíveis do papel: blocos já impressos (o último só até o caractere
+## atual), com a quebra de 92 px da fonte `narrow`, mais a pergunta do próximo
+## caso quando o fluxo já entrou nela. O papel rola e mostra no máximo 9 linhas.
+func _outcome_visible_lines() -> Array:
+	var result: Array = []
+	if flow == null:
+		return result
+	var blocks: Array = flow.get_outcome_1990_blocks()
+	for index: int in range(mini(_outcome_block_index + 1, blocks.size())):
+		var block: Dictionary = blocks[index]
+		var text: String = str(block.get("text", ""))
+		if index == _outcome_block_index and _outcome_printing:
+			text = text.substr(0, mini(_outcome_char_index, text.length()))
+		if index > 0 and bool(block.get("blank_before", true)):
+			result.append("")
+		for part: String in text.split("\r", true):
+			if part.is_empty():
+				result.append("")
+			else:
+				result.append_array(_wrap_outcome_lines(part))
+	if flow.is_outcome_prompt_ready():
+		result.append("")
+		result.append_array(_wrap_outcome_lines(flow.next_case_prompt_text()))
+	return result
+
+
+## Quebra do papel do epílogo: a linha mais longa que o original aceita sem
+## quebrar é "received word that" (91 px) e "We've just received" (93 px) já
+## quebra, então o limite medido é 92 px, não os 98 do papel do sign-on.
+func _wrap_outcome_lines(raw: String) -> Array:
+	var result: Array = []
+	if raw.is_empty():
+		return result
+	if _narrow_font != null:
+		for line: String in _narrow_font.wrap_text(raw, OUTCOME_TEXT_WIDTH):
+			result.append(line)
+		return result
+	if _body_font != null:
+		for line: String in _body_font.wrap_text(raw, OUTCOME_TEXT_WIDTH):
+			result.append(line)
+		return result
+	result.append(raw)
+	return result
+
+
+## Papel do epílogo medido no timeout: a base fica em y=146; o topo cresce para
+## cima 10 px por linha (`paper_top = max(47, 127 - 10n)`) e o texto começa 11
+## px abaixo do topo. É diferente do papel do sign-on, que ancora a última
+## linha em y=138.
+func _draw_outcome_paper(lines: Array) -> void:
+	var count: int = lines.size()
+	var shown: int = mini(count, OUTCOME_PAPER_MAX_LINES)
+	var dropped: int = count - shown
+	if shown <= 0:
+		return
+	var paper_top: int = maxi(OUTCOME_PAPER_MIN_TOP, 127 - shown * 10)
+	var text_top: int = paper_top + OUTCOME_PAPER_MARGIN
+	draw_rect(
+		Rect2(PAPER_X, paper_top, PAPER_W, OUTCOME_PAPER_BOTTOM - paper_top),
+		WHITE,
+		true
+	)
+	var hole_y: int = paper_top + 1
+	while hole_y < OUTCOME_PAPER_BOTTOM - 2:
+		draw_rect(Rect2(PAPER_X + 3, hole_y, 2, 2), BLACK, true)
+		draw_rect(Rect2(PAPER_X + 7, hole_y, 1, 2), BLACK, true)
+		draw_rect(Rect2(PAPER_X + PAPER_W - 1, hole_y, 1, 2), BLACK, true)
+		hole_y += 5
+	for index: int in range(shown):
+		var line: String = str(lines[dropped + index])
+		if line.is_empty():
+			continue
+		if _narrow_font != null:
+			_narrow_font.draw_text(
+				self,
+				Vector2(PAPER_TEXT_X, text_top + index * PAPER_LINE_STEP),
+				line,
+				BLACK
+			)
+		elif _body_font != null:
+			_body_font.draw_text(
+				self,
+				Vector2(PAPER_TEXT_X, text_top + index * PAPER_LINE_STEP),
+				line,
+				BLACK
+			)
+		else:
+			_draw_text(
+				line,
+				Vector2(PAPER_TEXT_X, text_top + index * PAPER_LINE_STEP + 7),
+				7,
+				BLACK
+			)
+
+
+## Reinicia o estado da impressão quando o transcript do fluxo muda (novo caso)
+## ou quando o fluxo restaura um save. O `_draw` chama antes de desenhar para o
+## primeiro bloco não aparecer inteiro por um quadro.
+func _sync_outcome_print_state() -> void:
+	if flow == null or not flow.outcome_is_1990():
+		return
+	var transcript: String = flow.get_outcome_1990_transcript()
+	if transcript == _outcome_transcript:
+		return
+	_outcome_transcript = transcript
+	_outcome_block_index = 0
+	_outcome_char_index = 0
+	var blocks: Array = flow.get_outcome_1990_blocks()
+	_outcome_wait = (
+		float((blocks[0] as Dictionary).get("delay", 0.0))
+		if not blocks.is_empty() else 0.0
+	)
+	_outcome_printing = not blocks.is_empty() and not flow.is_outcome_prompt_ready()
+
+
+## Avanço determinístico da impressão contínua do epílogo. O `_process` passa
+## o delta real; os snapshots/testes passam um valor grande para chegar ao fim
+## (ou a um ponto exato). As pausas por bloco vêm de `build_outcome_1990_blocks`.
+func advance_outcome_print(seconds: float) -> void:
+	if flow == null or not flow.outcome_is_1990():
+		return
+	if flow.is_outcome_prompt_ready():
+		return
+	var blocks: Array = flow.get_outcome_1990_blocks()
+	if blocks.is_empty():
+		return
+	_sync_outcome_print_state()
+	var remaining: float = maxf(seconds, 0.0)
+	while remaining > 0.0 and _outcome_block_index < blocks.size():
+		if _outcome_wait > 0.0:
+			var wait_step: float = minf(remaining, _outcome_wait)
+			_outcome_wait -= wait_step
+			remaining -= wait_step
+			if _outcome_wait > 0.0:
+				break
+		var block: Dictionary = blocks[_outcome_block_index]
+		var text: String = str(block.get("text", ""))
+		var missing: int = text.length() - _outcome_char_index
+		if missing > 0:
+			var type_step: float = minf(
+				remaining, float(missing) * OUTCOME_CHAR_SECONDS
+			)
+			_outcome_char_index += int(type_step / OUTCOME_CHAR_SECONDS)
+			remaining -= type_step
+			if _outcome_char_index < text.length():
+				break
+		_outcome_block_index += 1
+		_outcome_char_index = 0
+		if _outcome_block_index < blocks.size():
+			# A pausa é a do bloco seguinte (2 s/1 s no timeout), não uma
+			# constante: `probe_outcome_burst2` mediu 2 s e 1 s.
+			_outcome_wait = float(
+				(blocks[_outcome_block_index] as Dictionary).get(
+					"delay", OUTCOME_PROMPT_DELAY
+				)
+			)
+	if _outcome_block_index >= blocks.size():
+		_outcome_printing = false
+		flow.finish_outcome_printing()
+	queue_redraw()
 
 
 func _draw_outcome_footer() -> void:
@@ -3318,6 +3588,12 @@ func _draw_outcome_footer() -> void:
 ## "next" (`Ready for your` / `next case, test?`); o Yes/No é o diálogo medido.
 func _draw_next_case() -> void:
 	if flow == null:
+		return
+	# Fim do caso 1990: a pergunta entra no mesmo papel do epílogo, com a jaula
+	# e o Yes/No medidos. O Game > New (caso em andamento) usa o layout da
+	# cidade abaixo.
+	if flow.outcome_is_1990() and flow.is_outcome_prompt_ready():
+		_draw_outcome_1990()
 		return
 	_draw_city_base(false)
 	draw_rect(Rect2(4, 46, 138, 149), BLACK, true)

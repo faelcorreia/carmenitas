@@ -14,7 +14,9 @@ extends RefCounted
 ## `computer_strings.json` traz os rótulos e as mensagens do CRIME; e
 ## `clue_strings.json` as tabelas da testemunha. `dossier_strings.json` traz os
 ## dez registros de vilão e os rótulos do card (G4); `about_strings.json` traz
-## os créditos do About Carmen e o prompt do Game > New (G5).
+## os créditos do About Carmen e o prompt do Game > New (G5);
+## `outcome_strings.json` os textos do epílogo/desfecho 1990 (G3); e
+## `rank_thresholds.json` a progressão de rank 1990.
 ##
 ## Os PNGs são lidos como bytes e decodificados com `Image`, sem depender do
 ## pipeline de importação do editor.
@@ -34,6 +36,8 @@ const CLUE_STRINGS_PATH: String = "clue_strings.json"
 const COMPUTER_STRINGS_PATH: String = "computer_strings.json"
 const DOSSIER_STRINGS_PATH: String = "dossier_strings.json"
 const OPTIONS_STRINGS_PATH: String = "options_strings.json"
+const OUTCOME_STRINGS_PATH: String = "outcome_strings.json"
+const RANK_THRESHOLDS_PATH: String = "rank_thresholds.json"
 
 var pack_path: String = ""
 var manifest: Dictionary = {}
@@ -53,6 +57,8 @@ var _clue_strings: Dictionary = {}
 var _computer_strings: Dictionary = {}
 var _dossier_strings: Dictionary = {}
 var _options_strings: Dictionary = {}
+var _outcome_strings: Dictionary = {}
+var _rank_thresholds: Array = []
 var _texture_cache: Dictionary = {}
 
 
@@ -194,6 +200,29 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 			return false
 		_options_strings = options_value as Dictionary
 
+	# outcome_strings.json carries the 1990 epilogue texts and the One..Ten
+	# countdown words (G3). Optional for older packs; without it the 1990 path
+	# keeps the conservative 1986 transcript.
+	if _files.has(OUTCOME_STRINGS_PATH):
+		var outcome_value: Variant = _read_json(OUTCOME_STRINGS_PATH)
+		if typeof(outcome_value) != TYPE_DICTIONARY:
+			_error("outcome_strings.json inválido")
+			return false
+		_outcome_strings = outcome_value as Dictionary
+
+	# rank_thresholds.json carries the 1990 rank progression (solved counts
+	# 0/1/5/12/20/30) used by the promotion countdown. Optional for older packs.
+	if _files.has(RANK_THRESHOLDS_PATH):
+		var ranks_value: Variant = _read_json(RANK_THRESHOLDS_PATH)
+		if typeof(ranks_value) != TYPE_DICTIONARY:
+			_error("rank_thresholds.json inválido")
+			return false
+		var thresholds_value: Variant = (ranks_value as Dictionary).get("thresholds", [])
+		if typeof(thresholds_value) != TYPE_ARRAY:
+			_error("rank_thresholds.json sem a lista thresholds")
+			return false
+		_rank_thresholds = thresholds_value as Array
+
 	var counts_value: Variant = manifest.get("counts", null)
 	if typeof(counts_value) != TYPE_DICTIONARY:
 		_error("manifest.counts inválido")
@@ -229,6 +258,12 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 	if counts.has("options_strings"):
 		if _options_strings.size() != int(counts.get("options_strings", -1)):
 			_error("contagem de options strings não confere com o manifest")
+	if counts.has("outcome_strings"):
+		if _outcome_strings.size() != int(counts.get("outcome_strings", -1)):
+			_error("contagem de outcome strings não confere com o manifest")
+	if counts.has("rank_thresholds"):
+		if _rank_thresholds.size() != int(counts.get("rank_thresholds", -1)):
+			_error("contagem de rank thresholds não confere com o manifest")
 	if _palettes.size() != _cities.size():
 		_error("contagem de paletas não confere com as cidades")
 
@@ -250,6 +285,8 @@ func get_counts() -> Dictionary:
 		"dossiers": _dossier_records().size(),
 		"dossier_strings": _dossier_string_total(),
 		"options_strings": _options_strings.size(),
+		"outcome_strings": _outcome_strings.size(),
+		"rank_thresholds": _rank_thresholds.size(),
 	}
 
 
@@ -325,6 +362,31 @@ func get_options_strings() -> Dictionary:
 
 func find_options_string(key: String) -> String:
 	return str(_options_strings.get(key, ""))
+
+
+## Textos do epílogo/desfecho 1990 e as palavras One..Ten do contador de
+## promoções (G3), lidos do bloco ASCII do EXE. O caminho 1986 não lê este
+## arquivo; sem ele o fluxo 1990 mantém o transcript conservador.
+func has_outcome_strings() -> bool:
+	return not _outcome_strings.is_empty()
+
+
+func get_outcome_strings() -> Dictionary:
+	return _outcome_strings
+
+
+func find_outcome_string(key: String) -> String:
+	return str(_outcome_strings.get(key, ""))
+
+
+## Progressão de rank 1990 (contagens de casos resolvidos): 0/1/5/12/20/30.
+## O caminho 1986 continua com a tabela `rank_levels` do programa.
+func has_rank_thresholds() -> bool:
+	return not _rank_thresholds.is_empty()
+
+
+func get_rank_thresholds() -> Array:
+	return _rank_thresholds.duplicate()
 
 
 ## Dossiês dos 10 vilões (G4): registros e rótulos lidos do bloco ASCII do EXE

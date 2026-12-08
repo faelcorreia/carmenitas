@@ -254,3 +254,22 @@ e grava `options_strings.json` (`counts.options_strings = 5`). O loader expõe
 `has_options_strings()`/`get_options_strings()`/`find_options_string(key)`.
 A geometria do check, o estado ligado por padrão, a ausência de persistência e
 o diálogo do Joystick estão em `reference/1990/ui-layout.md` §3.15/§7 (G6).
+
+### 5.9 Desfecho e epílogo (`outcome_strings.json`, G3)
+
+O bloco do epílogo é ASCII/NUL contíguo em `0x1B894..0x1BD2E`: o cabeçalho
+"Message from Interpol:", "Bad news...", o texto do timeout, a manchete da
+perseguição ("There goes\rthe suspect!"), os ramos sem mandado/suspeito errado,
+o sucesso (polícia/tesouro/agradecimento/registro/promoção/rank/contador) e
+Carmen/Hall, além das palavras `One..Ten` em `0x1BCEC..0x1BD19` usadas pelo
+contador de promoções. O pack grava `outcome_strings.json`
+(`counts.outcome_strings = 35`) e o loader expõe
+`has_outcome_strings()`/`get_outcome_strings()`/`find_outcome_string(key)`.
+A ordem dos blocos, as pausas de 2 s/1 s, o papel/jaula e o que ficou `[unk]`
+estão em `reference/1990/ui-layout.md` §3.13 e §7 (G3). A progressão de rank
+1990 é a tabela de seis `u16` em `0x1B3CC` = `[0,1,5,12,20,30]`, lida por
+`FUN_1000_0e3c`; o pack grava `rank_thresholds.json`
+(`counts.rank_thresholds = 6`) e o loader expõe `has_rank_thresholds()`/
+`get_rank_thresholds()`. O port expande a tabela em `rank_levels` por caso
+(Rookie 0, Sleuth 1, Private Eye 5, Investigator 12, Ace 20), sem reusar a
+tabela per-caso do 1986.

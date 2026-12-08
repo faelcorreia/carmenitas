@@ -139,8 +139,12 @@ genéricas, falas da cidade do suspeito, 36 papéis e frases de atributo), os
 rótulos/mensagens do CRIME (`computer_strings.json`: SEX..VEHICLE, COMPUTE,
 READY. e o resultado do mandado), os textos de roster/Hall (`strings.json`,
 agora com `roster_title`, `roster_name/rank/cases`, `hall_title` e
-`hall_empty` lidos do EXE) e os rótulos do Options/Joystick
-(`options_strings.json`: `Options`, `Sound`, `Joystick`, a mensagem e `Ok`):
+`hall_empty` lidos do EXE), os rótulos do Options/Joystick
+(`options_strings.json`: `Options`, `Sound`, `Joystick`, a mensagem e `Ok`) e
+os textos do epílogo/desfecho com as palavras `One..Ten`
+(`outcome_strings.json`: timeout, perseguição, sem mandado, suspeito errado,
+sucesso/promoção e Carmen/Hall) e a progressão de rank 1990
+(`rank_thresholds.json`: `0,1,5,12,20,30`):
 
 ```sh
 python3 -I tools/build_resource_pack_1990.py \
@@ -174,7 +178,8 @@ original) e o desfecho/página do próximo caso. Os saves usam `SaveStore` com
 Snapshot headless (estados: `title`, `sign_on`, `yesno`, `assignment`, `city`,
 `see`, `query`, `witness`, `suspect`, `witness_capture`, `travel`, `warrant`,
 `warrant_result`, `acme`, `roster`, `hall`, `dossiers`, `dossier_card`,
-`options`, `options_sound_off`, `options_joystick`, `outcome`):
+`options`, `options_sound_off`, `options_joystick`, `outcome`,
+`outcome_prompt`, `outcome_timeout`, `outcome_carmen`, `outcome_promotion`):
 
 ```sh
 xvfb-run -a godot --path godot --script res://tests/snapshot_1990.gd \
