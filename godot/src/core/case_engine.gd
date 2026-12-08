@@ -15,6 +15,7 @@ extends RefCounted
 
 const RngBaseScript = preload("res://src/core/rng_base.gd")
 const RngFactoryScript = preload("res://src/core/rng_factory.gd")
+const Lcg32Script = preload("res://src/core/lcg32_1990.gd")
 const ClockScript = preload("res://src/core/game_clock.gd")
 const CaseFileScript = preload("res://src/core/case_file.gd")
 const CaseTypesScript = preload("res://src/core/case_types.gd")
@@ -26,6 +27,9 @@ const WARRANT_HOURS: int = 3
 const FIRST_INVESTIGATION_HOURS: int = 2
 const MAX_INVESTIGATION_HOURS: int = 4
 const ATTRIBUTE_ATTEMPTS: int = 5
+## O original repete `rng(3)` ate a categoria existir nas duas listas
+## (0x12B42); o limite e' uma trava de seguranca do port, nao um valor provado.
+const CATEGORY_ATTEMPTS_1990: int = 256
 const AUDIO_SUSPECT_INTRO_SPAN: int = 2
 const AUDIO_PREVIOUS_INTRO_SPAN: int = 2
 const AUDIO_GROUP_1_SPAN: int = 3
@@ -98,6 +102,9 @@ var adjacency: Array = []
 ## `last_role_index` é o índice do papel sorteado na última pista construída,
 ## guardado no clue para o retrato 1990 (1101 + (categoria-1)*3 + índice).
 var clue_style: String = CLUE_STYLE_1986
+## `1986` ou `1990`: muda movimento, pausa noturna e ordem da pista. Vem do
+## programa; o caminho 1986 não define `case_style`.
+var case_style: String = "1986"
 var last_role_index: int = -1
 
 var outcome: int = Outcome.NONE
@@ -123,10 +130,19 @@ func start(
 	p_solved_cases: int,
 	p_case_number: int = 1
 ) -> bool:
-	var session_rng: RngBaseScript = RngFactoryScript.create(
-		RngFactoryScript.MODE_CLASSIC, case_seed
-	)
-	var session_adjacency: Array = TravelGraphScript.build(session_rng, p_cities.size())
+	var is_1990: bool = str(program.get("case_style", "")) == "1990"
+	var session_rng: RngBaseScript
+	var session_adjacency: Array
+	if is_1990:
+		session_rng = Lcg32Script.new(case_seed)
+		session_adjacency = TravelGraphScript.build_1990(
+			session_rng, p_cities.size()
+		)
+	else:
+		session_rng = RngFactoryScript.create(
+			RngFactoryScript.MODE_CLASSIC, case_seed
+		)
+		session_adjacency = TravelGraphScript.build(session_rng, p_cities.size())
 	return start_in_session(
 		session_rng,
 		session_adjacency,
@@ -177,6 +193,7 @@ func start_in_session(
 	movement_budget = _array(program, "movement_budget")
 	rng_spans = _dictionary(program, "rng_spans")
 	clue_style = str(program.get("clue_style", CLUE_STYLE_1986))
+	case_style = str(program.get("case_style", "1986"))
 	if suspects.is_empty():
 		return false
 
@@ -346,6 +363,10 @@ func warrant_option_text(field_index: int) -> String:
 ## Executa o computador de mandados (0x1034c): confere todos os suspeitos,
 ## grava o mandado apenas quando sobra exatamente um, e avanca 3 horas.
 func compute_warrant() -> Dictionary:
+	# 1990 (`FUN_0000_E001`, `0xE001`): depois de varrer os 10 suspeitos, o
+	# original imprime "Wait..." e consome `rng(4)` + `rng(0xF)` por quadro da
+	# animacao ate uma tecla. O numero de quadros depende do tempo/tecla, entao
+	# o nucleo deterministico nao consome esses draws (README §5.12, `[unk]`).
 	var matches: Array[int] = []
 	for index: int in range(suspects.size()):
 		var suspect: Dictionary = suspects[index] as Dictionary
@@ -413,6 +434,10 @@ func investigate(location_index: int) -> Dictionary:
 		return _investigation_result("finished", "")
 	if location_index < 1 or location_index > clues.size():
 		return _investigation_result("invalid", "")
+	if case_style == "1990" and city_index == suspect_city_index and hideout_location == 0:
+		# 0x1312F: na primeira investigacao na cidade do suspeito o original
+		# sorteia o esconderijo com `rng(2)+1` e guarda em 0x265A.
+		hideout_location = rng.next_int(0, 2) + 1
 	if hideout_location > 0 and location_index == hideout_location:
 		_resolve_arrest()
 		return _investigation_result("arrest", "")
@@ -611,8 +636,27 @@ func get_success_countdown_page(strings: Dictionary) -> String:
 	return str(strings.get(keys[count - 1], "")) + str(strings.get("rank_count_suffix", ""))
 
 
+## Conta os casos que faltam para a próxima promoção, sem o limite de 4 do
+## 1986. O 1990 usa a tabela One..Ten do EXE no lugar das quatro strings de
+## contagem; a ponte do pack troca `rank_levels` pela tabela de limiares 1990,
+## então o mesmo cálculo devolve o número do original.
+func get_success_countdown_count() -> int:
+	var count: int = 1
+	var start: int = clampi(solved_after, 0, maxi(rank_levels.size() - 1, 0))
+	var level: int = rank_level_after
+	var index: int = start + 1
+	while index < rank_levels.size() and int(rank_levels[index]) == level:
+		count += 1
+		index += 1
+	return count
+
+
 ## Item roubado sorteado por `attach_city`; o epilogo precisa citar o mesmo
 ## tesouro mostrado na atribuicao. Sem ele, cai no item da cidade atual.
+func get_stolen_item_name() -> String:
+	return _stolen_item_text()
+
+
 func set_stolen_item_name(value: String) -> void:
 	stolen_item_name = value
 
@@ -660,11 +704,17 @@ func _move_suspect() -> void:
 	var count: int = neighbors.size()
 	var draw: int = rng.next_int(0, count - 1)
 	var candidate: int = int(neighbors[draw])
-	var remaining: int = count
-	while candidate == previous_suspect_city_index and remaining > 1:
-		draw = (draw + 1) % count
-		candidate = int(neighbors[draw])
-		remaining -= 1
+	if case_style == "1990":
+		# 0xEA28..0xEA4E: repete o draw enquanto cair na cidade anterior.
+		while candidate == previous_suspect_city_index and count > 1:
+			draw = rng.next_int(0, count - 1)
+			candidate = int(neighbors[draw])
+	else:
+		var remaining: int = count
+		while candidate == previous_suspect_city_index and remaining > 1:
+			draw = (draw + 1) % count
+			candidate = int(neighbors[draw])
+			remaining -= 1
 	previous_suspect_city_index = suspect_city_index
 	suspect_city_index = candidate
 	if moves_used != 0:
@@ -675,6 +725,9 @@ func _move_suspect() -> void:
 func _generate_clues() -> void:
 	clues.clear()
 	hideout_location = 0
+	if case_style == "1990":
+		_generate_clues_1990()
+		return
 	var suspect_city: Dictionary = _city_data(suspect_city_index)
 	var current_city: Dictionary = _city_data(city_index)
 	var candidates: Array = _array(suspect_city, "available_clue_categories").duplicate()
@@ -699,6 +752,71 @@ func _generate_clues() -> void:
 		})
 	if city_index == suspect_city_index:
 		hideout_location = rng.next_int(0, 2) + 1
+
+
+## Pista 1990 (`FUN_1000_2B42`, `0x12B42`): tres grupos de tres categorias
+## (1-3, 5-7, 9-11), fonte e atributo na ordem provada e a variante do papel
+## sorteada por ultimo. A categoria escolhida precisa existir nas duas listas
+## (cidade do suspeito e cidade atual); o original repete `rng(3)` ate achar.
+## O port limita o retry a `CATEGORY_ATTEMPTS_1990` (trava de seguranca, nao
+## provada) e entao pode terminar com menos de tres pistas.
+func _generate_clues_1990() -> void:
+	var suspect_city: Dictionary = _city_data(suspect_city_index)
+	var current_city: Dictionary = _city_data(city_index)
+	var suspect_categories: Array = _array(suspect_city, "available_clue_categories")
+	var current_categories: Array = _array(current_city, "available_clue_categories")
+	var roles_all: Array = _array(clue_tables, "roles")
+	var locations: Array = _array(clue_tables, "locations")
+	for slot: int in range(3):
+		var category: int = -1
+		for _attempt: int in range(CATEGORY_ATTEMPTS_1990):
+			var candidate: int = slot * 4 + rng.next_int(0, 2) + 1
+			if (
+				_contains_int(suspect_categories, candidate)
+				and _contains_int(current_categories, candidate)
+			):
+				category = candidate
+				break
+		if category < 0:
+			break
+		var body: String = ""
+		if city_index == suspect_city_index:
+			var sources: Array = _array(clue_tables, "at_suspect_city")
+			if not sources.is_empty():
+				body = str(sources[rng.next_int(0, sources.size() - 1)])
+		elif city_index == previous_suspect_city_index:
+			var prefixes: Array = _array(clue_tables, "at_previous_city")
+			var prefix: String = ""
+			if not prefixes.is_empty():
+				prefix = str(prefixes[rng.next_int(0, prefixes.size() - 1)])
+			var phrases: Array = _city_clue_phrases(suspect_city, category)
+			var phrase: String = ""
+			if not phrases.is_empty():
+				phrase = str(phrases[rng.next_int(0, phrases.size() - 1)])
+			body = compose_speech_1990(prefix, phrase, _attribute_clue(category))
+		else:
+			var generic: Array = _array(clue_tables, "generic")
+			if category - 1 < generic.size():
+				body = str(generic[category - 1])
+		# O original desenha a variante do papel depois do texto e usa o indice
+		# 1-based `categoria*3 - rng(2)`; aqui o indice 0-based e' `2 - rng(2)`.
+		var variant: int = 2 - rng.next_int(0, 2)
+		last_role_index = variant
+		var role: String = ""
+		if category - 1 < roles_all.size():
+			var group: Array = roles_all[category - 1] as Array
+			if variant < group.size():
+				role = str(group[variant])
+		var location: String = ""
+		if category - 1 < locations.size():
+			location = str(locations[category - 1])
+		clues.append({
+			"index": slot + 1,
+			"category": category,
+			"location": location,
+			"text": role + ":\r" + body,
+			"role_index": variant,
+		})
 
 
 ## 0x11e4e: um unico draw escolhe a posicao; a varredura em anel avanca sem
@@ -904,6 +1022,9 @@ func _advance_hours(hours: int, overnight_skip: bool) -> void:
 
 func _needs_overnight_skip() -> bool:
 	var hour: int = clock.get_hour()
+	if case_style == "1990":
+		# 0x13B69/0x13B70: hora < 8 ou >= 23.
+		return hour >= 23 or hour < 8
 	return hour >= 22 or hour < 7
 
 
@@ -1081,7 +1202,12 @@ func restore_from_save(
 	var saved_rng_mode: String = RngFactoryScript.normalize_mode(
 		data.get("rng_mode", RngFactoryScript.MODE_CLASSIC)
 	)
-	var restored_rng: RngBaseScript = RngFactoryScript.create(saved_rng_mode, 0)
+	var is_1990: bool = str(program.get("case_style", "")) == "1990"
+	var restored_rng: RngBaseScript
+	if is_1990:
+		restored_rng = Lcg32Script.new(0)
+	else:
+		restored_rng = RngFactoryScript.create(saved_rng_mode, 0)
 	if not restored_rng.set_state(saved_rng_state):
 		return false
 	var saved_outcome: int = int(data.get("outcome", -1))
@@ -1117,6 +1243,7 @@ func restore_from_save(
 	movement_budget = _array(program, "movement_budget")
 	rng_spans = _dictionary(program, "rng_spans")
 	clue_style = str(program.get("clue_style", CLUE_STYLE_1986))
+	case_style = str(program.get("case_style", "1986"))
 
 	seed = int(data.get("seed", 0))
 	case_number = maxi(int(data.get("case_number", 1)), 1)

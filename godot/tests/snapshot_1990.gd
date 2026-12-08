@@ -5,10 +5,11 @@ extends SceneTree
 ## Uso (precisa de servidor X; rode com `xvfb-run -a`):
 ##   xvfb-run -a godot --path godot --script res://tests/snapshot_1990.gd \
 ##     -- --out /caminho/absoluto/ui1990.png \
-##     --state title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome
+##     --state splash|intro_thief|intro_cops|intro_poster|title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome|outcome_prompt|outcome_timeout|outcome_carmen|outcome_promotion|about|about_credits|new_case|options|options_sound_off|options_joystick|resume_prompt|resume_yes|resume_no|resume_none|resume_error
 
 const MAIN_SCENE: PackedScene = preload("res://src/app/main_1990.tscn")
 const EngineScript = preload("res://src/core/case_engine.gd")
+const ResourcePack1990Script = preload("res://src/assets/resource_pack_1990.gd")
 
 
 func _initialize() -> void:
@@ -53,10 +54,34 @@ func _render() -> void:
 		quit(1)
 		return
 
+	# O `main_1990` começa no splash; os snapshots de tela pulam a intro para
+	# preservar o contrato antigo (título → sign-on → …). Os estados de intro
+	# avançam até a fase pedida e congelam o `_process` para a pose ser exata.
+	if state == "splash":
+		game_screen.set_process(false)
+	elif state == "intro_thief" or state == "intro_cops" or state == "intro_poster":
+		# Fachada fixa para o snapshot não depender do segundo do relógio.
+		game_screen.call("start_intro", 0)
+		var intro_seconds: float = 12.8 + 0.4 + 0.6
+		if state == "intro_cops":
+			intro_seconds = 12.8 + 0.4 + 5.6 + 5.6 + 0.6
+		elif state == "intro_poster":
+			intro_seconds = 12.8 + 0.4 + 5.6 + 5.6 + 4.8 + 0.8 + 0.6
+		game_screen.call("advance_intro", intro_seconds)
+		game_screen.set_process(false)
+	else:
+		game_screen.call("skip_intro")
+
+	if state.begins_with("resume_"):
+		_prepare_resume(game_screen, state)
+
 	var city_states: Array[String] = [
 		"city", "see", "query", "witness", "suspect", "witness_capture",
 		"travel", "warrant", "warrant_result", "acme", "roster", "hall",
-		"dossiers", "dossier_card", "outcome"
+		"dossiers", "dossier_card", "outcome", "outcome_prompt",
+		"outcome_timeout", "outcome_carmen", "outcome_promotion", "about",
+		"about_credits", "new_case", "options", "options_sound_off",
+		"options_joystick"
 	]
 	if state == "sign_on" or state == "yesno" or state == "assignment" or city_states.has(state):
 		_press(game_screen, KEY_ENTER)
@@ -156,6 +181,20 @@ func _render() -> void:
 	if state == "acme":
 		# Menu Acme aberto sem item destacado (probe14/01_acme).
 		_press_alt(game_screen, KEY_A)
+	if state == "about" or state == "about_credits":
+		# Game > About Carmen... (probe27/02_about_00): página de Design; o
+		# estado `about_credits` mostra a página de Programming.
+		_press_alt(game_screen, KEY_G)
+		_press(game_screen, KEY_DOWN)
+		_press(game_screen, KEY_ENTER)
+		if state == "about_credits":
+			game_screen.call("set_about_page", 1)
+	if state == "new_case":
+		# Game > New: a pergunta do próximo caso no papel (probe29).
+		_press_alt(game_screen, KEY_G)
+		_press(game_screen, KEY_DOWN)
+		_press(game_screen, KEY_DOWN)
+		_press(game_screen, KEY_ENTER)
 	if state == "roster":
 		# Roster modal com 10 linhas para mostrar a lista e a scrollbar. Os
 		# nomes são do próprio teste; a captura tem os nomes do ACME.DAT local.
@@ -168,11 +207,15 @@ func _render() -> void:
 		_press(game_screen, KEY_DOWN)
 		_press(game_screen, KEY_ENTER)
 	if state == "hall":
+		# Mesmos quatro nomes da captura probe16/04_hall.png, em ordem por
+		# coluna; a fonte small converte as minúsculas em maiúsculas.
 		var flow_hall: Object = game_screen.call("get_flow")
-		var names: Array = []
-		for index: int in range(8):
-			names.append({"name": "ACE %d" % (index + 1), "solved": 6})
-		flow_hall.set("hall_of_fame", names)
+		flow_hall.set("hall_of_fame", [
+			{"name": "Ben", "solved": 0},
+			{"name": "zygy", "solved": 1},
+			{"name": "Hana", "solved": 2},
+			{"name": "Hannah", "solved": 3},
+		])
 		_press_alt(game_screen, KEY_A)
 		_press(game_screen, KEY_DOWN)
 		_press(game_screen, KEY_DOWN)
@@ -180,27 +223,62 @@ func _render() -> void:
 	if state == "dossiers":
 		# Dropdown como em `probe14/06_menu_d` (nenhum item destacado).
 		_press_alt(game_screen, KEY_D)
+	if state == "options" or state == "options_sound_off" or state == "options_joystick":
+		# Item 14: Options aberto sem foco (probe35/01_title_options), com o
+		# check do Sound; `options_sound_off` alterna e reabre sem o check, e
+		# `options_joystick` seleciona Joystick para a caixa de mensagem.
+		_press_alt(game_screen, KEY_O)
+		if state == "options_sound_off":
+			_press(game_screen, KEY_DOWN)
+			_press(game_screen, KEY_ENTER)
+			_press_alt(game_screen, KEY_O)
+		elif state == "options_joystick":
+			_press(game_screen, KEY_DOWN)
+			_press(game_screen, KEY_DOWN)
+			_press(game_screen, KEY_ENTER)
 	if state == "dossier_card":
-		# Card sem captura no original (G4): primeiro vilão, retrato 1301.
+		# Primeiro vilão do pack 1990 (Carmen, retrato 1301). O caso/cidade do
+		# snapshot é sintético, mas o registro do card vem de
+		# `dossier_strings.json` (extração do EXE), não de dados inventados.
 		_press_alt(game_screen, KEY_D)
 		_press(game_screen, KEY_DOWN)
 		_press(game_screen, KEY_ENTER)
-	if state == "outcome":
-		# Força o sucesso no esconderijo (o teste da fatia percorre o caminho
-		# real de perseguição): suspeito/cidade, mandado e local 1.
+	if state == "outcome" or state == "outcome_prompt" or state == "outcome_timeout" or state == "outcome_carmen" or state == "outcome_promotion":
+		# Força o desfecho no motor (o teste da fatia percorre o caminho real de
+		# perseguição). O timeout e Carmen usam o mesmo `_sync_outcome` público
+		# do fluxo; a promoção é o sucesso com `promoted`.
 		var flow_outcome: Object = game_screen.call("get_flow")
 		var engine_outcome: Object = flow_outcome.get("engine")
 		engine_outcome.set("city_index", engine_outcome.get("suspect_city_index"))
 		engine_outcome.set("previous_suspect_city_index", -1)
 		engine_outcome.set("hideout_location", 1)
-		engine_outcome.set("warrant_suspect_index", engine_outcome.get("suspect_index"))
 		var outcome_stem: String = str(engine_outcome.call("get_city_stem"))
 		flow_outcome.set("city_stem", outcome_stem)
 		flow_outcome.set("city_name", str(engine_outcome.call("get_city_name")))
 		game_screen.call("_load_city", int(outcome_stem))
-		flow_outcome.call("city_menu_activate", 2)
-		flow_outcome.set("map_index", 0)
-		flow_outcome.call("map_confirm")
+		if state == "outcome_timeout":
+			engine_outcome.set("outcome", EngineScript.Outcome.TIMEOUT)
+			engine_outcome.set("finished", true)
+			flow_outcome.call("_sync_outcome")
+		else:
+			if state == "outcome_carmen":
+				engine_outcome.set("suspect_index", 0)
+				engine_outcome.set("warrant_suspect_index", 0)
+			elif state == "outcome_promotion":
+				engine_outcome.set("warrant_suspect_index",
+					engine_outcome.get("suspect_index"))
+				engine_outcome.set("promoted", true)
+				engine_outcome.set(
+					"rank_level_after",
+					int(engine_outcome.get("rank_level_before")) + 1
+				)
+			else:
+				engine_outcome.set("warrant_suspect_index",
+					engine_outcome.get("suspect_index"))
+			flow_outcome.call("city_menu_activate", 2)
+			flow_outcome.set("map_index", 0)
+			flow_outcome.call("map_confirm")
+		game_screen.call("advance_outcome_print", 1000000.0)
 	await process_frame
 	await process_frame
 
@@ -216,6 +294,50 @@ func _render() -> void:
 		return
 	print("snapshot 1990: %s" % out_path)
 	quit(0)
+
+
+## Item 20: monta um save 1990 determinístico com o detetive TEST, reinicia o
+## shell carregando o perfil e para no estado pedido da retomada. O caso salvo
+## é o mesmo caso determinístico do shell (SESSION_SEED).
+func _prepare_resume(game_screen: Control, state: String) -> void:
+	var pack: ResourcePack1990Script = ResourcePack1990Script.new()
+	if not pack.load_pack(ResourcePack1990Script.DEFAULT_PACK_PATH):
+		printerr("erro: pack 1990 ausente para o snapshot de retomada")
+		return
+	# Cria o caso no mesmo caminho do snapshot `city`: title -> sign-on TEST ->
+	# Are you new here? Yes -> quatro páginas -> cidade.
+	_press(game_screen, KEY_ENTER)
+	for character: int in [KEY_T, KEY_E, KEY_S, KEY_T]:
+		_press(game_screen, character)
+	_press(game_screen, KEY_ENTER)
+	_press(game_screen, KEY_ENTER)
+	for _page: int in range(4):
+		_press(game_screen, KEY_SPACE)
+	var flow: Object = game_screen.call("get_flow")
+	flow.call("save_current_case")
+	if state == "resume_none":
+		var store_none: Object = game_screen.call("get_saves")
+		store_none.call(
+			"save_profile",
+			flow.get("roster"),
+			flow.get("hall_of_fame"),
+			null
+		)
+	# Reinicia carregando o perfil/caso recém-gravado.
+	game_screen.call("setup", pack, true)
+	_press(game_screen, KEY_ENTER)
+	for character2: int in [KEY_T, KEY_E, KEY_S, KEY_T]:
+		_press(game_screen, character2)
+	_press(game_screen, KEY_ENTER)
+	if state == "resume_no":
+		_press(game_screen, KEY_N)
+	elif state == "resume_yes":
+		_press(game_screen, KEY_ENTER)
+	elif state == "resume_error":
+		# O save some depois da pergunta: Yes falha e imprime o "Sorry...".
+		var store_bad: Object = game_screen.call("get_saves")
+		DirAccess.remove_absolute(str(store_bad.call("detective_path")))
+		_press(game_screen, KEY_ENTER)
 
 
 func _press(game_screen: Control, keycode: int) -> void:

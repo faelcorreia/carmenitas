@@ -15,6 +15,23 @@ extends Control
 ## `SaveStore` com `variant = "1990"`. G2/G3/G4 seguem abertos onde falta
 ## captura e estão registrados no `BACKLOG.md`.
 ##
+## O item 13 fechou G5: About Carmen (créditos do EXE, 5 páginas), New (a
+## pergunta do próximo caso, 0x1BCCD), Save (o `SaveStore` 1990, equivalente ao
+## primeiro slot livre `GAME%d.SAV` do original) e Quit (o original sai para o
+## DOS; o app volta ao menu inicial). O texto do About/New vem de
+## `about_strings.json`, não das strings 1986.
+##
+## O item 14 fechou G6: Options > Sound alterna o check (glifo 0x80 da fonte
+## `body`) e a reprodução do áudio 1990 pelo `SoundBoard`; Joystick abre a caixa
+## "Joystick improperly centered or not present." com o botão Ok. O texto vem
+## de `options_strings.json`, e o estado não é persistido (probe35/probe37).
+##
+## O item 10 acrescentou o splash (recurso 2001) e a intro; o item 19 trocou
+## os BMPs pelas poses reais do grupo 1600 e acrescentou o cartaz da ACME
+## (grupo 2200–2500). A intro começa com `start_intro()` — chamada pelo
+## `main_1990` — e não pelo `setup()`, para os testes e snapshots existentes
+## continuarem abrindo no título. O tempo é medido em `probe15` (§3.1).
+##
 ## O 1986 (`game_screen.gd`) continua intacto; esta cena é uma entrada separada
 ## até o hot swap. O teclado gráfico é uma cópia consciente do teclado de toque
 ## do 1986 (mesmas teclas, geometria 1990); a dívida está registrada no item 19
@@ -25,24 +42,94 @@ const ResourcePackScript = preload("res://src/assets/resource_pack.gd")
 const BitmapFont1990Script = preload("res://src/core/bitmap_font_1990.gd")
 const FlowScript = preload("res://src/core/game_flow.gd")
 const SaveStoreScript = preload("res://src/core/save_store.gd")
+const SoundBoardScript = preload("res://src/app/sound_board.gd")
 
 const SCREEN_SIZE: Vector2i = Vector2i(320, 200)
 const WHITE: Color = Color(0.988, 0.988, 0.988)
 const BLACK: Color = Color(0.0, 0.0, 0.0)
 const GREEN: Color = Color(0.15, 0.85, 0.25)
 const TEXT: Color = Color(0.95, 0.95, 0.9)
-const DIALOG_YELLOW: Color = Color(1.0, 1.0, 0.0)
-const DIALOG_RED: Color = Color(0.72, 0.0, 0.0)
+const DIALOG_YELLOW: Color = Color(1.0, 1.0, 0.333)
+const DIALOG_RED: Color = Color(0.667, 0.0, 0.0)
 ## Amarelo e azul das telas 1990 (255,255,85 e 0,0,170 nas capturas): rótulos
 ## do computador, cidades do mapa e barra de foco.
 const UI_YELLOW: Color = Color(1.0, 1.0, 0.333)
 const UI_BLUE: Color = Color(0.0, 0.0, 0.667)
 
-enum State { TITLE, SIGN_ON, ASSIGNMENT, CITY }
+## Os estados novos entram no fim para não mudar os valores que os testes e os
+## snapshots já usam (`TITLE=0`, `SIGN_ON=1`, `ASSIGNMENT=2`, `CITY=3`).
+enum State { TITLE, SIGN_ON, ASSIGNMENT, CITY, SPLASH, INTRO }
 
 ## Semente fixa da sessão 1990. O caso é sorteado pelo `GameFlow` com o mesmo
 ## LCG do 1986; a seed fixa mantém snapshots e testes determinísticos.
 const SESSION_SEED: int = 1990
+
+## Splash e intro (`ui-layout.md` §3.1), medidos em `probe15` a cada 0,4 s:
+##
+## * splash 2001 de 1,2 s a 14,0 s depois de a janela do DOSBox aparecer
+##   (≈12,8 s; o instante exato de início/fim é `[unk]` dentro de ±0,4 s);
+## * preto até 14,8 s;
+## * ladrão andando de x≈-20 a x≈340 em 5,6 s, quadros 1617/1615/1613/1619 do
+##   grupo 1600 alternando a cada ≈0,4 s (y=148, passo 24 px);
+## * preto de 20,4 s a 26,0 s;
+## * policiais andando de x≈-20 a x≈370 em 4,8 s, quadros
+##   1611/1609/1607/1610/1608 (o trio de policiais, y=149, passo 32 px);
+## * preto de ≈0,8 s;
+## * cartaz da ACME (31,6 s–36,4 s): fachada 2201/2301/2401/2501 em `(30,32)`
+##   com as duas linhas do EXE; o cartaz é escolhido pelo segundo do relógio.
+##
+## O splash é desenhado do recurso 2001 (245x142) em `(36,35)`. A intro usa os
+## sprites do grupo 1600 (48x49), provados em `probe15` (item 19/G10), e não os
+## BMPs CARMEN01–05: os BMPs são só poses amostradas do mesmo ciclo. O fundo
+## preto do sprite casa com a tela preta da intro.
+const SPLASH_RESOURCE_ID: int = 2001
+const SPLASH_RECT: Rect2 = Rect2(36, 35, 245, 142)
+const INTRO_SPLASH_SECONDS: float = 12.8
+const INTRO_SPLASH_BLACK_SECONDS: float = 0.4
+const INTRO_THIEF_SECONDS: float = 5.6
+const INTRO_GAP_SECONDS: float = 5.6
+const INTRO_COPS_SECONDS: float = 4.8
+## Preto de ≈0,8 s entre os policiais e o cartaz (probe15: 30,8–31,6 s).
+const INTRO_COPS_GAP_SECONDS: float = 0.8
+const INTRO_POSTER_SECONDS: float = 4.8
+const INTRO_POSE_SECONDS: float = 0.4
+## Tolerância de borda: o avanço por delta acumula erro de ponto flutuante e
+## um total exatamente no limite (ex.: 13,8 s) deve entrar na fase seguinte.
+const INTRO_EPSILON: float = 0.0001
+## Centro do sprite de 48 px: o original desenha o quadro 1600 com o canto
+## esquerdo em x≈-20 (ladrão) e x≈-6 (policiais) no início da fase e anda
+## 60/80 px/s. `probe15`: ladrão 1617 em (4,148) a 15,2 s e 1615 em (28,148)
+## a 15,6 s; policiais 1611 em (26,149) a 26,8 s e 1609 em (58,149) a 27,2 s.
+const INTRO_THIEF_START_X: float = 4.0
+const INTRO_THIEF_SPEED: float = 60.0
+const INTRO_COPS_START_X: float = 18.0
+const INTRO_COPS_SPEED: float = 80.0
+const INTRO_SPRITE_WIDTH: int = 48
+const INTRO_SPRITE_HEIGHT: int = 49
+const INTRO_THIEF_TOP: int = 148
+const INTRO_COPS_TOP: int = 149
+## Quadros provados em `probe15/f*.png` (comparação pixel a pixel): o ladrão
+## cicla quatro poses do grupo 1600 e o trio de policiais, cinco.
+const INTRO_THIEF_FRAMES: Array[int] = [1617, 1615, 1613, 1619]
+const INTRO_COPS_FRAMES: Array[int] = [1611, 1609, 1607, 1610, 1608]
+## Cartaz da ACME (§3.1): o código em `FUN_1000_0998` (0x10998) lê a tabela
+## `DS:0x1C1A` (arquivo 0x1B30A) com [2200,2300,2400,2500] e escolhe
+## `(segundos % 12) / 3`; o recurso desenhado é o `+1` do grupo. A captura
+## `probe2/c_t32` mostra 2201 em `(30,32)` (259x148), com as linhas `narrow`
+## em y=18/185, centradas em x=159,5.
+const INTRO_FACADE_FIRST_ID: int = 2201
+const INTRO_FACADE_STEP: int = 100
+const INTRO_FACADE_RECT: Rect2 = Rect2(30, 32, 259, 148)
+## `measure_line` soma o passo do último glifo; o centro 160,5 faz a tinta cair
+## em 68..250 (topo) e 72..247 (rodapé), como em `probe2/c_t32`.
+const INTRO_POSTER_CENTER_X: float = 160.5
+const INTRO_POSTER_TOP_Y: int = 18
+const INTRO_POSTER_BOTTOM_Y: int = 185
+const INTRO_PHASE_SPLASH: String = "splash"
+const INTRO_PHASE_BLACK: String = "black"
+const INTRO_PHASE_THIEF: String = "thief"
+const INTRO_PHASE_COPS: String = "cops"
+const INTRO_PHASE_POSTER: String = "poster"
 
 ## Geometria do sign-on/atribuição (`ui-layout.md` §3.3).
 const HEADER_FRAME: Rect2 = Rect2(1, 12, 146, 30)
@@ -69,8 +156,12 @@ const PAPER_LINE_STEP: int = 10
 const FOOTER_CENTER_X: float = 234.0
 const FOOTER_LINE1_Y: int = 178
 const FOOTER_LINE2_Y: int = 188
-const DIALOG_YES_RECT: Rect2 = Rect2(152, 174, 81, 18)
-const DIALOG_NO_RECT: Rect2 = Rect2(236, 174, 82, 18)
+const DIALOG_YES_RECT: Rect2 = Rect2(150, 176, 80, 13)
+const DIALOG_NO_RECT: Rect2 = Rect2(234, 176, 80, 13)
+## Cores e sombra medidas nas capturas 1990 (`probe4/05_wait`,
+## `probe27`/`probe29`): fundo amarelo `(255,255,85)`, acelerador vermelho
+## `(170,0,0)` e sombra cinza `(85,85,85)` deslocada 2 px à direita/1 abaixo.
+const DIALOG_SHADOW: Color = Color(0.333, 0.333, 0.333)
 
 const BUTTONS: Array[String] = ["see", "depart", "query", "crime"]
 const BUTTON_X: Array[int] = [148, 191, 234, 277]
@@ -78,6 +169,19 @@ const BUTTON_Y: int = 168
 const BUTTON_W: int = 43
 const BUTTON_H: int = 29
 const BUTTON_LABELS: Array[String] = ["SEE", "DEPART", "", ""]
+## Ícones dos quatro botões da cidade, do grupo 1000 (33x23 cada). As capturas
+## `probe_outcome_burst2/t50_007` (HIDE) e `probe_item18_body5/06_result_03`
+## (SEE) casam pixel a pixel em `(x+4,172)`: 1005=SEE, 1006=DEPART (com o
+## avião), 1007=lupa "?", 1008=monitor CRIME. O 1004 é a variante HIDE do
+## primeiro botão. O rótulo SEE/DEPART já faz parte do bitmap.
+const BUTTON_ICON_SEE_ID: int = 1005
+const BUTTON_ICON_HIDE_ID: int = 1004
+const BUTTON_ICON_DEPART_ID: int = 1006
+const BUTTON_ICON_QUERY_ID: int = 1007
+const BUTTON_ICON_CRIME_ID: int = 1008
+const BUTTON_ICON_IDS: Array[int] = [1005, 1006, 1007, 1008]
+const BUTTON_ICON_OFFSET: Vector2 = Vector2(4, 4)
+const BUTTON_ICON_SIZE: Vector2 = Vector2(33, 23)
 
 ## SEE/HIDE (`ui-layout.md` §3.5), medido em `probe9/03_see.png` (Paris, 3
 ## destinos) e conferido na lista de 4 destinos do BMP `CARMEN10`: a moldura
@@ -113,9 +217,20 @@ const QUERY_BAR: Rect2 = Rect2(110, 139, 100, 11)
 ## papel em `x=156`, topo `y=155` (fonte `small`, só maiúsculas). O corpo do
 ## suspeito (`CARMEN12.png`) fica com a base no rodapé do painel, centrado em
 ## `x=207`; o 1407 de 46x42 casa em `(184,122)`.
+##
+## Balão longo: `FUN_1000_27da` (0x127da) conta as linhas do texto quebrado,
+## calcula o topo como `base - 6 - 10*n` e desenha todas as linhas; a base é
+## fixa (o balão cresce para cima) e não há limite, rolagem nem corte no
+## decompilado. A captura `CARMEN09` é o caso n=6 (`topo=80`, texto em `84`);
+## a fórmula fecha com as âncoras medidas e é usada para qualquer n.
 const WITNESS_PORTRAIT_X: int = 156
 const WITNESS_PORTRAIT_Y: int = 98
 const WITNESS_BALLOON: Rect2 = Rect2(202, 80, 108, 66)
+## Base do balão (exclusiva) e cabeçalho fixo acima da primeira linha:
+## `topo = 146 - (6 + 10*n)`. Para n=6 dá o retângulo medido
+## `(202,80)-(309,145)`.
+const WITNESS_BALLOON_BOTTOM: int = 146
+const WITNESS_BALLOON_HEAD: int = 6
 const WITNESS_TEXT_X: int = 208
 const WITNESS_TEXT_FIRST_TOP: int = 84
 const WITNESS_TEXT_STEP: int = 10
@@ -127,6 +242,13 @@ const WITNESS_ROLE_X: int = 156
 const WITNESS_ROLE_Y: int = 155
 const CITY_PANEL_CENTER_X: float = 207.0
 const CITY_PANEL_BOTTOM: int = 163
+## O grupo 1400 é um único personagem em poses/quadros de animação, não um
+## corpo por suspeito. A tela de suspeito vista (`CARMEN12` e a captura viva de
+## Singapore) mostra sempre o 1407 (46x42) com a base em `y=163`; os outros
+## quadros são da animação de fuga de `FUN_1000_2edd` (0x132cb/0x13369/0x13385:
+## faixas 1401-1404, 1405-1409 e 1410-1417). A faixa é sorteada por
+## `FUN_1000_3fe9(2)`, não pelo suspeito. Não há tabela suspeito->corpo.
+const SUSPECT_BODY_ID: int = 1407
 
 ## Viagem (ui-layout §3.9), medido em `probe9/03_depart.png` (3 destinos) e
 ## confirmado no BMP `CARMEN10` (4 destinos). A caixa da lista tem moldura
@@ -223,15 +345,85 @@ const MENU_RECTS: Dictionary = {
 }
 const MENU_ITEM_STEP: int = 11
 const MENU_TEXT_INSET: int = 10
+## A barra e o interior dos dropdowns são brancos puros na captura
+## (`probe35/01_title_options`), não o `WHITE` 252 das molduras de painel.
+const MENU_SURFACE: Color = Color(1.0, 1.0, 1.0)
+
+## Options (G6), medido em `probe35`/`probe36`/`probe37`. O item Sound mostra
+## o glifo 0x80 da fonte `body` (o mesmo `✓` embutido na string do EXE) quando
+## ligado; o Joystick abre uma caixa de mensagem fixa em todas as telas,
+## `(79,49)-(240,95)`, com duas linhas em `x=84` (topos 54/64) e o botão Ok
+## `(180,78)-(235,90)` (sombra cinza 2 px à direita/1 abaixo, como o Yes/No).
+## O texto e o rótulo "Ok" vêm do EXE (`options_strings.json`).
+const CHECK_GLYPH: int = 0x80
+const OPTIONS_MENU_ID: String = "options"
+const OPTIONS_SOUND_FALLBACK: String = "Sound"
+const OPTIONS_JOYSTICK_FALLBACK: String = "Joystick"
+const OPTIONS_LABEL_FALLBACK: String = "Options"
+const JOYSTICK_ERROR_FALLBACK: String = (
+	"Joystick improperly centered or not present."
+)
+const JOYSTICK_OK_FALLBACK: String = "Ok"
+const JOYSTICK_DIALOG_FRAME: Rect2 = Rect2(79, 49, 162, 47)
+const JOYSTICK_DIALOG_PANEL: Rect2 = Rect2(80, 50, 160, 45)
+## O interior da caixa é branco puro `(255,255,255)`, não o `WHITE` 252 das
+## molduras de painel (`probe35/14_sign_on_joystick_0`).
+const JOYSTICK_PANEL_COLOR: Color = Color(1.0, 1.0, 1.0)
+const JOYSTICK_TEXT_X: int = 84
+const JOYSTICK_TEXT_FIRST_TOP: int = 54
+const JOYSTICK_TEXT_STEP: int = 10
+const JOYSTICK_TEXT_WIDTH: int = 156
+const JOYSTICK_OK_RECT: Rect2 = Rect2(180, 78, 56, 13)
+
+## About Carmen... (G5), medido em `probe27/02_about_*` e `probe34`: caixa
+## branca modal com moldura preta de 1 px `(59,39)-(260,94)`; interior
+## `(60,40)-(259,93)`. As três primeiras linhas usam a fonte `narrow` (7 px,
+## passo 10) em `x=64`, topos `44/54/64`; a linha vermelha `(255,85,85)` fica
+## em `y=74`, de `x=64` a `x=256`. Os créditos usam a fonte `small` (5 px,
+## passo 6): rótulo alinhado à direita em `x=156`, valor em `x=164`, primeiro
+## topo `78`. As cinco páginas se alternam a cada ≈2,5 s e fecham com
+## Return/Esc (o original volta à tela anterior sem mudar o jogo).
+const ABOUT_FRAME: Rect2 = Rect2(59, 39, 202, 56)
+const ABOUT_PANEL: Rect2 = Rect2(60, 40, 200, 54)
+const ABOUT_TEXT_X: int = 64
+const ABOUT_TITLE_TOPS: Array[int] = [44, 54, 64]
+const ABOUT_SEPARATOR: Rect2 = Rect2(64, 74, 193, 1)
+const ABOUT_SEPARATOR_COLOR: Color = Color(1.0, 0.333, 0.333)
+const ABOUT_CREDIT_FIRST_TOP: int = 78
+const ABOUT_CREDIT_STEP: int = 6
+const ABOUT_LABEL_RIGHT_X: int = 156
+const ABOUT_VALUE_X: int = 164
+const ABOUT_PAGE_SECONDS: float = 2.5
+const ABOUT_PAGE_COUNT: int = 5
+const ABOUT_LABEL_KEYS: Array[String] = [
+	"about_design_label",
+	"about_programming_label",
+	"about_graphic_artists_label",
+	"about_music_sound_label",
+	"about_product_manager_label",
+]
+const ABOUT_NAME_KEYS: Array[String] = [
+	"about_design_names",
+	"about_programming_names",
+	"about_graphic_artists_names",
+	"about_music_sound_names",
+	"about_product_manager_names",
+]
+## O prompt do próximo caso quebra antes de "next" na captura
+## (`probe29/no_02_prompt`: "Ready for your" / "next case, test?"); a fonte
+## `narrow` mede 96 px em "Ready for your next", então a largura usada é 96.
+const NEXT_CASE_TEXT_WIDTH: int = 96
 
 ## Roster (ui-layout.md §3.10), medido em `probe14/05_hall.png` (o arquivo tem
 ## o roster, apesar do nome): moldura preta de 1 px `(9,27)-(310,184)`, interior
 ## branco `(10,28)-(309,183)`, barra de título azul `(11,29)-(308,37)`, colunas
 ## em `y=42`, lista com o primeiro topo em `y=53` e passo 11, barra de seleção
-## preta `(14,51)-(289,62)`. A scrollbar ocupa `x=290..304`, de `y=51` a `162`
-## (polegar cinza em `y=66..154`). Os botões têm moldura preta 1 px em
-## `(110,167)-(205,179)` e `(210,167)-(305,179)`, fundo amarelo; o rótulo é
-## preto e o nome da tecla ("CTRL-D"/"ESC") é amarelo com contorno preto.
+## preta `(14,51)-(289,62)`. A scrollbar ocupa `x=290..304`: trilho cinza
+## `y=59..154` e polegar branco de 6 px cujo topo acompanha o índice
+## selecionado de 59 a 148 (`probe39`/`probe40`; o polegar não é fixo). Os
+## botões têm moldura preta 1 px em `(110,167)-(205,179)` e
+## `(210,167)-(305,179)`, fundo amarelo; o rótulo é preto e o nome da tecla
+## ("CTRL-D"/"ESC") é amarelo com contorno preto.
 const ROSTER_FRAME: Rect2 = Rect2(9, 27, 302, 158)
 const ROSTER_INNER: Rect2 = Rect2(10, 28, 300, 156)
 const ROSTER_TITLE_BAR: Rect2 = Rect2(11, 29, 298, 9)
@@ -249,52 +441,121 @@ const ROSTER_SELECTION: Rect2 = Rect2(14, 51, 276, 12)
 const ROSTER_NAME_X: int = 14
 const ROSTER_RANK_RIGHT_X: int = 219
 const ROSTER_CASES_RIGHT_X: int = 272
-const ROSTER_SCROLL_TRACK: Rect2 = Rect2(290, 51, 15, 111)
-const ROSTER_SCROLL_THUMB: Rect2 = Rect2(290, 66, 15, 89)
+const ROSTER_SCROLL_TROUGH: Rect2 = Rect2(290, 59, 15, 96)
+const ROSTER_SCROLL_THUMB_HEIGHT: int = 6
+const ROSTER_SCROLL_THUMB_TOP: int = 59
+const ROSTER_SCROLL_THUMB_SLIDE: int = 90
+const ROSTER_SCROLL_THUMB_MAX_TOP: int = 148
 const ROSTER_DELETE_RECT: Rect2 = Rect2(110, 167, 96, 13)
 const ROSTER_CANCEL_RECT: Rect2 = Rect2(210, 167, 96, 13)
-const ROSTER_BUTTON_LABEL_TOP: int = 169
 const ROSTER_DELETE_LABEL: String = "Delete"
 const ROSTER_DELETE_KEY: String = "CTRL-D"
 const ROSTER_CANCEL_LABEL: String = "Cancel"
 const ROSTER_CANCEL_KEY: String = "ESC"
-const ROSTER_BUTTON_KEY_GAP: int = 3
+## Gap entre o rótulo e o nome da tecla nos botões dos modais (roster/Hall).
+const MODAL_BUTTON_KEY_GAP: int = 3
 
-## Hall (`ui-layout.md` §3.11). Sem captura no 1990: a moldura 3001 (258x150)
-## é centrada em `(31,25)`, como medido no recurso; os nomes seguem o modelo de
-## duas colunas do 1986 e a mensagem de vazio vem do EXE. A geometria fina é
-## `[unk]` (G2) e está registrada no BACKLOG.
-const HALL_FRAME: Rect2 = Rect2(31, 25, 258, 150)
-## Área azul entre as colunas do 3001: local x=40/118, topo local y=48
-## (absoluto `71/149` e `73`). Duas colunas como no 1986.
-const HALL_LEFT_X: int = 71
-const HALL_RIGHT_X: int = 149
-const HALL_ROW_FIRST_TOP: int = 73
-const HALL_ROW_STEP: int = 11
+## Hall (`ui-layout.md` §3.11), medido em `probe16/04_hall.png`. O modal
+## visível é 250x150: o recurso 3001 (258x150) é desenhado em `(35,30)` com as
+## 8 colunas da direita cortadas pelo original (a coluna direita aparece
+## truncada). O título fica numa barra azul com moldura branca e plaqueta
+## branca acima do recurso; o botão Cancel ocupa o canto inferior direito.
+const HALL_FRAME: Rect2 = Rect2(35, 30, 250, 150)
+const HALL_SOURCE_SIZE: Vector2 = Vector2(250, 150)
+const HALL_TITLE_BORDER: Rect2 = Rect2(35, 18, 250, 11)
+const HALL_TITLE_BAR: Rect2 = Rect2(36, 19, 248, 9)
+const HALL_TITLE_TOP: int = 19
+const HALL_TITLE_CENTER_X: float = 160.0
+const HALL_TITLE_PLAQUE_PAD: int = 2
+const HALL_SEPARATOR: Rect2 = Rect2(35, 29, 250, 1)
+## Nomes em duas colunas com o topo da caixa em `y=76` e passo 6 (fonte
+## `small`, 5 px). A coluna é `index % 2`; a linha é `index / 2`.
+const HALL_LEFT_CENTER_X: int = 114
+const HALL_RIGHT_CENTER_X: int = 214
+const HALL_ROW_FIRST_TOP: int = 76
+const HALL_ROW_STEP: int = 6
+## `[unk]`: sem captura do Hall vazio; a string do EXE é `0x1B464`.
 const HALL_EMPTY_CENTER_X: float = 160.0
 const HALL_EMPTY_TOP: int = 95
+const HALL_CANCEL_RECT: Rect2 = Rect2(185, 163, 96, 13)
+const HALL_CANCEL_LABEL: String = "Cancel"
+const HALL_CANCEL_KEY: String = "ESC"
 
-## Dossiê (`ui-layout.md` §3.12). O dropdown é `[live]`; o card não foi
-## capturado (G4), então usa a mesma moldura modal do roster e uma coluna de
-## atributos do programa 1986 como ponte documentada. O retrato é 1301..1310.
-const DOSSIER_FRAME: Rect2 = ROSTER_FRAME
-const DOSSIER_INNER: Rect2 = ROSTER_INNER
-const DOSSIER_TITLE_BAR: Rect2 = ROSTER_TITLE_BAR
-const DOSSIER_PORTRAIT: Rect2 = Rect2(20, 50, 64, 76)
-const DOSSIER_FIELD_X: int = 96
-const DOSSIER_VALUE_X: int = 160
-const DOSSIER_FIELD_TOP: int = 54
-const DOSSIER_FIELD_STEP: int = 11
+## Dossiê (`ui-layout.md` §3.12), medido em `probe19/01_card` e
+## `probe20/01_card` (Carmen, Merey, Dazzle, Lady, Len, Scar, Nick, Fast
+## Eddie, Ihor e Katherine). O card é modal sobre a cidade: painel branco
+## `(21,48)-(294,186)`, borda preta de 1 px `(20,47)-(295,187)` e uma borda
+## clara/escura de 1 px em cada lado direito e inferior (`x=296/297/298` e
+## `y=188/189/190`). O título fica numa aba `(166,36)-(275,47)` com o nome
+## curto em caixa alta na fonte `small`, centrado em `x=221`, topo `y=41`.
+## O retrato 1301..1310 (64x76) fica em `(31,58)`, com passe-partout branco de
+## 2 px `(29,56)-(96,135)`, moldura preta `(28,55)-(97,136)` e sombra preta
+## deslocada 2 px à direita/1 px abaixo.
+const DOSSIER_FRAME: Rect2 = Rect2(20, 47, 279, 144)
+const DOSSIER_PANEL: Rect2 = Rect2(21, 48, 274, 139)
+const DOSSIER_TITLE_TAB: Rect2 = Rect2(166, 36, 110, 12)
+const DOSSIER_TITLE_INNER: Rect2 = Rect2(167, 37, 108, 11)
+const DOSSIER_TITLE_CENTER_X: int = 221
+const DOSSIER_TITLE_TOP: int = 41
+const DOSSIER_PORTRAIT_FRAME: Rect2 = Rect2(28, 55, 70, 82)
+const DOSSIER_PORTRAIT_MATTE: Rect2 = Rect2(29, 56, 68, 80)
+const DOSSIER_PORTRAIT_SHADOW: Rect2 = Rect2(30, 57, 70, 81)
+const DOSSIER_PORTRAIT: Rect2 = Rect2(31, 58, 64, 76)
 const DOSSIER_PORTRAIT_FIRST_ID: int = 1301
+## Campos do card: os seis primeiros usam a coluna `x=107` (à direita do
+## retrato); Feature e Other começam em `x=31` e usam a largura toda. O topo
+## da caixa do rótulo (fonte `body`) e o passo de 10 px dentro do bloco foram
+## medidos; os topos são fixos mesmo quando o valor quebra em duas linhas. Os
+## valores usam a fonte `narrow` e quebram antes de `x=294` (oito colunas do
+## `body`/`narrow` foram conferidas contra os 10 cards).
+const DOSSIER_RIGHT_COLUMN_X: int = 107
+const DOSSIER_FULL_COLUMN_X: int = 31
+const DOSSIER_FULL_FIRST_FIELD: int = 6
+const DOSSIER_LABELS: Array[String] = [
+	"Name",
+	"Sex",
+	"Occupation",
+	"Hobby",
+	"Hair Color",
+	"Auto",
+	"Feature",
+	"Other",
+]
+## Chaves de `dossier_strings.json`, na ordem dos oito rótulos do EXE.
+const DOSSIER_RECORD_KEYS: Array[String] = [
+	"name",
+	"sex",
+	"occupation",
+	"hobby",
+	"hair_color",
+	"auto",
+	"feature",
+	"other",
+]
+const DOSSIER_FIELD_TOPS: Array[int] = [58, 70, 82, 106, 118, 130, 142, 166]
+const DOSSIER_LINE_STEP: int = 10
+const DOSSIER_WRAP_RIGHT: int = 294
 
-## Desfecho (`ui-layout.md` §3.13, G3 aberto). Sem captura 1990: página cheia
-## preta, arte 1630 (JAIL, 124x121) à esquerda quando há prisão e texto no
-## painel direito; a posição exata é `[unk]`. O texto vem das páginas do fluxo,
-## uma por tecla, e a pergunta do próximo caso fica na mesma página.
+## Desfecho 1990 (`ui-layout.md` §3.13, G3 fechado pelo burst do timeout):
+## a tela é a do sign-on com o cabeçalho da cidade, o papel à esquerda, a jaula
+## 1630 centrada no painel direito (`(172,30)`, 124x121) e o texto impresso no
+## papel. O `outcome_strings.json` traz os textos do EXE; o 1990 imprime os
+## blocos sozinho (pausas de 2 s/1 s) e a pergunta do próximo caso entra no
+## mesmo papel, com o Yes/No medido no item 13.
+const OUTCOME_JAIL_RECT: Rect2 = Rect2(172, 30, 124, 121)
+const OUTCOME_PAPER_BOTTOM: int = 147
+const OUTCOME_PAPER_MIN_TOP: int = 47
+const OUTCOME_PAPER_MAX_LINES: int = 9
+const OUTCOME_PAPER_MARGIN: int = 11
+const OUTCOME_TEXT_WIDTH: int = 92
+const OUTCOME_CHAR_SECONDS: float = 0.02
+const OUTCOME_PROMPT_DELAY: float = 2.0
+## Fallback conservador quando o pack não traz `outcome_strings.json` (o
+## `GameScreen1990` só o usa se o fluxo não estiver no estilo 1990).
 const OUTCOME_ART: Rect2 = Rect2(8, 16, 124, 121)
 const OUTCOME_TEXT_X: int = 140
 const OUTCOME_TEXT_TOP: int = 20
-const OUTCOME_TEXT_WIDTH: int = 172
+const OUTCOME_FALLBACK_TEXT_WIDTH: int = 172
 const OUTCOME_NEXT_TEXT_X: int = 16
 const OUTCOME_NEXT_TEXT_WIDTH: int = 288
 const OUTCOME_FOOTER_TOP: int = 178
@@ -310,14 +571,37 @@ const TOUCH_ROWS: Array = [
 var state: int = State.TITLE
 var menu_open: String = ""
 ## Foco do dropdown (índice do item). Separado do foco dos 4 botões da cidade
-## (`focus_index`), que continua começando em `?` (índice 2) como no item 20.
+## (`focus_index`), que começa em `?` (índice 2), provado em `probe40/c00`.
 var menu_index: int = -1
+## Roster 1990 (G7): linha selecionada (0-based, na lista inteira) e primeira
+## linha visível. O original abre com a linha 0 e rola a lista quando a seleção
+## passa da décima (`probe39/r05_pagedown`, `probe41/11_down_20`).
+var _roster_index: int = 0
+var _roster_offset: int = 0
+## Options > Sound: o estado provado é o check do menu (ligado por padrão em
+## cada lançamento; não há persistência em `ACME.DAT`/`DESKTOPD.CFG`, provado
+## por `probe35`/`probe37`). O `SoundBoard` 1990 é o dono da reprodução; o
+## shell só sincroniza o flag. `joystick_dialog` é a caixa modal de mensagem
+## aberta por Options > Joystick (`probe35`).
+var sound: SoundBoardScript = null
+var sound_enabled: bool = true
+var joystick_dialog: bool = false
+## Diálogo modal aberto pelo menu Game: `""`, `about`. O New usa o próprio
+## `flow.screen == NEXT_CASE` (mesma tela do fim do caso). O Save é silencioso,
+## como no original, e o Quit pede a volta ao menu inicial.
+var menu_dialog: String = ""
+var _about_page: int = 0
+var _about_elapsed: float = 0.0
+var quit_requested: bool = false
 var focus_index: int = 2
 var last_action: StringName = &""
 var city_id: int = 100
 var flow: FlowScript = null
 var saves: SaveStoreScript = null
 var sign_on_dialog: String = ""
+## Cidades da sessão no formato do `GameFlow`; `restore_saved_case` precisa da
+## mesma lista usada no `start` para retomar o caso salvo (item 20).
+var _flow_cities: Array = []
 
 ## Estado da tela da cidade. `_city_panel` é o conteúdo do painel direito
 ## (`""` = descrição, `witness`, `suspect`); `_map_result_kind` guarda o
@@ -338,6 +622,16 @@ var _monitor_texture: Texture2D = null
 var _map_texture: Texture2D = null
 var _hall_texture: Texture2D = null
 var _jail_texture: Texture2D = null
+## Ícones 1004–1008 do grupo 1000, carregados por id (o índice do botão escolhe
+## SEE ou HIDE na hora do desenho).
+var _button_textures: Dictionary = {}
+## Estado da impressão contínua do epílogo 1990: bloco atual, caracteres já
+## revelados e a pausa restante (as pausas vêm dos blocos do `GameFlow`).
+var _outcome_block_index: int = 0
+var _outcome_char_index: int = 0
+var _outcome_wait: float = 0.0
+var _outcome_printing: bool = false
+var _outcome_transcript: String = ""
 var _computer_strings: Dictionary = {}
 var _city_name: String = ""
 var _city_description: String = ""
@@ -346,9 +640,26 @@ var _body_font: BitmapFont1990Script = null
 var _small_font: BitmapFont1990Script = null
 var _narrow_font: BitmapFont1990Script = null
 var _strings: Dictionary = {}
+var _about_strings: Dictionary = {}
+var _options_strings: Dictionary = {}
+var _resume_strings: Dictionary = {}
 var _paper_lines: Array = []
 var _assignment_appended: int = 0
 var _touch_mode: bool = false
+
+## Splash/intro: `_intro_elapsed` conta do início do splash; as fases são
+## derivadas dele a cada quadro para o avanço por teste (`advance_intro`) e o
+## `_process` usarem o mesmo cálculo determinístico.
+var _splash_texture: Texture2D = null
+var _intro_textures: Dictionary = {}
+var _intro_elapsed: float = 0.0
+var _intro_phase: String = ""
+## Id do quadro do grupo 1600 desenhado na fase de caminhada (0 = nenhum).
+var _intro_frame_id: int = 0
+var _intro_phase_time: float = 0.0
+## Fachada do cartaz da ACME: recurso 2201/2301/2401/2501 escolhido no início.
+var _intro_facade_id: int = INTRO_FACADE_FIRST_ID
+var _intro_facade_texture: Texture2D = null
 
 
 ## `load_profile` separa o app do runner: o app carrega roster/Hall persistidos
@@ -357,12 +668,31 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_pack = pack
 	menu_open = ""
 	menu_index = -1
+	menu_dialog = ""
+	_about_page = 0
+	_about_elapsed = 0.0
+	quit_requested = false
 	focus_index = 2
+	_roster_index = 0
+	_roster_offset = 0
 	last_action = &""
 	sign_on_dialog = ""
 	_touch_mode = false
 	_dossier_open = false
 	_dossier_index = 0
+	_resume_strings = {}
+	# O original começa cada lançamento com o som ligado (check presente em
+	# `probe35/01_title_options`); o estado não vai para disco (probe37).
+	sound_enabled = true
+	joystick_dialog = false
+	_splash_texture = null
+	_intro_textures = {}
+	_intro_elapsed = 0.0
+	_intro_phase = ""
+	_intro_frame_id = 0
+	_intro_phase_time = 0.0
+	_intro_facade_id = INTRO_FACADE_FIRST_ID
+	_intro_facade_texture = null
 	_font = ThemeDB.fallback_font
 	if pack.has_fonts():
 		_body_font = _load_font(pack, "body")
@@ -374,8 +704,19 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_map_texture = pack.load_resource_texture(1003)
 	_hall_texture = pack.load_resource_texture(3001)
 	_jail_texture = pack.load_resource_texture(1630)
+	_button_textures = {}
+	for icon_id: int in [BUTTON_ICON_HIDE_ID] + BUTTON_ICON_IDS:
+		var icon_texture: Texture2D = pack.load_resource_texture(icon_id)
+		if icon_texture != null:
+			_button_textures[icon_id] = icon_texture
 	if pack.has_strings():
 		_strings = pack.get_strings()
+	if pack.has_about_strings():
+		_about_strings = pack.get_about_strings()
+	if pack.has_options_strings():
+		_options_strings = pack.get_options_strings()
+	if pack.has_resume_strings():
+		_resume_strings = pack.get_resume_strings()
 	if pack.has_computer_strings():
 		_computer_strings = pack.get_computer_strings()
 	if not _start_flow():
@@ -428,6 +769,7 @@ func _start_flow() -> bool:
 	flow = FlowScript.new()
 	flow.configure(program_data)
 	flow.set_case_data(build_city_case_data(_pack))
+	_flow_cities = cities
 	if not flow.start(SESSION_SEED, cities):
 		flow = null
 		return false
@@ -492,7 +834,10 @@ func _build_program_data(source: Dictionary) -> Dictionary:
 		data,
 		_pack.get_locations(),
 		_pack.get_clue_strings(),
-		_pack.get_computer_strings()
+		_pack.get_computer_strings(),
+		_pack.get_outcome_strings(),
+		_pack.get_rank_thresholds(),
+		_pack.get_attribute_thresholds()
 	)
 
 
@@ -501,16 +846,32 @@ func _build_program_data(source: Dictionary) -> Dictionary:
 ## e as tabelas da testemunha (papéis, prefixos, respostas genéricas, fala da
 ## cidade do suspeito e atributos) vêm do `clue_strings.json` 1990. O arquivo
 ## `data/program.json` de 1986 não é tocado e o caminho 1986 não chama esta
-## função. `attribute_thresholds` continua o de 1986 (a tabela 1990 de
-## probabilidades não foi extraída; ver BACKLOG).
+## função.
+##
+## `attribute_thresholds` (item 17): a tabela 1990 foi extraída do EXE em
+## `0x1BD9E` (12 categorias x 5 atributos, lida por `FUN_1000_2B42` em
+## `0x12C88` como `byte[DS:0x26A9 + 5*categoria + atributo]`). Ela é a
+## transposta exata da tabela 1986, então o motor continua recebendo o layout
+## attribute-major de 5x12 sem mudança de regra; a igualdade está provada em
+## `reference/1990/README.md` §5.10. Um pack antigo sem o arquivo cai na
+## tabela 1986, que é numericamente a mesma.
 static func extend_program_1990(
 	data: Dictionary,
 	locations: Array,
 	clue_strings: Dictionary = {},
-	computer_strings: Dictionary = {}
+	computer_strings: Dictionary = {},
+	outcome_strings: Dictionary = {},
+	rank_thresholds: Array = [],
+	attribute_thresholds: Array = []
 ) -> Dictionary:
 	if not computer_strings.is_empty():
 		_apply_computer_strings(data, computer_strings)
+	if not outcome_strings.is_empty():
+		_apply_outcome_strings(data, outcome_strings)
+	if not rank_thresholds.is_empty():
+		var levels: Array = _rank_levels_from_thresholds(rank_thresholds)
+		if not levels.is_empty():
+			data["rank_levels"] = levels
 	var clue_tables_value: Variant = data.get("clue_tables", {})
 	if typeof(clue_tables_value) != TYPE_DICTIONARY:
 		return data
@@ -531,8 +892,41 @@ static func extend_program_1990(
 			if clue_strings.has(key):
 				clue_tables[key] = _convert_clue_value(clue_strings.get(key))
 		data["clue_style"] = "1990"
+	# A tabela 1990 é 12x5 (categoria x atributo); o motor espera 5x12
+	# (atributo x categoria). A transposição só entra quando o pack traz a
+	# tabela extraída e o formato confere; senão o programa 1986 fica como
+	# está, e os valores são os mesmos de qualquer forma.
+	var attribute_major: Array = _attribute_thresholds_1990(attribute_thresholds)
+	if not attribute_major.is_empty():
+		clue_tables["attribute_thresholds"] = attribute_major
+	data["case_style"] = "1990"
 	data["clue_tables"] = clue_tables
 	return data
+
+
+## Converte a tabela 1990 (12 linhas de categoria x 5 atributos) no layout do
+## motor (5 atributos x 12 categorias). Valores fora de 0..64 ou não múltiplos
+## de 8 são recusados, como a tabela provada; qualquer formato inesperado
+## devolve `[]` e o chamador mantém a tabela 1986.
+static func _attribute_thresholds_1990(rows: Array) -> Array:
+	if rows.size() != 12:
+		return []
+	var transposed: Array = []
+	for attribute: int in range(5):
+		var column: Array = []
+		for category: int in range(12):
+			var row_value: Variant = rows[category]
+			if typeof(row_value) != TYPE_ARRAY:
+				return []
+			var row: Array = row_value as Array
+			if row.size() != 5:
+				return []
+			var value: int = int(row[attribute])
+			if value < 0 or value > 64 or value % 8 != 0:
+				return []
+			column.append(value)
+		transposed.append(column)
+	return transposed
 
 
 ## Rótulos e mensagens do computador de mandados 1990 no formato que o
@@ -575,6 +969,41 @@ static func _apply_computer_strings(data: Dictionary, strings: Dictionary) -> vo
 		target["warrant_issued"] = issued
 	data["strings"] = target
 	data["warrant_style"] = "1990"
+
+
+## Textos do epílogo 1990 (G3) no dicionário que o `GameFlow._string()` lê.
+## Cada chave ganha o prefixo `outcome_` para não colidir com as chaves do
+## programa 1986 (o caminho comum continua intacto). `outcome_style` só é
+## ligado quando o bloco essencial do EXE está presente.
+static func _apply_outcome_strings(data: Dictionary, strings: Dictionary) -> void:
+	if not strings.has("timeout_text") or not strings.has("success_police"):
+		return
+	var target_value: Variant = data.get("strings", {})
+	var target: Dictionary = {}
+	if typeof(target_value) == TYPE_DICTIONARY:
+		target = (target_value as Dictionary).duplicate(true)
+	for key: String in strings.keys():
+		target["outcome_" + key] = str(strings.get(key, ""))
+	data["strings"] = target
+	data["outcome_style"] = "1990"
+
+
+## Converte a tabela 1990 de limiares (0/1/5/12/20/30) no `rank_levels`
+## per-caso que o motor consome. Para cada total resolvido, o nível é o maior
+## limiar já alcançado (1..5); o 1986 usa a tabela per-caso original e não
+## passa por aqui.
+static func _rank_levels_from_thresholds(thresholds: Array) -> Array:
+	if thresholds.size() < 2:
+		return []
+	var last: int = int(thresholds[thresholds.size() - 1])
+	var levels: Array = []
+	for solved: int in range(0, last + 1):
+		var level: int = 1
+		for index: int in range(1, thresholds.size()):
+			if solved >= int(thresholds[index - 1]) and index <= 5:
+				level = index
+		levels.append(level)
+	return levels
 
 
 ## Converte os tokens 1990 (`0x80..0x83`) em `@0..@3` em qualquer nível das
@@ -645,6 +1074,14 @@ func _flow_string_overrides() -> Dictionary:
 		+ _string("assignment_good_luck").get_slice("%Fs", 0)
 	)
 	result["assignment_space"] = " "
+
+	# Game > New usa a pergunta 1990 (`0x1BCCD`), não a string 1986. O
+	# `GameFlow` compõe prefixo + nome + sufixo.
+	var next_case_prompt: String = _about_string("next_case_prompt")
+	var next_case_parts: PackedStringArray = next_case_prompt.split("%s", true)
+	if next_case_parts.size() >= 2:
+		result["next_case_prefix"] = str(next_case_parts[0])
+		result["next_case_suffix"] = str(next_case_parts[1])
 	return result
 
 
@@ -664,6 +1101,16 @@ func get_focus_index() -> int:
 	return focus_index
 
 
+## Linha selecionada do roster 1990 (0-based na lista inteira).
+func get_roster_index() -> int:
+	return _roster_index
+
+
+## Primeira linha visível do roster 1990 (0-based).
+func get_roster_offset() -> int:
+	return _roster_offset
+
+
 func get_menu_open() -> String:
 	return menu_open
 
@@ -672,8 +1119,129 @@ func get_menu_index() -> int:
 	return menu_index
 
 
+## Diálogo modal do menu Game (`""` ou `about`), para os testes de clique.
+func get_menu_dialog() -> String:
+	return menu_dialog
+
+
+## Itens do dropdown aberto (o Options lê `options_strings.json`).
+func get_menu_items() -> Array:
+	return _menu_items(menu_open)
+
+
 func get_saves() -> SaveStoreScript:
 	return saves
+
+
+## O `main_1990` é o dono do `SoundBoard` 1990 (o `setup()` da cena não cria
+## áudio, para os testes/snapshots continuarem mudos e determinísticos).
+## `set_sound_board` só sincroniza o estado provado do menu com o board.
+func set_sound_board(board: SoundBoardScript) -> void:
+	sound = board
+	# Não desbloqueia o áudio no boot: o board começa mudo e a primeira
+	# interação (ou o toggle) o libera. Só o estado desligado é aplicado já.
+	if sound != null and not sound_enabled:
+		sound.set_enabled(false)
+
+
+## Estado de Options > Sound como o check do menu (ligado por padrão).
+func get_sound_enabled() -> bool:
+	return sound_enabled
+
+
+## Alterna a reprodução do áudio 1990 pelo `SoundBoard`. O original não grava
+## a opção em disco: o estado vale só para a sessão (probe35/probe37).
+func toggle_sound() -> bool:
+	sound_enabled = not sound_enabled
+	if sound != null:
+		sound.set_enabled(sound_enabled)
+	last_action = &"sound_on" if sound_enabled else &"sound_off"
+	queue_redraw()
+	return sound_enabled
+
+
+func has_joystick_dialog() -> bool:
+	return joystick_dialog
+
+
+func get_joystick_message() -> String:
+	return _options_string("joystick_error")
+
+
+## Rótulo do EXE usado pelo menu Options (`options`, `sound`, `joystick`) ou
+## pela caixa do Joystick (`joystick_error`, `ok`). Packs antigos sem
+## `options_strings.json` mantêm o mesmo texto em inglês como fallback.
+func get_options_string(key: String) -> String:
+	return _options_string(key)
+
+
+## About Carmen... (G5): diálogo aberto, página de crédito corrente e as linhas
+## da página. `advance_about` é determinístico (não usa relógio real).
+func has_about_strings() -> bool:
+	return not _about_strings.is_empty()
+
+
+func is_about_open() -> bool:
+	return menu_dialog == "about"
+
+
+func get_about_page() -> int:
+	return _about_page
+
+
+func get_about_page_count() -> int:
+	if _about_strings.is_empty():
+		return 0
+	return ABOUT_PAGE_COUNT
+
+
+func get_about_credit_label(page: int = -1) -> String:
+	var index: int = _about_page if page < 0 else page
+	if index < 0 or index >= ABOUT_LABEL_KEYS.size():
+		return ""
+	return _about_string(ABOUT_LABEL_KEYS[index])
+
+
+func get_about_credit_lines(page: int = -1) -> PackedStringArray:
+	var index: int = _about_page if page < 0 else page
+	var result: PackedStringArray = PackedStringArray()
+	if index < 0 or index >= ABOUT_NAME_KEYS.size():
+		return result
+	for line: String in _about_string(ABOUT_NAME_KEYS[index]).split("\r", true):
+		result.append(line)
+	return result
+
+
+func get_next_case_prompt_text() -> String:
+	if flow == null:
+		return ""
+	return flow.next_case_prompt_text()
+
+
+func advance_about(seconds: float) -> void:
+	if menu_dialog != "about" or seconds <= 0.0:
+		return
+	_about_elapsed += seconds
+	var page: int = int(floor(_about_elapsed / ABOUT_PAGE_SECONDS)) % ABOUT_PAGE_COUNT
+	if page != _about_page:
+		_about_page = page
+		queue_redraw()
+
+
+func set_about_page(page: int) -> void:
+	if menu_dialog != "about" or ABOUT_PAGE_COUNT <= 0:
+		return
+	_about_page = posmod(page, ABOUT_PAGE_COUNT)
+	_about_elapsed = float(_about_page) * ABOUT_PAGE_SECONDS
+	queue_redraw()
+
+
+## O `main_1990` consome o pedido de Quit uma vez e troca a cena para o menu
+## inicial. Fora da árvore (testes), o pedido fica só registrado.
+func consume_quit_request() -> bool:
+	var requested: bool = quit_requested
+	quit_requested = false
+	return requested
 
 
 func is_dossier_open() -> bool:
@@ -829,6 +1397,8 @@ static func map_label_origin(point: Vector2i, text_width: int) -> Vector2i:
 
 
 ## Rótulo do botão na posição `index`; o primeiro vira HIDE com o SEE aberto.
+## O texto visível vem do bitmap 1004/1005, mas o rótulo continua exposto para
+## testes e para o teclado virtual de toque.
 func get_button_label(index: int) -> String:
 	if index == 0 and get_connections_visible():
 		return "HIDE"
@@ -837,12 +1407,59 @@ func get_button_label(index: int) -> String:
 	return BUTTON_LABELS[index]
 
 
+## Recurso do grupo 1000 desenhado no botão `index` (1004 HIDE quando a lista
+## de conexões está aberta, senão 1005 SEE).
+func get_button_icon_id(index: int) -> int:
+	if index == 0 and get_connections_visible():
+		return BUTTON_ICON_HIDE_ID
+	if index < 0 or index >= BUTTON_ICON_IDS.size():
+		return 0
+	return BUTTON_ICON_IDS[index]
+
+
+## Verdadeiro quando o ícone do botão `index` foi carregado do pack.
+func has_button_icon_texture(index: int) -> bool:
+	return _button_textures.has(get_button_icon_id(index))
+
+
+## Retângulo do ícone 33x23 dentro do botão `index`; a captura mostra o bitmap
+## em `(botão.x + 4, 172)` nos quatro botões.
+static func button_icon_rect(index: int) -> Rect2:
+	var x: int = BUTTON_X[clampi(index, 0, BUTTON_X.size() - 1)]
+	return Rect2(
+		Vector2(x + BUTTON_ICON_OFFSET.x, BUTTON_Y + BUTTON_ICON_OFFSET.y),
+		BUTTON_ICON_SIZE
+	)
+
+
 # -- entrada ---------------------------------------------------------------
 
 func handle_key(event: InputEventKey) -> void:
+	_notify_audio_interaction()
 	var key: int = int(event.keycode)
 	if key == KEY_NONE:
 		key = int(event.physical_keycode)
+	# Splash/intro: qualquer tecla (inclusive Esc) pula para o título.
+	if state == State.SPLASH or state == State.INTRO:
+		skip_intro()
+		return
+	# Caixa do Joystick (`probe35`/`probe36`): modal. Fecha com Return (botão
+	# padrão), Esc e o acelerador O (o "Ok" vermelho); Space não fecha.
+	if joystick_dialog:
+		if (
+			key == KEY_ENTER
+			or key == KEY_KP_ENTER
+			or key == KEY_ESCAPE
+			or key == KEY_O
+		):
+			_close_joystick_dialog()
+		return
+	# About Carmen...: fecha com Return ou Esc (probe34); a tela de trás não
+	# muda. As outras teclas não têm efeito provado e são ignoradas.
+	if menu_dialog == "about":
+		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_ESCAPE:
+			_close_about()
+		return
 	if event.alt_pressed:
 		if key == KEY_G:
 			_open_menu("game")
@@ -864,30 +1481,38 @@ func handle_key(event: InputEventKey) -> void:
 			return
 		var items: Array = _menu_items(menu_open)
 		var count: int = maxi(1, items.size())
+		# probe40: a navegação é linear e para nas pontas. O menu abre em -1
+		# (sem destaque); Down vai a 0 e para no último; Up volta a 0 e depois
+		# para -1 (não dá a volta).
 		if key == KEY_DOWN:
-			menu_index = 0 if menu_index < 0 else (menu_index + 1) % count
+			menu_index = mini(menu_index + 1, count - 1)
 			queue_redraw()
 			return
 		if key == KEY_UP:
-			menu_index = count - 1 if menu_index < 0 else (menu_index - 1 + count) % count
+			menu_index = maxi(menu_index - 1, -1)
 			queue_redraw()
 			return
 		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
 			_choose_menu_item(menu_index)
 			return
 		return
-	# Roster/Hall são modais que esperam qualquer tecla (0x28A8 no 1986); o
-	# 1990 não tem captura de navegação interna, então qualquer tecla fecha.
+	# Modais da cidade. O Hall 1990 fecha só com Esc (probe17/02); Return,
+	# Space e letras não fecham (probe16/06, probe18). O roster 1990 tem
+	# navegação própria (G7, probe39/probe40/probe41): Esc fecha; Up/Down e
+	# PageUp/PageDown andam; Ctrl-D apaga; Return, Space, letras e Delete não
+	# fazem nada.
 	if state == State.CITY and flow != null:
 		if flow.roster_open:
-			_close_roster()
+			_handle_roster_key(event, key)
 			return
 		if flow.hall_of_fame_open:
-			_close_hall()
+			if key == KEY_ESCAPE:
+				_close_hall()
 			return
 		if _dossier_open:
-			if key == KEY_ESCAPE:
-				_close_dossier()
+			# O card do dossiê fecha com qualquer tecla (`probe21`: x, espaço,
+			# Return, Esc, q, d), não só com Esc.
+			_close_dossier()
 			return
 	match state:
 		State.TITLE:
@@ -906,6 +1531,23 @@ func _handle_sign_on_key(event: InputEventKey, key: int) -> void:
 	if flow.sign_on_waiting_key:
 		flow.dismiss_sign_on_notice()
 		queue_redraw()
+		return
+	if sign_on_dialog == "resume":
+		# `probe43`: Return escolhe Yes e N escolhe No; o `(Y/N)` é ecoado.
+		# Esc alterna o menu Game e a pergunta continua na tela.
+		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_Y:
+			_mark_resume_choice(" Y")
+			_answer_resume(true)
+			return
+		if key == KEY_N:
+			_answer_resume(false)
+			return
+		if key == KEY_ESCAPE:
+			_open_menu("game")
+		return
+	if sign_on_dialog == "resume_error":
+		# Qualquer tecla dispensa o "Sorry..." e segue o caso novo.
+		_dismiss_resume_error()
 		return
 	if sign_on_dialog != "":
 		if key == KEY_ENTER or key == KEY_KP_ENTER:
@@ -970,10 +1612,23 @@ func _handle_city_key(key: int) -> void:
 		return
 	# Computador: Up/Down percorre as 6 linhas; Return troca o valor de um
 	# atributo (probe14: HAIR vira "brown") ou executa COMPUTE; Esc volta.
-	# Left/Right não foram provados no formulário 1990 (G7) e não existem aqui.
+	# Left/Right percorrem os valores do atributo focado (G7: `probe39/w03..w08`
+	# prova brown -> vazio (Left) -> brown -> blond), como o `warrant_change`.
 	if get_city_overlay() == "warrant":
 		if key == KEY_ESCAPE:
 			_close_city_overlay(&"warrant_close")
+			return
+		if key == KEY_LEFT:
+			if flow.warrant_field_index < 5:
+				flow.warrant_change(-1)
+				last_action = &"warrant_field"
+				queue_redraw()
+			return
+		if key == KEY_RIGHT:
+			if flow.warrant_field_index < 5:
+				flow.warrant_change(1)
+				last_action = &"warrant_field"
+				queue_redraw()
 			return
 		if key == KEY_UP:
 			flow.warrant_move(-1)
@@ -987,10 +1642,19 @@ func _handle_city_key(key: int) -> void:
 			_confirm_warrant()
 		return
 	# Investigate é modal: Esc fecha, Return confirma a linha focada. As setas
-	# não foram provadas no popup 1990 (G7); o foco muda por clique/toque.
+	# percorrem as três linhas com volta (G7: `probe40/q00..q13`: Down no
+	# último vai ao primeiro e Up no primeiro vai ao último).
 	if _query_open():
 		if key == KEY_ESCAPE:
 			_close_query()
+			return
+		if key == KEY_UP:
+			flow.map_move(-1)
+			queue_redraw()
+			return
+		if key == KEY_DOWN:
+			flow.map_move(1)
+			queue_redraw()
 			return
 		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
 			_confirm_map(flow.map_index)
@@ -1004,10 +1668,10 @@ func _handle_city_key(key: int) -> void:
 		queue_redraw()
 		return
 	if key == KEY_ESCAPE:
-		if get_connections_visible():
-			_hide_connections()
-			return
-		_return_to_title()
+		# G7 (`probe40/e01..e03`, `probe41/01..04`): no menu da cidade Esc
+		# alterna o dropdown Game; ele NÃO esconde o SEE/HIDE (isso é só o
+		# botão) nem volta ao título. O menu aberto é fechado no bloco acima.
+		_open_menu("game")
 		return
 	if key == KEY_LEFT:
 		focus_index = (focus_index - 1 + BUTTONS.size()) % BUTTONS.size()
@@ -1017,16 +1681,148 @@ func _handle_city_key(key: int) -> void:
 		focus_index = (focus_index + 1) % BUTTONS.size()
 		queue_redraw()
 		return
-	if key == KEY_ENTER or key == KEY_SPACE:
+	if key == KEY_SPACE:
+		# G7 (`probe39/c05..c06`): Space anda o foco para o próximo botão
+		# (com volta), como Right; quem ativa é Return. Down/Up não movem o
+		# foco dos quatro botões (`probe39/c03..c04`).
+		focus_index = (focus_index + 1) % BUTTONS.size()
+		queue_redraw()
+		return
+	if key == KEY_ENTER or key == KEY_KP_ENTER:
 		_activate_button(focus_index)
 
 
+## Roster 1990 (G7). Esc fecha; Up/Down e PageUp/PageDown movem a seleção;
+## Ctrl-D apaga a linha selecionada. Return, Space, letras e Delete não fazem
+## nada (`probe41/21..24`), diferente do fechamento por qualquer tecla do 1986.
+func _handle_roster_key(event: InputEventKey, key: int) -> void:
+	if flow == null:
+		return
+	if key == KEY_ESCAPE:
+		_close_roster()
+		return
+	if key == KEY_UP:
+		_roster_move(-1)
+		return
+	if key == KEY_DOWN:
+		_roster_move(1)
+		return
+	if key == KEY_PAGEUP:
+		_roster_page(-1)
+		return
+	if key == KEY_PAGEDOWN:
+		_roster_page(1)
+		return
+	if event.ctrl_pressed and key == KEY_D:
+		_roster_delete_selected()
+
+
+## Quantidade de registros que o roster 1990 desenha (o `get_roster_lines`
+## limita ao máximo de linhas do original, 28).
+func _roster_count() -> int:
+	if flow == null:
+		return 0
+	return flow.get_roster_lines().size()
+
+
+func _roster_max_offset(count: int) -> int:
+	return maxi(0, count - ROSTER_MAX_ROWS)
+
+
+## Mantém a seleção visível rolando o mínimo necessário. A lista de 17
+## registros de `probe39/r05_pagedown` mostra o deslocamento de 2 linhas com a
+## seleção na última visível.
+func _ensure_roster_visible() -> void:
+	var count: int = _roster_count()
+	_roster_offset = clampi(_roster_offset, 0, _roster_max_offset(count))
+	if _roster_index < _roster_offset:
+		_roster_offset = _roster_index
+	elif _roster_index >= _roster_offset + ROSTER_MAX_ROWS:
+		_roster_offset = _roster_index - ROSTER_MAX_ROWS + 1
+	_roster_offset = clampi(_roster_offset, 0, _roster_max_offset(count))
+
+
+## Up/Down param nas pontas (`probe40/r01_up_at_top`, `probe41/11_down_*`).
+func _roster_move(delta: int) -> void:
+	var count: int = _roster_count()
+	if count <= 0:
+		return
+	var new_index: int = clampi(_roster_index + delta, 0, count - 1)
+	if new_index == _roster_index:
+		return
+	_roster_index = new_index
+	_ensure_roster_visible()
+	queue_redraw()
+
+
+## PageUp/PageDown andam uma página (10 linhas). Para baixo a seleção fica na
+## última linha visível (offset = índice - 9); para cima, na primeira
+## (offset = índice), como `probe39/r05` e `r06`.
+func _roster_page(delta: int) -> void:
+	var count: int = _roster_count()
+	if count <= 0:
+		return
+	if delta > 0:
+		_roster_index = mini(_roster_index + ROSTER_MAX_ROWS, count - 1)
+		_roster_offset = clampi(
+			_roster_index - (ROSTER_MAX_ROWS - 1),
+			0,
+			_roster_max_offset(count)
+		)
+	else:
+		_roster_index = maxi(_roster_index - ROSTER_MAX_ROWS, 0)
+		_roster_offset = clampi(
+			_roster_index, 0, _roster_max_offset(count)
+		)
+	queue_redraw()
+
+
+## Ctrl-D / botão Delete: apaga a linha selecionada e grava o perfil. A barra
+## continua visível e passa para o próximo registro (ou para o último, quando
+## o apagado era o fim da lista), como `probe39/r09` e `probe40/r13`.
+func _roster_delete_selected() -> void:
+	var count: int = _roster_count()
+	if count <= 0 or _roster_index < 0 or _roster_index >= count:
+		return
+	if flow == null or not flow.roster_remove_at(_roster_index):
+		return
+	var remaining: int = _roster_count()
+	if remaining <= 0:
+		_roster_index = 0
+		_roster_offset = 0
+	else:
+		_roster_index = mini(_roster_index, remaining - 1)
+		_ensure_roster_visible()
+	last_action = &"roster_delete"
+	queue_redraw()
+
+
 func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
+	_notify_audio_interaction()
 	if not Rect2(Vector2.ZERO, Vector2(SCREEN_SIZE)).has_point(local):
+		return
+	# Clique/toque durante o splash/intro pula para o título; o menu só abre
+	# depois que a intro terminou.
+	if state == State.SPLASH or state == State.INTRO:
+		skip_intro()
+		return
+	# Caixa do Joystick: modal; só o botão Ok fecha (`probe37/04_after_click`).
+	if joystick_dialog:
+		if JOYSTICK_OK_RECT.has_point(local):
+			_close_joystick_dialog()
+		return
+	# About: o original fecha por tecla; no toque o port fecha com qualquer
+	# clique na tela do diálogo (adaptação de entrada, `[unk]` no original).
+	if menu_dialog == "about":
+		_close_about()
 		return
 	if menu_open != "":
 		var rect: Rect2 = MENU_RECTS.get(menu_open, Rect2())
-		if rect.has_point(local):
+		# G7 (`probe39/m06..m11`, `probe40/i00..i03`): no mouse original o
+		# clique num item só fecha o dropdown, sem escolher; a barra também
+		# não abre menu por clique. No toque o port mantém a adaptação de
+		# escolher o item (não há mouse no original).
+		if is_real_touch and rect.has_point(local):
 			var index: int = int((local.y - rect.position.y - 2.0) / float(MENU_ITEM_STEP))
 			menu_index = clampi(index, 0, maxi(0, _menu_items(menu_open).size() - 1))
 			_choose_menu_item(menu_index)
@@ -1038,23 +1834,50 @@ func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
 	for index: int in range(MENU_X.size()):
 		var label_width: int = 40
 		if _body_font != null:
-			label_width = _body_font.measure_line(MENU_LABELS[index]) + 4
+			label_width = _body_font.measure_line(_menu_label(index)) + 4
 		var label_rect: Rect2 = Rect2(MENU_X[index] - 2, 0, label_width, 11)
 		if label_rect.has_point(local):
-			_open_menu(MENU_IDS[index])
+			# O clique no rótulo não abriu o menu nas capturas (probe39/m01..m05,
+			# com clique rápido, lento e duplo); o toque mantém o atalho do port.
+			if is_real_touch:
+				_open_menu(MENU_IDS[index])
 			return
 	if state == State.CITY and flow != null:
 		if flow.roster_open:
 			if ROSTER_CANCEL_RECT.has_point(local):
 				_close_roster()
-			# Delete (CTRL-D) não foi provado no 1990 (G7: só o rótulo é
-			# capturado); o clique no botão fica sem efeito até a captura.
+				return
+			if ROSTER_DELETE_RECT.has_point(local):
+				# G7 (`probe39/r12_delete_click`): o botão Delete apaga a linha
+				# selecionada e grava, como Ctrl-D.
+				_roster_delete_selected()
+				return
+			# Clique numa linha seleciona (`probe40/r10`, `r11`); o resto do
+			# painel não fecha o roster.
+			var count: int = _roster_count()
+			if (
+				count > 0
+				and local.x >= ROSTER_NAME_X
+				and local.x < ROSTER_SCROLL_TROUGH.position.x
+			):
+				var row: int = int(
+					(local.y - ROSTER_SELECTION.position.y) / ROSTER_ROW_STEP
+				)
+				if row >= 0 and row < ROSTER_MAX_ROWS:
+					var index: int = _roster_offset + row
+					if index < count:
+						_roster_index = index
+						queue_redraw()
 			return
 		if flow.hall_of_fame_open:
-			_close_hall()
+			# Só o botão Cancel fecha; clique no painel não fecha (probe18).
+			if HALL_CANCEL_RECT.has_point(local):
+				_close_hall()
 			return
 		if _dossier_open:
-			# O card fecha por Esc; o clique não tem alvo capturado.
+			# O card fecha com qualquer clique (`probe21`: centro, retrato,
+			# título e nome), não só com uma tecla.
+			_close_dossier()
 			return
 	match state:
 		State.TITLE:
@@ -1068,6 +1891,16 @@ func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
 
 
 func _handle_sign_on_touch(local: Vector2, is_real_touch: bool) -> void:
+	if sign_on_dialog == "resume":
+		if DIALOG_YES_RECT.has_point(local):
+			_mark_resume_choice(" Y")
+			_answer_resume(true)
+		elif DIALOG_NO_RECT.has_point(local):
+			_answer_resume(false)
+		return
+	if sign_on_dialog == "resume_error":
+		_dismiss_resume_error()
+		return
 	if sign_on_dialog != "":
 		if DIALOG_YES_RECT.has_point(local):
 			_answer_new_here(true)
@@ -1177,11 +2010,130 @@ func _submit_sign_on() -> void:
 	if flow.detective_name.is_empty():
 		return
 	if flow.has_detective(flow.detective_name):
+		if _resume_available():
+			_start_resume_prompt()
+			return
 		_enter_assignment(_sign_on_lines())
 	else:
 		sign_on_dialog = "new_here"
 		last_action = &"sign_on_new_here"
 		queue_redraw()
+
+
+## O original pergunta a retomada quando o nome já está no roster e o registro
+## aponta para um save (captura `probe43`): o `GAME0.SAV` guarda o nome do
+## detetive. O port usa o `SaveStore` 1990: só pergunta se o caso salvo existe
+## e pertence ao nome digitado.
+func _resume_available() -> bool:
+	if flow == null or not flow.has_saved_case():
+		return false
+	if not pack_has_resume_strings():
+		return false
+	return (
+		flow.saved_case_detective_name().to_upper()
+		== flow.detective_name.strip_edges().to_upper()
+	)
+
+
+func pack_has_resume_strings() -> bool:
+	return not _resume_strings.is_empty()
+
+
+func _resume_string(key: String) -> String:
+	return str(_resume_strings.get(key, ""))
+
+
+## Mantém o papel do sign-on (prompt + nome + identificação/rank) e imprime a
+## pergunta com o `(Y/N)`, como na captura `probe43/10_no_12_prompt`. A shell
+## fica em `SIGN_ON` enquanto o diálogo está aberto; o fluxo já preparou as
+## páginas de atribuição para o ramo No.
+func _start_resume_prompt() -> void:
+	if flow == null or not flow.submit_name():
+		sign_on_dialog = ""
+		last_action = &"sign_on_refused"
+		queue_redraw()
+		return
+	_paper_lines = _sign_on_lines()
+	if not flow.pages.is_empty():
+		_paper_lines.append_array(_wrap_lines(str(flow.pages[0])))
+	_append_resume_paragraph()
+	sign_on_dialog = "resume"
+	state = State.SIGN_ON
+	_touch_mode = false
+	last_action = &"sign_on_resume"
+	queue_redraw()
+
+
+## Parágrafo em branco antes da pergunta, mas sem duplicar o vazio que a
+## página de identificação já deixa no fim do papel.
+func _append_resume_paragraph() -> void:
+	if not _paper_lines.is_empty() and str(_paper_lines[_paper_lines.size() - 1]) != "":
+		_paper_lines.append("")
+	_paper_lines.append_array(_wrap_lines(_resume_string("resume_prompt")))
+	_paper_lines.append(_resume_string("resume_yes_no"))
+
+
+func _answer_resume(yes: bool) -> void:
+	if flow == null or sign_on_dialog != "resume":
+		return
+	if yes:
+		if flow.restore_saved_case(_flow_cities):
+			# O original também apaga o `GAME%d.SA` depois de retomar (o save é
+			# de uso único; `probe43/20_yes` termina sem arquivo).
+			flow.clear_saved_case()
+			sign_on_dialog = ""
+			_enter_city()
+			last_action = &"sign_on_resume_yes"
+			return
+		# Arquivo ausente/corrompido: o original imprime o aviso no papel e
+		# espera uma tecla; o próximo key segue para o caso novo (`probe43`).
+		flow.clear_saved_case()
+		sign_on_dialog = "resume_error"
+		_paper_lines.append("")
+		_paper_lines.append_array(_wrap_lines(_resume_string("resume_failed")))
+		# O original deixa uma linha em branco depois do aviso (a impressão do
+		# parágrafo termina com CR); a captura `probe43` mostra o papel com um
+		# slot vazio no rodapé.
+		_paper_lines.append("")
+		last_action = &"sign_on_resume_failed"
+		queue_redraw()
+		return
+	# No: apaga o save (o texto avisa) e segue a atribuição do caso novo.
+	_mark_resume_choice(" N")
+	flow.clear_saved_case()
+	_finish_resume_new_case()
+	last_action = &"sign_on_resume_no"
+
+
+## Dismiss do aviso de falha: mesmo destino do No, sem repetir o eco.
+func _dismiss_resume_error() -> void:
+	if sign_on_dialog != "resume_error":
+		return
+	flow.clear_saved_case()
+	_finish_resume_new_case()
+	last_action = &"sign_on_resume_failed_dismiss"
+
+
+func _mark_resume_choice(suffix: String) -> void:
+	if not _paper_lines.is_empty():
+		_paper_lines[_paper_lines.size() - 1] = (
+			str(_paper_lines[_paper_lines.size() - 1]) + suffix
+		)
+
+
+## Continua a atribuição a partir da página 1 (o flash) num papel limpo: a
+## captura `probe43/10_no_after_03` mostra o original apagando a pergunta e
+## imprimindo `*** FLASH ***` no topo depois do No.
+func _finish_resume_new_case() -> void:
+	sign_on_dialog = ""
+	state = State.ASSIGNMENT
+	if flow != null:
+		flow.page_index = mini(1, maxi(flow.pages.size() - 1, 0))
+		_paper_lines = []
+		_assignment_appended = flow.page_index
+		_sync_assignment_text()
+	last_action = &"sign_on_resume_no"
+	queue_redraw()
 
 
 func _answer_new_here(yes: bool) -> void:
@@ -1262,18 +2214,6 @@ func _enter_city() -> void:
 	queue_redraw()
 
 
-func _return_to_title() -> void:
-	if flow != null:
-		flow.return_to_title()
-	state = State.TITLE
-	sign_on_dialog = ""
-	_touch_mode = false
-	_city_panel = ""
-	_map_result_kind = ""
-	last_action = &"title"
-	queue_redraw()
-
-
 func _load_city(id: int) -> void:
 	if _pack == null:
 		return
@@ -1296,6 +2236,211 @@ func _load_city(id: int) -> void:
 				_city_description = str(descriptions[0])
 
 
+# -- splash e intro --------------------------------------------------------
+
+## O `main_1990` chama `start_intro()` depois do `setup()`. O `_process` só
+## avança a intro enquanto ela está ativa; fora dela, nenhum quadro é gasto.
+func _process(delta: float) -> void:
+	if menu_dialog == "about":
+		advance_about(delta)
+	if state == State.CITY and flow != null and flow.screen == FlowScript.Screen.OUTCOME:
+		advance_outcome_print(delta)
+	if state != State.SPLASH and state != State.INTRO:
+		return
+	advance_intro(delta)
+
+
+## Entrada explícita na intro (o `setup()` continua abrindo no título). Carrega
+## o splash 2001, os quadros 1600 e a fachada do cartaz; sem pack, não prende o
+## fluxo. `facade_index` fixa a fachada nos testes/snapshots; -1 usa o segundo
+## do relógio como o original (`FUN_1000_0998`).
+func start_intro(facade_index: int = -1) -> void:
+	_intro_elapsed = 0.0
+	_intro_phase = INTRO_PHASE_SPLASH
+	_intro_frame_id = 0
+	_intro_phase_time = 0.0
+	_splash_texture = null
+	_intro_textures = {}
+	_intro_facade_texture = null
+	if facade_index < 0:
+		var now: Dictionary = Time.get_time_dict_from_system()
+		facade_index = intro_facade_index_for_second(int(now.get("second", 0)))
+	_intro_facade_id = intro_facade_id(facade_index)
+	if _pack != null:
+		_splash_texture = _pack.load_resource_texture(SPLASH_RESOURCE_ID)
+		for frame_id: int in INTRO_THIEF_FRAMES + INTRO_COPS_FRAMES:
+			var texture: Texture2D = _pack.load_resource_texture(frame_id)
+			if texture != null:
+				_intro_textures[frame_id] = texture
+		_intro_facade_texture = _pack.load_resource_texture(_intro_facade_id)
+	if _splash_texture == null:
+		# Sem o recurso 2001 não há splash para desenhar; o título continua
+		# acessível e o jogo não fica em tela preta.
+		_finish_intro()
+		return
+	state = State.SPLASH
+	last_action = &"splash"
+	queue_redraw()
+
+
+## Avanço determinístico usado pelo `_process` e pelos testes/snapshots. O
+## tempo total é recalculado a cada chamada, então pular de uma vez para o fim
+## também funciona.
+func advance_intro(seconds: float) -> void:
+	if state != State.SPLASH and state != State.INTRO:
+		return
+	if seconds > 0.0:
+		_intro_elapsed += seconds
+	_update_intro()
+	queue_redraw()
+
+
+## Qualquer tecla, clique ou Esc durante o splash/intro vai direto ao título.
+func skip_intro() -> void:
+	if state == State.SPLASH or state == State.INTRO:
+		_finish_intro()
+
+
+func get_intro_phase() -> String:
+	return _intro_phase
+
+
+## Id do quadro atual da caminhada (1601..1629), ou 0 fora dela.
+func get_intro_frame_id() -> int:
+	return _intro_frame_id
+
+
+## Fachada do cartaz carregada (2201/2301/2401/2501).
+func get_intro_facade_id() -> int:
+	return _intro_facade_id
+
+
+func has_intro_facade_texture() -> bool:
+	return _intro_facade_texture != null
+
+
+## Índice 0..3 da fachada para um segundo do relógio: o original usa
+## `(segundos % 12) / 3` em `FUN_1000_0998`.
+static func intro_facade_index_for_second(second: int) -> int:
+	return posmod(second, 12) / 3
+
+
+## Id do recurso da fachada a partir do índice 0..3.
+static func intro_facade_id(facade_index: int) -> int:
+	return INTRO_FACADE_FIRST_ID + INTRO_FACADE_STEP * clampi(facade_index, 0, 3)
+
+
+## Id do quadro da caminhada para `index` dentro da fase.
+static func intro_walk_frame_id(phase: String, index: int) -> int:
+	if phase == INTRO_PHASE_THIEF:
+		return INTRO_THIEF_FRAMES[posmod(index, INTRO_THIEF_FRAMES.size())]
+	if phase == INTRO_PHASE_COPS:
+		return INTRO_COPS_FRAMES[posmod(index, INTRO_COPS_FRAMES.size())]
+	return 0
+
+
+func has_splash_texture() -> bool:
+	return _splash_texture != null
+
+
+static func splash_rect() -> Rect2:
+	return SPLASH_RECT
+
+
+func _finish_intro() -> void:
+	if flow != null:
+		flow.return_to_title()
+	state = State.TITLE
+	_intro_phase = ""
+	_intro_frame_id = 0
+	_intro_phase_time = 0.0
+	sign_on_dialog = ""
+	_touch_mode = false
+	_city_panel = ""
+	_map_result_kind = ""
+	last_action = &"title"
+	queue_redraw()
+
+
+## Deriva a fase, o quadro e o tempo local a partir de `_intro_elapsed`. A ordem
+## e as durações vêm de `probe15` (§3.1): splash, preto, ladrão, preto,
+## policiais e cartaz da ACME antes do título.
+func _update_intro() -> void:
+	if _intro_elapsed < INTRO_SPLASH_SECONDS - INTRO_EPSILON:
+		state = State.SPLASH
+		_intro_phase = INTRO_PHASE_SPLASH
+		_intro_frame_id = 0
+		_intro_phase_time = _intro_elapsed
+		return
+	state = State.INTRO
+	var elapsed: float = maxf(0.0, _intro_elapsed - INTRO_SPLASH_SECONDS)
+	if elapsed < INTRO_SPLASH_BLACK_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_BLACK
+		_intro_frame_id = 0
+		_intro_phase_time = elapsed
+		return
+	elapsed = maxf(0.0, elapsed - INTRO_SPLASH_BLACK_SECONDS)
+	if elapsed < INTRO_THIEF_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_THIEF
+		_intro_phase_time = elapsed
+		var frame_index: int = int(floor(
+			(elapsed + INTRO_EPSILON) / INTRO_POSE_SECONDS
+		))
+		_intro_frame_id = intro_walk_frame_id(INTRO_PHASE_THIEF, frame_index)
+		return
+	elapsed = maxf(0.0, elapsed - INTRO_THIEF_SECONDS)
+	if elapsed < INTRO_GAP_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_BLACK
+		_intro_frame_id = 0
+		_intro_phase_time = elapsed
+		return
+	elapsed = maxf(0.0, elapsed - INTRO_GAP_SECONDS)
+	if elapsed < INTRO_COPS_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_COPS
+		_intro_phase_time = elapsed
+		var frame_index: int = int(floor(
+			(elapsed + INTRO_EPSILON) / INTRO_POSE_SECONDS
+		))
+		_intro_frame_id = intro_walk_frame_id(INTRO_PHASE_COPS, frame_index)
+		return
+	elapsed = maxf(0.0, elapsed - INTRO_COPS_SECONDS)
+	if elapsed < INTRO_COPS_GAP_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_BLACK
+		_intro_frame_id = 0
+		_intro_phase_time = elapsed
+		return
+	elapsed = maxf(0.0, elapsed - INTRO_COPS_GAP_SECONDS)
+	if elapsed < INTRO_POSTER_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_POSTER
+		_intro_frame_id = 0
+		_intro_phase_time = elapsed
+		return
+	_finish_intro()
+
+
+## Centro horizontal do sprite na fase de caminhada. As posições foram medidas
+## a cada 0,4 s em `probe15`: o ladrão anda a ≈60 px/s e o trio a ≈80 px/s.
+static func intro_center_x(phase: String, phase_time: float) -> float:
+	if phase == INTRO_PHASE_THIEF:
+		return INTRO_THIEF_START_X + INTRO_THIEF_SPEED * phase_time
+	if phase == INTRO_PHASE_COPS:
+		return INTRO_COPS_START_X + INTRO_COPS_SPEED * phase_time
+	return 0.0
+
+
+## Retângulo do sprite 1600 na fase de caminhada (48x49), com o canto esquerdo
+## no centro medido. O topo vem da captura: 148 no ladrão e 149 nos policiais.
+static func intro_sprite_rect(phase: String, phase_time: float) -> Rect2:
+	var top: int = INTRO_COPS_TOP if phase == INTRO_PHASE_COPS else INTRO_THIEF_TOP
+	var center: float = intro_center_x(phase, phase_time)
+	return Rect2(
+		round(center - INTRO_SPRITE_WIDTH * 0.5),
+		float(top),
+		float(INTRO_SPRITE_WIDTH),
+		float(INTRO_SPRITE_HEIGHT)
+	)
+
+
 # -- menus -----------------------------------------------------------------
 
 func _open_menu(menu_id: String) -> void:
@@ -1313,6 +2458,10 @@ func _open_menu(menu_id: String) -> void:
 
 
 func _menu_items(menu_id: String) -> Array:
+	# Options (G6): Sound e Joystick vêm de `options_strings.json`; packs
+	# antigos usam o mesmo texto do EXE como fallback.
+	if menu_id == OPTIONS_MENU_ID:
+		return [_options_string("sound"), _options_string("joystick")]
 	# O Dossiers é dado do programa: a tabela `suspects` é a fonte dos 10 nomes.
 	# A lista capturada fica como referência/fallback quando o fluxo ainda não
 	# existe (título ou pack sem programa).
@@ -1336,9 +2485,36 @@ func _choose_menu_item(index: int) -> void:
 		return
 	var item: String = str(items[index])
 	var opened: String = ""
-	if state == State.CITY and flow != null:
+	if menu_open == "game":
+		# G5: About/New/Save/Quit. O About e o Quit funcionam em qualquer
+		# tela; New e Save exigem um caso em andamento (no sign-on o Save
+		# aparece desabilitado na captura `probe25/04_save_focus`).
+		match index:
+			0:
+				if _open_about():
+					opened = "about"
+			1:
+				if _open_new_case():
+					opened = "new_prompt"
+			2:
+				if _save_game():
+					opened = "save"
+			3:
+				if _quit_game():
+					opened = "quit"
+	elif menu_open == OPTIONS_MENU_ID:
+		# Sound alterna o check e a reprodução 1990; Joystick abre a caixa de
+		# mensagem do original (o DOSBox não tem joystick: `probe35`).
+		if index == 0:
+			opened = "sound_on" if toggle_sound() else "sound_off"
+		elif index == 1:
+			joystick_dialog = true
+			opened = "joystick_dialog"
+	elif state == State.CITY and flow != null:
 		if menu_open == "acme":
 			if index == 0 and flow.open_roster():
+				_roster_index = 0
+				_roster_offset = 0
 				opened = "roster"
 			elif index == 1 and flow.open_hall_of_fame():
 				opened = "hall"
@@ -1346,12 +2522,100 @@ func _choose_menu_item(index: int) -> void:
 			_dossier_open = true
 			_dossier_index = clampi(index, 0, maxi(flow.get_suspect_count() - 1, 0))
 			opened = "dossier"
-	last_action = StringName(opened) if not opened.is_empty() else StringName(
-		"menu:%s:%s" % [menu_open, item]
-	)
+	if not opened.is_empty():
+		last_action = StringName(opened)
+	elif menu_open != "game":
+		# No Game os helpers registram a própria ação (inclusive as
+		# indisponíveis); não sobrescrever com `menu:game:<item>`.
+		last_action = StringName("menu:%s:%s" % [menu_open, item])
 	menu_open = ""
 	menu_index = -1
 	queue_redraw()
+
+
+## Abre o About Carmen... em qualquer tela (probe25 mostra o diálogo também
+## no sign-on). Sem `about_strings.json` no pack antigo, a ação fica explícita
+## e o diálogo não abre.
+func _open_about() -> bool:
+	if not has_about_strings():
+		last_action = &"about_unavailable"
+		return false
+	menu_dialog = "about"
+	_about_page = 0
+	_about_elapsed = 0.0
+	last_action = &"about"
+	return true
+
+
+func _close_about() -> void:
+	if menu_dialog != "about":
+		return
+	menu_dialog = ""
+	_about_page = 0
+	_about_elapsed = 0.0
+	last_action = &"about_close"
+	queue_redraw()
+
+
+func _close_joystick_dialog() -> void:
+	if not joystick_dialog:
+		return
+	joystick_dialog = false
+	last_action = &"joystick_close"
+	queue_redraw()
+
+
+## Primeira interação libera o áudio (política de autoplay do Web). Se o som
+## está desligado pelo menu, o board é liberado já mudo.
+func _notify_audio_interaction() -> void:
+	if sound == null:
+		return
+	if sound_enabled:
+		sound.notify_interaction()
+	else:
+		sound.set_enabled(false)
+
+
+## Game > New: mostra a pergunta do próximo caso no mesmo estado do fim do
+## caso (`NEXT_CASE`), com a tela medida em `probe29`: cabeçalho e descrição da
+## cidade, arte 1001 à esquerda e o papel com a pergunta. O fluxo é o dono do
+## sim/não (`next_case_answer`).
+func _open_new_case() -> bool:
+	if not has_about_strings():
+		last_action = &"new_unavailable"
+		return false
+	if state != State.CITY or flow == null or flow.engine == null:
+		last_action = &"new_unavailable"
+		return false
+	if flow.screen != FlowScript.Screen.CITY_MENU:
+		last_action = &"new_unavailable"
+		return false
+	flow.screen = FlowScript.Screen.NEXT_CASE
+	last_action = &"new_prompt"
+	return true
+
+
+## Game > Save: o original grava o primeiro slot livre `GAME%d.SAV` (102 bytes,
+## `FUN_1000_464e`) sem diálogo. O port usa o `SaveStore` do variant 1990 no
+## caso/perfil atual; o resultado visível também é silencioso.
+func _save_game() -> bool:
+	if state != State.CITY or flow == null or flow.engine == null:
+		last_action = &"save_unavailable"
+		return false
+	if flow.save_current_case():
+		last_action = &"save"
+		return true
+	last_action = &"save_failed"
+	return false
+
+
+## Game > Quit: o original sai para o DOS imediatamente (probe27/08_quit_00,
+## sem confirmação). No app Godot o equivalente é voltar ao menu inicial; o
+## `main_1990` lê `consume_quit_request()` e troca a cena.
+func _quit_game() -> bool:
+	quit_requested = true
+	last_action = &"quit"
+	return true
 
 
 func _close_roster() -> void:
@@ -1419,8 +2683,20 @@ func _query_open() -> bool:
 ## Desfecho: cada tecla/clique avança a etapa ou a página pelo dono
 ## (`GameFlow.outcome_advance`). Quando as páginas acabam, o fluxo entra em
 ## `NEXT_CASE`; o shell passa a desenhar a pergunta do próximo caso.
+## Desfecho: no 1990 o papel imprime sozinho; uma tecla/clique adianta a
+## impressão até o fim (decisão do port, o original não foi testado com entrada
+## durante a impressão). Quando o papel termina, o fluxo entra em `NEXT_CASE` e
+## o shell desenha a pergunta no mesmo papel. O 1986 mantém
+## `GameFlow.outcome_advance` por página.
 func _advance_outcome() -> void:
 	if flow == null or flow.screen != FlowScript.Screen.OUTCOME:
+		return
+	if flow.outcome_is_1990():
+		advance_outcome_print(1000000.0)
+		last_action = (
+			&"next_case" if flow.screen == FlowScript.Screen.NEXT_CASE else &"outcome"
+		)
+		queue_redraw()
 		return
 	flow.outcome_advance()
 	last_action = (
@@ -1469,14 +2745,6 @@ func _close_query() -> void:
 		return
 	if flow.close_screen():
 		last_action = &"query_close"
-		queue_redraw()
-
-
-func _hide_connections() -> void:
-	if flow == null:
-		return
-	if flow.close_connections():
-		last_action = &"hide"
 		queue_redraw()
 
 
@@ -1569,6 +2837,10 @@ func _draw() -> void:
 	if _font == null:
 		_font = ThemeDB.fallback_font
 	match state:
+		State.SPLASH:
+			_draw_splash()
+		State.INTRO:
+			_draw_intro()
 		State.TITLE:
 			_draw_title()
 		State.SIGN_ON:
@@ -1585,8 +2857,51 @@ func _draw() -> void:
 		elif _dossier_open:
 			_draw_dossier()
 	_draw_menu_bar()
+	if menu_dialog == "about":
+		_draw_about()
 	if menu_open != "":
 		_draw_menu()
+	if joystick_dialog:
+		_draw_joystick_dialog()
+
+
+## Splash (§3.1): o logo 2001 (245x142) em `(36,35)`, fundo preto abaixo da
+## barra. O texto "Brøderbund Software Presents" faz parte do recurso.
+func _draw_splash() -> void:
+	if _splash_texture != null:
+		draw_texture_rect(_splash_texture, SPLASH_RECT, false)
+
+
+## Intro (§3.1): os quadros 1600 (48x49) são desenhados inteiros no centro
+## medido; o preto do bitmap é o mesmo fundo da fase. No cartaz da ACME a
+## fachada 2201/2301/2401/2501 vai em `(30,32)` com as duas linhas `narrow`.
+func _draw_intro() -> void:
+	if _intro_phase == INTRO_PHASE_POSTER:
+		_draw_intro_poster()
+		return
+	if _intro_phase != INTRO_PHASE_THIEF and _intro_phase != INTRO_PHASE_COPS:
+		return
+	if _intro_frame_id == 0:
+		return
+	var texture_value: Variant = _intro_textures.get(_intro_frame_id, null)
+	if texture_value == null:
+		return
+	draw_texture_rect(
+		texture_value as Texture2D,
+		intro_sprite_rect(_intro_phase, _intro_phase_time),
+		false
+	)
+
+
+## Cartaz da ACME (§3.1): a fachada no retângulo medido e as linhas do EXE
+## acima/abaixo, na fonte `narrow` e centradas em x=159,5.
+func _draw_intro_poster() -> void:
+	if _intro_facade_texture != null:
+		draw_texture_rect(_intro_facade_texture, INTRO_FACADE_RECT, false)
+	var top_text: String = _string("intro_caper")
+	var bottom_text: String = _string("intro_crack")
+	_center_narrow_line(top_text, INTRO_POSTER_CENTER_X, INTRO_POSTER_TOP_Y, WHITE)
+	_center_narrow_line(bottom_text, INTRO_POSTER_CENTER_X, INTRO_POSTER_BOTTOM_Y, WHITE)
 
 
 func _draw_title() -> void:
@@ -1596,7 +2911,19 @@ func _draw_title() -> void:
 
 func _draw_sign_on() -> void:
 	_draw_sign_on_base()
-	_draw_paper(_sign_on_lines(), true)
+	var resume_dialog: bool = (
+		sign_on_dialog == "resume" or sign_on_dialog == "resume_error"
+	)
+	if resume_dialog:
+		_draw_paper(_paper_lines, false)
+	else:
+		_draw_paper(_sign_on_lines(), true)
+	if sign_on_dialog == "resume":
+		_draw_dialog()
+		return
+	if sign_on_dialog == "resume_error":
+		_draw_footer()
+		return
 	if sign_on_dialog != "":
 		_draw_dialog()
 		return
@@ -1704,7 +3031,9 @@ func _draw_footer() -> void:
 	_center_narrow_line(_string("footer_continue_line2"), FOOTER_CENTER_X, FOOTER_LINE2_Y)
 
 
-func _center_narrow_line(text: String, center_x: float, top: int) -> void:
+func _center_narrow_line(
+	text: String, center_x: float, top: int, color: Color = TEXT
+) -> void:
 	if text.is_empty():
 		return
 	if _narrow_font != null:
@@ -1713,28 +3042,77 @@ func _center_narrow_line(text: String, center_x: float, top: int) -> void:
 			self,
 			Vector2(center_x - measured * 0.5, float(top)),
 			text,
-			TEXT
+			color
 		)
 		return
-	_center_body_line(text, center_x, top)
+	_center_body_line_color(text, center_x, top, color)
 
 
 func _draw_dialog() -> void:
-	_draw_dialog_button(DIALOG_YES_RECT, "Yes")
-	_draw_dialog_button(DIALOG_NO_RECT, "No")
+	# Só o Yes tem a sombra: ele é o botão padrão do original (Return escolhe
+	# Yes). O No é uma moldura preta simples (captura probe29/no_02_prompt).
+	_draw_dialog_button(DIALOG_YES_RECT, "Yes", true)
+	_draw_dialog_button(DIALOG_NO_RECT, "No", false)
 
 
-func _draw_dialog_button(rect: Rect2, label: String) -> void:
-	draw_rect(rect, DIALOG_YELLOW, true)
+func _draw_dialog_button(rect: Rect2, label: String, with_shadow: bool = false) -> void:
+	# Sombra cinza 2 px à direita/1 abaixo, moldura preta e interior amarelo
+	# (capturas 1990). O primeiro caractere é o acelerador vermelho; o resto do
+	# rótulo é preto.
+	if with_shadow:
+		draw_rect(
+			Rect2(rect.position + Vector2(2, 1), rect.size), DIALOG_SHADOW, true
+		)
+	draw_rect(rect, BLACK, true)
+	draw_rect(
+		Rect2(rect.position + Vector2(1, 1), rect.size - Vector2(2, 2)),
+		DIALOG_YELLOW,
+		true
+	)
 	var measured: int = 0
 	if _body_font != null:
 		measured = _body_font.measure_line(label)
+	else:
+		measured = label.length() * 7
 	var x: float = rect.position.x + (rect.size.x - float(measured)) * 0.5
-	var y: float = rect.position.y + 5.0
+	var y: float = rect.position.y + 2.0
 	if _body_font != null:
-		_body_font.draw_text(self, Vector2(x, y), label, DIALOG_RED)
+		if label.is_empty():
+			return
+		var first: String = label.substr(0, 1)
+		var rest: String = label.substr(1)
+		_body_font.draw_text(self, Vector2(x, y), first, DIALOG_RED)
+		_body_font.draw_text(
+			self, Vector2(x + float(_body_font.advance_of_char(first)), y), rest, BLACK
+		)
 	else:
 		_draw_text(label, Vector2(x, y + 7.0), 7, DIALOG_RED)
+
+
+## Caixa de mensagem de Options > Joystick (G6), identica nas telas de título,
+## sign-on e cidade (`probe35`): moldura preta 1 px `(79,49)-(240,95)`, interior
+## branco, texto `body` em `x=84` (topos 53/63) e o botão Ok `(180,78)` com a
+## sombra do Yes/No. O texto e o "Ok" vêm do EXE (`options_strings.json`).
+func _draw_joystick_dialog() -> void:
+	draw_rect(JOYSTICK_DIALOG_FRAME, BLACK, true)
+	draw_rect(JOYSTICK_DIALOG_PANEL, JOYSTICK_PANEL_COLOR, true)
+	var message: String = _options_string("joystick_error")
+	if _body_font != null and not message.is_empty():
+		var lines: PackedStringArray = _body_font.wrap_text(
+			message, JOYSTICK_TEXT_WIDTH
+		)
+		for index: int in range(mini(lines.size(), 3)):
+			_body_font.draw_text(
+				self,
+				Vector2(
+					float(JOYSTICK_TEXT_X),
+					float(JOYSTICK_TEXT_FIRST_TOP + index * JOYSTICK_TEXT_STEP)
+				),
+				lines[index],
+				BLACK
+			)
+	var label: String = _options_string("ok")
+	_draw_dialog_button(JOYSTICK_OK_RECT, label if not label.is_empty() else "Ok", true)
 
 
 func _sign_on_lines() -> Array:
@@ -1796,7 +3174,7 @@ func _draw_city() -> void:
 
 ## Chrome da cidade: cabeçalho, ilustração, painel direito e os 4 botões. A
 ## Viagem e o Computador desenham por cima deste base (§3.8/§3.9).
-func _draw_city_base() -> void:
+func _draw_city_base(draw_buttons: bool = true) -> void:
 	draw_rect(Rect2(1, 12, 145, 29), WHITE, true)
 	draw_rect(Rect2(3, 14, 141, 25), BLACK, true)
 	# SEE esconde a data: o cabeçalho mostra só o nome da cidade (§3.5).
@@ -1815,6 +3193,8 @@ func _draw_city_base() -> void:
 	draw_rect(Rect2(149, 13, 170, 155), WHITE, true)
 	draw_rect(Rect2(152, 16, 162, 148), BLACK, true)
 	_draw_city_panel()
+	if not draw_buttons:
+		return
 	for index: int in range(BUTTONS.size()):
 		_draw_button(index)
 
@@ -2095,6 +3475,10 @@ func _draw_query() -> void:
 ## Testemunha: retrato 1100 à esquerda, balão branco com a fala em `narrow` e o
 ## papel/cargo em `small`. A fala vem de `flow.get_clue_text` (tabelas 1990); o
 ## cargo é a primeira linha do texto ("Role:\r...").
+##
+## O balão acompanha o número de linhas: `FUN_1000_27da` mantém a base fixa e
+## sobe `6 + 10*n` pixels, desenhando todas as linhas (sem rolar nem cortar).
+## O caso de 6 linhas é o da captura; a fórmula cobre a fala longa.
 func _draw_witness() -> void:
 	if flow == null or _pack == null:
 		return
@@ -2117,27 +3501,17 @@ func _draw_witness() -> void:
 			Rect2(WITNESS_PORTRAIT_X, WITNESS_PORTRAIT_Y, 34, 54),
 			false
 		)
-	# A captura CARMEN09 mostra o balão fixo `(202,80)-(309,145)` com 6 linhas
-	# na fonte `narrow`. Quando a fala 1990 passa de 6 linhas, o balão cresce
-	# para cima mantendo a base; a regra do original para texto longo é `[unk]`.
 	var lines: PackedStringArray = PackedStringArray()
 	var bubble_font: BitmapFont1990Script = _narrow_font
 	if bubble_font == null:
 		bubble_font = _body_font
 	if bubble_font != null:
 		lines = bubble_font.wrap_text(speech, WITNESS_TEXT_WIDTH)
-	var visible_lines: int = mini(lines.size(), 12)
-	var balloon_height: int = maxi(int(WITNESS_BALLOON.size.y), 6 + WITNESS_TEXT_STEP * visible_lines)
-	var balloon: Rect2 = Rect2(
-		WITNESS_BALLOON.position.x,
-		WITNESS_BALLOON.position.y + WITNESS_BALLOON.size.y - float(balloon_height),
-		WITNESS_BALLOON.size.x,
-		float(balloon_height)
-	)
+	var balloon: Rect2 = witness_balloon_rect(lines.size())
 	_draw_rounded_rect(balloon, 6, WHITE)
 	if bubble_font != null:
 		var first_top: int = int(balloon.position.y) + 4
-		for index: int in range(visible_lines):
+		for index: int in range(lines.size()):
 			bubble_font.draw_text(
 				self,
 				Vector2(WITNESS_TEXT_X, float(first_top + index * WITNESS_TEXT_STEP)),
@@ -2153,12 +3527,32 @@ func _draw_witness() -> void:
 		)
 
 
+## Altura do balão para `line_count` linhas: `6 + 10*n` (cabeçalho + passo).
+## Igual ao `FUN_1000_27da`; n=6 reproduz os 66 px da captura.
+static func witness_balloon_height(line_count: int) -> int:
+	return WITNESS_BALLOON_HEAD + WITNESS_TEXT_STEP * maxi(line_count, 0)
+
+
+## Retângulo do balão: largura fixa, base fixa em `y=146` e topo subindo com o
+## número de linhas. O n=6 devolve exatamente `(202,80,108,66)`.
+static func witness_balloon_rect(line_count: int) -> Rect2:
+	var height: int = witness_balloon_height(line_count)
+	return Rect2(
+		WITNESS_BALLOON.position.x,
+		float(WITNESS_BALLOON_BOTTOM - height),
+		WITNESS_BALLOON.size.x,
+		float(height)
+	)
+
+
 ## Suspeito visto: corpo 1400 com a base no rodapé do painel, centrado em
-## `x=207` (CARMEN12 usa o 1407 de 46x42 em `(184,122)`).
+## `x=207` (CARMEN12 usa o 1407 de 46x42 em `(184,122)`). O índice do suspeito
+## não escolhe o corpo: o grupo 1400 é um personagem só, em poses; ver a nota
+## de `SUSPECT_BODY_ID`.
 func _draw_suspect() -> void:
 	if flow == null or _pack == null:
 		return
-	var body_id: int = 1401 + posmod(flow.suspect_index - 1, 17)
+	var body_id: int = suspect_body_id_for(flow.suspect_index)
 	var body: Texture2D = _pack.load_resource_texture(body_id)
 	if body == null:
 		return
@@ -2168,6 +3562,15 @@ func _draw_suspect() -> void:
 	var x: float = CITY_PANEL_CENTER_X - float(width) * 0.5
 	var y: float = float(CITY_PANEL_BOTTOM - height + 1)
 	draw_texture_rect(body, Rect2(Vector2(x, y), Vector2(width, height)), false)
+
+
+## Corpo/pose fixo da tela de suspeito visto. A captura estática (`CARMEN12`)
+## e a captura viva de Singapore casam pixel a pixel com o 1407 na posição
+## `(184,122)`; nenhuma das 10 fichas de suspeito muda o corpo. `[unk]` fica
+## apenas a pose dos quadros intermediários da animação de fuga, que não é a
+## tela estática.
+static func suspect_body_id_for(_suspect_index: int) -> int:
+	return SUSPECT_BODY_ID
 
 
 ## Três retratos por categoria (36 no grupo 1100). A captura de Airport mostra
@@ -2212,21 +3615,12 @@ func _draw_button(index: int) -> void:
 		draw_rect(Rect2(x - 2, BUTTON_Y - 2, BUTTON_W + 4, BUTTON_H + 4), GREEN, true)
 	draw_rect(rect, WHITE, true)
 	draw_rect(Rect2(x + 1, BUTTON_Y + 1, BUTTON_W - 2, BUTTON_H - 2), BLACK, true)
-	var label: String = get_button_label(index)
-	if not label.is_empty():
-		_center_small(label, x + 1, BUTTON_W - 2, BUTTON_Y + 9)
-	if index == 2:
-		_center_body_line("?", float(x) + float(BUTTON_W) * 0.5, BUTTON_Y + 7)
-	elif index == 0:
-		for dot: int in range(3):
-			draw_circle(Vector2(x + 14 + dot * 7, BUTTON_Y + 19), 2.0, WHITE)
-	elif index == 1:
-		draw_line(Vector2(x + 12, BUTTON_Y + 19), Vector2(x + 31, BUTTON_Y + 19), WHITE, 1.0)
-		draw_line(Vector2(x + 27, BUTTON_Y + 15), Vector2(x + 31, BUTTON_Y + 19), WHITE, 1.0)
-		draw_line(Vector2(x + 27, BUTTON_Y + 23), Vector2(x + 31, BUTTON_Y + 19), WHITE, 1.0)
-	elif index == 3:
-		draw_rect(Rect2(x + 10, BUTTON_Y + 13, 22, 11), WHITE, false, 1.0)
-		_center_small("CRIME", x + 10, 22, BUTTON_Y + 20)
+	# O ícone do grupo 1000 já traz o rótulo SEE/HIDE/DEPART e o desenho do
+	# "?"/CRIME; desenhá-lo inteiro evita divergir do original (§6.2, G10).
+	var icon_id: int = get_button_icon_id(index)
+	var icon_value: Variant = _button_textures.get(icon_id, null)
+	if icon_value != null:
+		draw_texture_rect(icon_value as Texture2D, button_icon_rect(index), false)
 
 
 ## ---- roster, Hall, dossiê e desfecho (item 22) --------------------------
@@ -2249,6 +3643,9 @@ func _draw_narrow_right(text: String, right_x: int, top: int, color: Color) -> v
 	_draw_narrow_top(text, Vector2(float(right_x - width), float(top)), color)
 
 
+
+
+
 ## Roster modal (§3.10). Geometria medida em `probe14/05_hall.png`; a primeira
 ## linha aparece selecionada (barra preta). Scrollbar e botões são desenho da
 ## moldura: a captura mostra a barra e os rótulos, mas não a navegação interna
@@ -2265,29 +3662,66 @@ func _draw_roster() -> void:
 	_center_body_line_color(_string("roster_rank"), ROSTER_RANK_CENTER_X, ROSTER_HEADER_TOP, BLACK)
 	_center_body_line_color(_string("roster_cases"), ROSTER_CASES_CENTER_X, ROSTER_HEADER_TOP, BLACK)
 	var records: Array = flow.get_roster_lines() if flow != null else []
-	var shown: int = mini(records.size(), ROSTER_MAX_ROWS)
-	for index: int in range(shown):
+	var total: int = records.size()
+	if total <= 0:
+		_roster_index = 0
+		_roster_offset = 0
+	else:
+		_roster_index = clampi(_roster_index, 0, total - 1)
+		_roster_offset = clampi(_roster_offset, 0, _roster_max_offset(total))
+	var shown: int = mini(total - _roster_offset, ROSTER_MAX_ROWS)
+	for row: int in range(maxi(shown, 0)):
+		var index: int = _roster_offset + row
 		var record: Dictionary = records[index] as Dictionary
-		var top: int = ROSTER_LIST_FIRST_TOP + index * ROSTER_ROW_STEP
+		var top: int = ROSTER_LIST_FIRST_TOP + row * ROSTER_ROW_STEP
 		var color: Color = BLACK
-		if index == 0:
-			draw_rect(ROSTER_SELECTION, BLACK, true)
+		if index == _roster_index:
+			draw_rect(
+				Rect2(
+					ROSTER_SELECTION.position.x,
+					float(top - 2),
+					ROSTER_SELECTION.size.x,
+					ROSTER_SELECTION.size.y
+				),
+				BLACK,
+				true
+			)
 			color = WHITE
 		_draw_narrow_top(
 			str(record.get("name", "")), Vector2(float(ROSTER_NAME_X), float(top)), color
 		)
 		_draw_narrow_right(str(record.get("rank", "")), ROSTER_RANK_RIGHT_X, top, color)
 		_draw_narrow_right(str(int(record.get("cases", 0))), ROSTER_CASES_RIGHT_X, top, color)
-	_draw_roster_scrollbar()
-	_draw_roster_button(ROSTER_DELETE_RECT, ROSTER_DELETE_LABEL, ROSTER_DELETE_KEY)
-	_draw_roster_button(ROSTER_CANCEL_RECT, ROSTER_CANCEL_LABEL, ROSTER_CANCEL_KEY)
+	_draw_roster_scrollbar(total)
+	_draw_modal_button(ROSTER_DELETE_RECT, ROSTER_DELETE_LABEL, ROSTER_DELETE_KEY)
+	_draw_modal_button(ROSTER_CANCEL_RECT, ROSTER_CANCEL_LABEL, ROSTER_CANCEL_KEY)
 
 
-func _draw_roster_scrollbar() -> void:
-	draw_rect(ROSTER_SCROLL_TRACK, WHITE, true)
+## Topo do polegar branco da scrollbar: acompanha a linha selecionada de 59 a
+## 148, proporcional a `index/(count-1)`. Medido em `probe39`/`probe40`
+## (índices 0, 1, 3, 4, 6, 11 e 16).
+static func roster_scrollbar_top(index: int, count: int) -> int:
+	if count <= 1:
+		return ROSTER_SCROLL_THUMB_TOP
+	var value: int = ROSTER_SCROLL_THUMB_TOP + int(round(
+		float(index) * float(ROSTER_SCROLL_THUMB_SLIDE) / float(count - 1)
+	))
+	return clampi(value, ROSTER_SCROLL_THUMB_TOP, ROSTER_SCROLL_THUMB_MAX_TOP)
+
+
+func _draw_roster_scrollbar(count: int) -> void:
+	# Trilho branco da moldura; o trilho cinza e o polegar branco ficam por
+	# cima, como nas capturas (o polegar é branco, não cinza).
+	draw_rect(Rect2(290, 51, 15, 111), WHITE, true)
+	draw_rect(ROSTER_SCROLL_TROUGH, Color(0.667, 0.667, 0.667), true)
+	var thumb_top: int = roster_scrollbar_top(_roster_index, count)
+	draw_rect(
+		Rect2(290, float(thumb_top), 15, float(ROSTER_SCROLL_THUMB_HEIGHT)),
+		Color(1.0, 1.0, 1.0),
+		true
+	)
 	draw_rect(Rect2(305, 51, 1, 111), BLACK, true)
 	draw_rect(Rect2(306, 52, 2, 111), Color(0.333, 0.333, 0.333), true)
-	draw_rect(ROSTER_SCROLL_THUMB, Color(0.667, 0.667, 0.667), true)
 	draw_colored_polygon(
 		PackedVector2Array([Vector2(293, 57), Vector2(297, 52), Vector2(301, 57)]),
 		BLACK
@@ -2298,29 +3732,39 @@ func _draw_roster_scrollbar() -> void:
 	)
 
 
-func _draw_roster_button(rect: Rect2, label: String, key_label: String) -> void:
+## Botão dos modais (roster e Hall): moldura preta de 1 px, fundo amarelo,
+## rótulo em `body` preto no topo `y+2` e o nome da tecla em `small` amarelo
+## com contorno preto. Medido em `probe14/05_hall.png` (roster) e
+## `probe16/04_hall.png` (Cancel do Hall).
+func _draw_modal_button(rect: Rect2, label: String, key_label: String) -> void:
+	var label_top: int = int(rect.position.y) + 2
 	draw_rect(rect, BLACK, true)
 	draw_rect(Rect2(rect.position + Vector2(1, 1), rect.size - Vector2(2, 2)), UI_YELLOW, true)
 	var label_width: int = _body_font.measure_line(label) if _body_font != null else 0
 	var key_width: int = _small_font.measure_line(key_label) if _small_font != null else 0
-	var group_width: int = label_width + ROSTER_BUTTON_KEY_GAP + key_width
+	var group_width: int = label_width + MODAL_BUTTON_KEY_GAP + key_width
 	var x: float = rect.position.x + (rect.size.x - float(group_width)) * 0.5
-	_body_font_top(label, Vector2(x, float(ROSTER_BUTTON_LABEL_TOP)), BLACK)
+	_body_font_top(label, Vector2(x, float(label_top)), BLACK)
 	# O nome da tecla é amarelo com contorno preto, como na captura.
 	_draw_small_outlined(
 		key_label,
-		Vector2(x + float(label_width + ROSTER_BUTTON_KEY_GAP), float(ROSTER_BUTTON_LABEL_TOP)),
+		Vector2(x + float(label_width + MODAL_BUTTON_KEY_GAP), float(label_top)),
 		UI_YELLOW
 	)
 
 
-## Hall da Fama (§3.11): moldura 3001 centrada, nomes em duas colunas e a
-## mensagem de vazio do EXE. Sem captura 1990 (G2), a posição das colunas segue
-## o modelo do 1986 dentro da área azul da moldura.
+## Hall da Fama (§3.11), medido em `probe16/04_hall.png`: o 3001 aparece em
+## `(35,30)` recortado em 250 px (o original corta as 8 colunas da direita), a
+## barra de título fica acima do recurso e os nomes usam a fonte `small`
+## (minúsculas saem como maiúsculas). O fundo do jogo continua visível em volta
+## do modal, sem retângulo preto de fundo.
 func _draw_hall() -> void:
-	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
+	_draw_hall_title()
+	draw_rect(HALL_SEPARATOR, BLACK, true)
 	if _hall_texture != null:
-		draw_texture_rect(_hall_texture, HALL_FRAME, false)
+		draw_texture_rect_region(
+			_hall_texture, HALL_FRAME, Rect2(Vector2.ZERO, HALL_SOURCE_SIZE)
+		)
 	else:
 		draw_rect(HALL_FRAME, UI_BLUE, true)
 	var names: PackedStringArray = (
@@ -2330,46 +3774,205 @@ func _draw_hall() -> void:
 		_center_body_line_color(_string("hall_empty"), HALL_EMPTY_CENTER_X, HALL_EMPTY_TOP, WHITE)
 	else:
 		for index: int in range(names.size()):
-			var column_x: int = HALL_LEFT_X if index % 2 == 0 else HALL_RIGHT_X
-			var row_top: int = HALL_ROW_FIRST_TOP + (index / 2) * HALL_ROW_STEP
-			_body_font_top(names[index], Vector2(float(column_x), float(row_top)), WHITE)
-	_center_narrow_line(_string("footer_continue_line1"), 160.0, OUTCOME_FOOTER_TOP)
-	_center_narrow_line(_string("footer_continue_line2"), 160.0, OUTCOME_FOOTER_TOP + 10)
+			_draw_small_top(
+				names[index], get_hall_name_position(index, names[index]), UI_YELLOW
+			)
+	_draw_modal_button(HALL_CANCEL_RECT, HALL_CANCEL_LABEL, HALL_CANCEL_KEY)
 
 
-## Dossiê (§3.12): dropdown `[live]`, card sem captura (G4). O retrato é
-## 1301..1310 e os cinco atributos vêm do programa 1986 (ponte documentada);
-## a moldura reaproveita a geometria medida do roster modal.
+## Barra de título do Hall: moldura branca de 1 px em volta da barra azul, com
+## plaqueta branca atrás do título preto em `body` (captura probe16).
+func _draw_hall_title() -> void:
+	draw_rect(HALL_TITLE_BORDER, WHITE, true)
+	draw_rect(HALL_TITLE_BAR, UI_BLUE, true)
+	var title: String = _string("hall_title")
+	var measured: int = _body_font.measure_line(title) if _body_font != null else 0
+	var plaque_width: int = measured + HALL_TITLE_PLAQUE_PAD * 2
+	draw_rect(
+		Rect2(
+			round(HALL_TITLE_CENTER_X - float(plaque_width) * 0.5),
+			HALL_TITLE_BAR.position.y,
+			float(plaque_width),
+			HALL_TITLE_BAR.size.y
+		),
+		WHITE,
+		true
+	)
+	_center_body_line_color(title, HALL_TITLE_CENTER_X, HALL_TITLE_TOP, BLACK)
+
+
+## Topo da caixa do nome `index` no Hall, em coordenadas da tela. A ordem é por
+## coluna: 0 na esquerda/linha 0, 1 na direita/linha 0, 2 na esquerda/linha 1,
+## como na captura (Ben, zygy, Hana, Hannah). O `x` centraliza pela largura da
+## fonte `small` com divisão inteira, reproduzindo os pixels medidos.
+func get_hall_name_position(index: int, name: String) -> Vector2:
+	var center_x: int = HALL_LEFT_CENTER_X if index % 2 == 0 else HALL_RIGHT_CENTER_X
+	var measured: int = name.length() * 5
+	if _small_font != null:
+		measured = _small_font.measure_line(name)
+	var top: int = HALL_ROW_FIRST_TOP + (index / 2) * HALL_ROW_STEP
+	return Vector2(float(center_x - measured / 2), float(top))
+
+
+## Dossiê (§3.12, G4): card medido em `probe19/01_card` e `probe20/01_card`.
+## O painel, a aba do título, o retrato e a posição/rótulo dos oito campos são
+## os pixels da captura; os valores vêm de `dossier_strings.json` (registros do
+## EXE 1990), não dos atributos do mandado 1986.
 func _draw_dossier() -> void:
+	# Painel branco com borda preta e a borda clara/escura do canto direito e
+	# inferior (o padrão medido é B/W/B/W: 295/296/297/298 e 187/188/189/190).
 	draw_rect(DOSSIER_FRAME, BLACK, true)
-	draw_rect(DOSSIER_INNER, WHITE, true)
-	draw_rect(DOSSIER_TITLE_BAR, UI_BLUE, true)
-	var name: String = get_dossier_name()
-	_center_body_line_color(name, ROSTER_TITLE_CENTER_X, ROSTER_TITLE_TOP, WHITE)
+	draw_rect(DOSSIER_PANEL, WHITE, true)
+	draw_rect(Rect2(296, 47, 1, 144), WHITE, true)
+	draw_rect(Rect2(297, 47, 1, 144), BLACK, true)
+	draw_rect(Rect2(298, 47, 1, 144), WHITE, true)
+	draw_rect(Rect2(20, 188, 279, 1), WHITE, true)
+	draw_rect(Rect2(20, 189, 279, 1), BLACK, true)
+	draw_rect(Rect2(20, 190, 279, 1), WHITE, true)
+	# Aba do título: moldura preta e interior branco, aberto para o painel.
+	draw_rect(DOSSIER_TITLE_TAB, BLACK, true)
+	draw_rect(DOSSIER_TITLE_INNER, WHITE, true)
+	var title: String = get_dossier_name().to_upper()
+	if _small_font != null and not title.is_empty():
+		var title_width: int = _small_font.measure_line(title)
+		_small_font.draw_text(
+			self,
+			Vector2(
+				float(DOSSIER_TITLE_CENTER_X - title_width / 2),
+				float(DOSSIER_TITLE_TOP)
+			),
+			title,
+			BLACK
+		)
+	# Retrato 1301..1310 com passe-partout branco de 2 px, moldura preta e
+	# sombra deslocada (a borda preta visível à direita tem 3 px no total).
+	draw_rect(DOSSIER_PORTRAIT_SHADOW, BLACK, true)
+	draw_rect(DOSSIER_PORTRAIT_FRAME, BLACK, true)
+	draw_rect(DOSSIER_PORTRAIT_MATTE, WHITE, true)
 	if _pack != null:
 		var portrait: Texture2D = _pack.load_resource_texture(get_dossier_portrait_id())
 		if portrait != null:
 			draw_texture_rect(portrait, DOSSIER_PORTRAIT, false)
-	if flow == null:
-		return
-	var record: Dictionary = flow.get_suspect_record(_dossier_index)
-	var attributes: Array = record.get("attributes", []) as Array
-	for field: int in range(mini(5, attributes.size())):
-		var top: int = DOSSIER_FIELD_TOP + field * DOSSIER_FIELD_STEP
-		var label: String = flow.get_warrant_field_label(field) + ":"
-		var value: String = flow.get_warrant_option(field, int(attributes[field]) - 1)
-		_body_font_top(label, Vector2(float(DOSSIER_FIELD_X), float(top)), BLACK)
-		_body_font_top(value, Vector2(float(DOSSIER_VALUE_X), float(top)), BLACK)
+	# Oito campos: rótulo em `body`, valor em `narrow`. O valor começa depois do
+	# rótulo e do espaço; quando quebra, a linha seguinte volta para o `x` do
+	# campo, como nas capturas de Occupation/Feature/Other.
+	var record: Dictionary = get_dossier_record()
+	for field: int in range(DOSSIER_LABELS.size()):
+		var label: String = DOSSIER_LABELS[field]
+		var top: int = dossier_field_top(field)
+		var x: int = dossier_field_x(field)
+		_body_font_top(label + ":", Vector2(float(x), float(top)), BLACK)
+		var value: String = str(record.get(DOSSIER_RECORD_KEYS[field], ""))
+		if value.is_empty():
+			continue
+		var value_x: int = x
+		if _body_font != null:
+			value_x = x + _body_font.measure_line(label + ": ")
+		var lines: PackedStringArray = _wrap_dossier_value(value, value_x, x)
+		for line_index: int in range(lines.size()):
+			var line_x: int = value_x if line_index == 0 else x
+			_narrow_font_top(
+				lines[line_index],
+				Vector2(
+					float(line_x),
+					float(top + line_index * DOSSIER_LINE_STEP)
+				),
+				BLACK
+			)
 
 
-## Desfecho (§3.13, G3): página cheia preta, arte 1630 (JAIL) quando há prisão
-## e o texto da página corrente. A posição exata da arte e do texto no original
-## não foi capturada; o port usa a área da ilustração e o painel direito como
-## referência conservadora. `Press any key` é o rodapé do sign-on.
+## Coluna do campo `field` no card (0..5 à direita do retrato; 6 e 7 na
+## largura toda).
+static func dossier_field_x(field: int) -> int:
+	if field >= DOSSIER_FULL_FIRST_FIELD:
+		return DOSSIER_FULL_COLUMN_X
+	return DOSSIER_RIGHT_COLUMN_X
+
+
+## Topo da caixa do rótulo do campo `field` (medido nos 10 cards).
+static func dossier_field_top(field: int) -> int:
+	if field < 0 or field >= DOSSIER_FIELD_TOPS.size():
+		return 0
+	return DOSSIER_FIELD_TOPS[field]
+
+
+## Registro 1990 do vilão aberto, lido do pack. Vazio quando o pack é antigo
+## (sem `dossier_strings.json`); nesse caso o card desenha só o título/retrato.
+func get_dossier_record() -> Dictionary:
+	if _pack == null or not _pack.has_dossier_strings():
+		return {}
+	return _pack.get_dossier_record(_dossier_index)
+
+
+## Linhas do valor do campo `field` no card aberto, com a mesma quebra da
+## captura: a primeira linha começa depois do rótulo e as seguintes voltam para
+## o `x` do campo, quebrando antes de `DOSSIER_WRAP_RIGHT`.
+func get_dossier_value_lines(field: int) -> PackedStringArray:
+	if field < 0 or field >= DOSSIER_LABELS.size():
+		return PackedStringArray()
+	var record: Dictionary = get_dossier_record()
+	if record.is_empty():
+		return PackedStringArray()
+	var value: String = str(record.get(DOSSIER_RECORD_KEYS[field], ""))
+	var x: int = dossier_field_x(field)
+	var value_x: int = x
+	if _body_font != null:
+		value_x = x + _body_font.measure_line(DOSSIER_LABELS[field] + ": ")
+	return _wrap_dossier_value(value, value_x, x)
+
+
+## Quebra gulosa do valor do dossiê. A largura da primeira linha é
+## `DOSSIER_WRAP_RIGHT - value_x`; a das seguintes é `DOSSIER_WRAP_RIGHT - x`.
+## Espaços repetidos (Nick Brunch tem dois) são preservados como no resto do
+## `bitmap_font_1990.gd`.
+func _wrap_dossier_value(
+	value: String, value_x: int, field_x: int
+) -> PackedStringArray:
+	var lines: PackedStringArray = PackedStringArray()
+	if value.is_empty():
+		lines.append("")
+		return lines
+	if _narrow_font == null:
+		lines.append(value)
+		return lines
+	var current: String = ""
+	var cap: int = DOSSIER_WRAP_RIGHT - value_x
+	var index: int = 0
+	var length: int = value.length()
+	while index < length:
+		var separator_start: int = index
+		while index < length and value.unicode_at(index) == 32:
+			index += 1
+		var word_start: int = index
+		while index < length and value.unicode_at(index) != 32:
+			index += 1
+		var chunk: String = value.substr(separator_start, index - separator_start)
+		var word: String = value.substr(word_start, index - word_start)
+		if word.is_empty():
+			current += chunk
+			break
+		if current.is_empty():
+			current = chunk
+		elif _narrow_font.measure_line(current + chunk) >= cap:
+			lines.append(current)
+			current = word
+			cap = DOSSIER_WRAP_RIGHT - field_x
+		else:
+			current += chunk
+	lines.append(current)
+	return lines
+
+
+## Desfecho 1990 (§3.13, G3): layout medido no burst do timeout. O caminho
+## 1986 não usa esta tela; o fallback conservador fica para pack antigo sem
+## `outcome_strings.json`.
 func _draw_outcome() -> void:
-	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
 	if flow == null:
 		return
+	if flow.outcome_is_1990():
+		_draw_outcome_1990()
+		return
+	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
 	var page: String = flow.get_outcome_page_text()
 	if page == FlowScript.OUTCOME_PAGE_ROSTER:
 		_draw_roster()
@@ -2380,9 +3983,199 @@ func _draw_outcome() -> void:
 	if flow.outcome_arrest_shown() and _jail_texture != null:
 		draw_texture_rect(_jail_texture, OUTCOME_ART, false)
 		text_x = OUTCOME_TEXT_X
-		text_width = OUTCOME_TEXT_WIDTH
+		text_width = OUTCOME_FALLBACK_TEXT_WIDTH
 	_draw_page_text(page, text_x, OUTCOME_TEXT_TOP, text_width)
 	_draw_outcome_footer()
+
+
+## Tela do epílogo 1990: fundo branco, cabeçalho da cidade, mesa/papel 1001 à
+## esquerda, jaula 1630 em `(172,30)` e o Yes/No do próximo caso. As linhas do
+## papel são os blocos do `GameFlow`, já com a revelação do momento.
+func _draw_outcome_1990() -> void:
+	# A captura `probe_outcome_burst2/t51_018` tem branco fora dos painéis e do
+	# cabeçalho, inclusive na faixa dos botões Yes/No.
+	_sync_outcome_print_state()
+	draw_rect(Rect2(0, 12, 320, 188), WHITE, true)
+	draw_rect(HEADER_FRAME, WHITE, true)
+	draw_rect(HEADER_INNER, BLACK, true)
+	var city_label: String = _city_name
+	if city_label.is_empty():
+		city_label = str(flow.city_name)
+	_center_body_line(city_label, 73.0, 18)
+	_center_body_line(flow.get_header_time_text(), 73.0, 28)
+	draw_rect(LEFT_FRAME, WHITE, true)
+	draw_rect(Rect2(3, 45, 141, 151), BLACK, true)
+	if _desk_texture != null:
+		draw_texture_rect(_desk_texture, ART_RECT, false)
+	draw_rect(RIGHT_FRAME, WHITE, true)
+	draw_rect(RIGHT_INNER, BLACK, true)
+	if _jail_texture != null:
+		draw_texture_rect(_jail_texture, OUTCOME_JAIL_RECT, false)
+	_draw_outcome_paper(_outcome_visible_lines())
+	if flow.is_outcome_prompt_ready():
+		_draw_dialog()
+
+
+## Linhas visíveis do papel: blocos já impressos (o último só até o caractere
+## atual), com a quebra de 92 px da fonte `narrow`, mais a pergunta do próximo
+## caso quando o fluxo já entrou nela. O papel rola e mostra no máximo 9 linhas.
+func _outcome_visible_lines() -> Array:
+	var result: Array = []
+	if flow == null:
+		return result
+	var blocks: Array = flow.get_outcome_1990_blocks()
+	for index: int in range(mini(_outcome_block_index + 1, blocks.size())):
+		var block: Dictionary = blocks[index]
+		var text: String = str(block.get("text", ""))
+		if index == _outcome_block_index and _outcome_printing:
+			text = text.substr(0, mini(_outcome_char_index, text.length()))
+		if index > 0 and bool(block.get("blank_before", true)):
+			result.append("")
+		for part: String in text.split("\r", true):
+			if part.is_empty():
+				result.append("")
+			else:
+				result.append_array(_wrap_outcome_lines(part))
+	if flow.is_outcome_prompt_ready():
+		result.append("")
+		result.append_array(_wrap_outcome_lines(flow.next_case_prompt_text()))
+	return result
+
+
+## Quebra do papel do epílogo: a linha mais longa que o original aceita sem
+## quebrar é "received word that" (91 px) e "We've just received" (93 px) já
+## quebra, então o limite medido é 92 px, não os 98 do papel do sign-on.
+func _wrap_outcome_lines(raw: String) -> Array:
+	var result: Array = []
+	if raw.is_empty():
+		return result
+	if _narrow_font != null:
+		for line: String in _narrow_font.wrap_text(raw, OUTCOME_TEXT_WIDTH):
+			result.append(line)
+		return result
+	if _body_font != null:
+		for line: String in _body_font.wrap_text(raw, OUTCOME_TEXT_WIDTH):
+			result.append(line)
+		return result
+	result.append(raw)
+	return result
+
+
+## Papel do epílogo medido no timeout: a base fica em y=146; o topo cresce para
+## cima 10 px por linha (`paper_top = max(47, 127 - 10n)`) e o texto começa 11
+## px abaixo do topo. É diferente do papel do sign-on, que ancora a última
+## linha em y=138.
+func _draw_outcome_paper(lines: Array) -> void:
+	var count: int = lines.size()
+	var shown: int = mini(count, OUTCOME_PAPER_MAX_LINES)
+	var dropped: int = count - shown
+	if shown <= 0:
+		return
+	var paper_top: int = maxi(OUTCOME_PAPER_MIN_TOP, 127 - shown * 10)
+	var text_top: int = paper_top + OUTCOME_PAPER_MARGIN
+	draw_rect(
+		Rect2(PAPER_X, paper_top, PAPER_W, OUTCOME_PAPER_BOTTOM - paper_top),
+		WHITE,
+		true
+	)
+	var hole_y: int = paper_top + 1
+	while hole_y < OUTCOME_PAPER_BOTTOM - 2:
+		draw_rect(Rect2(PAPER_X + 3, hole_y, 2, 2), BLACK, true)
+		draw_rect(Rect2(PAPER_X + 7, hole_y, 1, 2), BLACK, true)
+		draw_rect(Rect2(PAPER_X + PAPER_W - 1, hole_y, 1, 2), BLACK, true)
+		hole_y += 5
+	for index: int in range(shown):
+		var line: String = str(lines[dropped + index])
+		if line.is_empty():
+			continue
+		if _narrow_font != null:
+			_narrow_font.draw_text(
+				self,
+				Vector2(PAPER_TEXT_X, text_top + index * PAPER_LINE_STEP),
+				line,
+				BLACK
+			)
+		elif _body_font != null:
+			_body_font.draw_text(
+				self,
+				Vector2(PAPER_TEXT_X, text_top + index * PAPER_LINE_STEP),
+				line,
+				BLACK
+			)
+		else:
+			_draw_text(
+				line,
+				Vector2(PAPER_TEXT_X, text_top + index * PAPER_LINE_STEP + 7),
+				7,
+				BLACK
+			)
+
+
+## Reinicia o estado da impressão quando o transcript do fluxo muda (novo caso)
+## ou quando o fluxo restaura um save. O `_draw` chama antes de desenhar para o
+## primeiro bloco não aparecer inteiro por um quadro.
+func _sync_outcome_print_state() -> void:
+	if flow == null or not flow.outcome_is_1990():
+		return
+	var transcript: String = flow.get_outcome_1990_transcript()
+	if transcript == _outcome_transcript:
+		return
+	_outcome_transcript = transcript
+	_outcome_block_index = 0
+	_outcome_char_index = 0
+	var blocks: Array = flow.get_outcome_1990_blocks()
+	_outcome_wait = (
+		float((blocks[0] as Dictionary).get("delay", 0.0))
+		if not blocks.is_empty() else 0.0
+	)
+	_outcome_printing = not blocks.is_empty() and not flow.is_outcome_prompt_ready()
+
+
+## Avanço determinístico da impressão contínua do epílogo. O `_process` passa
+## o delta real; os snapshots/testes passam um valor grande para chegar ao fim
+## (ou a um ponto exato). As pausas por bloco vêm de `build_outcome_1990_blocks`.
+func advance_outcome_print(seconds: float) -> void:
+	if flow == null or not flow.outcome_is_1990():
+		return
+	if flow.is_outcome_prompt_ready():
+		return
+	var blocks: Array = flow.get_outcome_1990_blocks()
+	if blocks.is_empty():
+		return
+	_sync_outcome_print_state()
+	var remaining: float = maxf(seconds, 0.0)
+	while remaining > 0.0 and _outcome_block_index < blocks.size():
+		if _outcome_wait > 0.0:
+			var wait_step: float = minf(remaining, _outcome_wait)
+			_outcome_wait -= wait_step
+			remaining -= wait_step
+			if _outcome_wait > 0.0:
+				break
+		var block: Dictionary = blocks[_outcome_block_index]
+		var text: String = str(block.get("text", ""))
+		var missing: int = text.length() - _outcome_char_index
+		if missing > 0:
+			var type_step: float = minf(
+				remaining, float(missing) * OUTCOME_CHAR_SECONDS
+			)
+			_outcome_char_index += int(type_step / OUTCOME_CHAR_SECONDS)
+			remaining -= type_step
+			if _outcome_char_index < text.length():
+				break
+		_outcome_block_index += 1
+		_outcome_char_index = 0
+		if _outcome_block_index < blocks.size():
+			# A pausa é a do bloco seguinte (2 s/1 s no timeout), não uma
+			# constante: `probe_outcome_burst2` mediu 2 s e 1 s.
+			_outcome_wait = float(
+				(blocks[_outcome_block_index] as Dictionary).get(
+					"delay", OUTCOME_PROMPT_DELAY
+				)
+			)
+	if _outcome_block_index >= blocks.size():
+		_outcome_printing = false
+		flow.finish_outcome_printing()
+	queue_redraw()
 
 
 func _draw_outcome_footer() -> void:
@@ -2390,14 +4183,82 @@ func _draw_outcome_footer() -> void:
 	_center_narrow_line(_string("footer_continue_line2"), 160.0, OUTCOME_FOOTER_TOP + 10)
 
 
-## Próximo caso: a pergunta do fluxo e os botões Yes/No do sign-on. O layout
-## 1990 do desfecho ainda é `[unk]` (G3); o importante é o fluxo não travar.
+## Próximo caso (Game > New e fim do caso), medido em `probe29`: a tela é a
+## cidade (cabeçalho e descrição, sem os quatro botões) com a arte 1001 no
+## lugar da ilustração e a pergunta no papel. A pergunta 1990 quebra antes de
+## "next" (`Ready for your` / `next case, test?`); o Yes/No é o diálogo medido.
 func _draw_next_case() -> void:
-	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
 	if flow == null:
 		return
-	_draw_page_text(flow.next_case_prompt_text(), OUTCOME_NEXT_TEXT_X, OUTCOME_TEXT_TOP, OUTCOME_NEXT_TEXT_WIDTH)
+	# Fim do caso 1990: a pergunta entra no mesmo papel do epílogo, com a jaula
+	# e o Yes/No medidos. O Game > New (caso em andamento) usa o layout da
+	# cidade abaixo.
+	if flow.outcome_is_1990() and flow.is_outcome_prompt_ready():
+		_draw_outcome_1990()
+		return
+	_draw_city_base(false)
+	draw_rect(Rect2(4, 46, 138, 149), BLACK, true)
+	if _desk_texture != null:
+		draw_texture_rect(_desk_texture, ART_RECT, false)
+	# A captura `probe29/no_02_prompt` não mostra os quatro botões da cidade:
+	# a faixa deles fica branca e só o Yes/No é desenhado por cima.
+	draw_rect(Rect2(147, 168, 173, 32), WHITE, true)
+	var lines: Array = []
+	var prompt: String = flow.next_case_prompt_text()
+	if _narrow_font != null:
+		for line: String in _narrow_font.wrap_text(prompt, NEXT_CASE_TEXT_WIDTH):
+			lines.append(line)
+	elif _body_font != null:
+		for line: String in _body_font.wrap_text(prompt, NEXT_CASE_TEXT_WIDTH):
+			lines.append(line)
+	else:
+		lines.append(prompt)
+	_draw_paper(lines, false)
 	_draw_dialog()
+
+
+## About Carmen... (G5): caixa modal branca com as três linhas fixas
+## (título/versão/copyright) e a página de crédito corrente. As páginas giram
+## por `advance_about` (determinístico) e fecham com Return/Esc.
+func _draw_about() -> void:
+	draw_rect(ABOUT_FRAME, BLACK, true)
+	draw_rect(ABOUT_PANEL, WHITE, true)
+	if _about_strings.is_empty():
+		return
+	var fixed_lines: Array[String] = [
+		_about_string("about_title"),
+		_about_string("about_version"),
+		_about_string("about_copyright"),
+	]
+	for index: int in range(fixed_lines.size()):
+		if fixed_lines[index].is_empty():
+			continue
+		_narrow_font_top(
+			fixed_lines[index],
+			Vector2(ABOUT_TEXT_X, ABOUT_TITLE_TOPS[index]),
+			BLACK
+		)
+	draw_rect(ABOUT_SEPARATOR, ABOUT_SEPARATOR_COLOR, true)
+	var label: String = get_about_credit_label()
+	var label_width: int = 0
+	if _small_font != null:
+		label_width = _small_font.measure_line(label)
+	else:
+		label_width = label.length() * 5
+	if not label.is_empty():
+		_draw_small_top(
+			label,
+			Vector2(ABOUT_LABEL_RIGHT_X - label_width, ABOUT_CREDIT_FIRST_TOP),
+			BLACK
+		)
+	var names: PackedStringArray = get_about_credit_lines()
+	for index: int in range(names.size()):
+		_draw_small_top(
+			names[index],
+			Vector2(ABOUT_VALUE_X, ABOUT_CREDIT_FIRST_TOP + index * ABOUT_CREDIT_STEP),
+			BLACK
+		)
+
 
 
 ## Texto de página: `\r` separa parágrafos, a pausa `¸` é ignorada e cada
@@ -2428,16 +4289,26 @@ func _draw_page_text(raw: String, x: int, top: int, max_width: int) -> void:
 
 
 func _draw_menu_bar() -> void:
-	draw_rect(Rect2(0, 0, 320, 11), WHITE, true)
+	draw_rect(Rect2(0, 0, 320, 11), MENU_SURFACE, true)
 	draw_rect(Rect2(0, 11, 320, 1), BLACK, true)
 	for index: int in range(MENU_LABELS.size()):
 		# O item 22 habilita Dossiers; a barra sempre teve os quatro rótulos.
 		_draw_menu_label(
-			MENU_LABELS[index],
+			_menu_label(index),
 			MENU_X[index],
 			true,
 			menu_open == MENU_IDS[index]
 		)
+
+
+## Rótulo da barra. Options vem de `options_strings.json` (G6); os demais
+## continuam os rótulos fixos do shell.
+func _menu_label(index: int) -> String:
+	if index < 0 or index >= MENU_LABELS.size():
+		return ""
+	if MENU_IDS[index] == OPTIONS_MENU_ID:
+		return _options_string("options")
+	return MENU_LABELS[index]
 
 
 func _draw_menu_label(text: String, x: int, enabled: bool, active: bool) -> void:
@@ -2473,7 +4344,7 @@ func _draw_menu() -> void:
 	var inner: Rect2 = Rect2(
 		rect.position + Vector2(1, 1), rect.size - Vector2(2, 2)
 	)
-	draw_rect(inner, WHITE, true)
+	draw_rect(inner, MENU_SURFACE, true)
 	var items: Array = _menu_items(menu_open)
 	var accent: bool = menu_open != "dossiers"
 	for index: int in range(items.size()):
@@ -2484,8 +4355,22 @@ func _draw_menu() -> void:
 			float(MENU_ITEM_STEP)
 		)
 		var focused: bool = index == menu_index
+		var row_color: Color = WHITE if focused else BLACK
 		if focused:
 			draw_rect(row, BLACK, true)
+		# Options > Sound: o check 0x80 aparece só com o som ligado (probe35).
+		if (
+			menu_open == OPTIONS_MENU_ID
+			and index == 0
+			and sound_enabled
+			and _body_font != null
+		):
+			_body_font.draw_text(
+				self,
+				Vector2(rect.position.x + 2, row.position.y + 1),
+				String.chr(CHECK_GLYPH),
+				row_color
+			)
 		_draw_menu_item(
 			str(items[index]),
 			rect.position.x + float(MENU_TEXT_INSET),
@@ -2518,11 +4403,15 @@ func _draw_menu_item(
 	var first: String = text.substr(0, 1)
 	var rest: String = text.substr(1)
 	_body_font.draw_text(self, Vector2(x, float(top)), first, accent_color)
-	_body_font.draw_text(self, Vector2(x + 1.0, float(top)), first, accent_color)
+	# A captura (`probe35/01_title_options`) mostra o acelerador com 8 px de
+	# sublinhado, começando 1 px à esquerda do glifo (o `step` do `body` é 7).
 	var step: int = _body_font.advance_of_char(first)
-	draw_rect(Rect2(x, float(top + 8), float(maxi(step - 1, 1)), 1.0), accent_color, true)
+	draw_rect(
+		Rect2(x - 1.0, float(top + 8), float(step + 1), 1.0),
+		accent_color,
+		true
+	)
 	_body_font.draw_text(self, Vector2(x + float(step), float(top)), rest, color)
-	_body_font.draw_text(self, Vector2(x + float(step) + 1.0, float(top)), rest, color)
 
 
 func _draw_text(text: String, position: Vector2, font_size: int, color: Color) -> void:
@@ -2568,6 +4457,15 @@ func _center_body_line_color(
 func _body_font_top(text: String, position: Vector2, color: Color) -> void:
 	if _body_font != null:
 		_body_font.draw_text(self, position, text, color)
+	else:
+		_draw_text(text, position + Vector2(0, 7), 7, color)
+
+
+## Texto da fonte `narrow` com o topo da caixa do glifo em `position`. Os
+## valores do dossiê usam esta fonte; os rótulos usam `body`.
+func _narrow_font_top(text: String, position: Vector2, color: Color) -> void:
+	if _narrow_font != null:
+		_narrow_font.draw_text(self, position, text, color)
 	else:
 		_draw_text(text, position + Vector2(0, 7), 7, color)
 
@@ -2686,3 +4584,27 @@ func _touch_label_at(key_rect: Rect2) -> String:
 
 func _string(key: String) -> String:
 	return str(_strings.get(key, ""))
+
+
+## Texto do Options/Joystick. O pack 1990 traz `options_strings.json`; quando
+## ele falta (pack antigo), o shell usa o mesmo texto do EXE como fallback.
+func _options_string(key: String) -> String:
+	var value: String = str(_options_strings.get(key, ""))
+	if not value.is_empty():
+		return value
+	match key:
+		"options":
+			return OPTIONS_LABEL_FALLBACK
+		"sound":
+			return OPTIONS_SOUND_FALLBACK
+		"joystick":
+			return OPTIONS_JOYSTICK_FALLBACK
+		"joystick_error":
+			return JOYSTICK_ERROR_FALLBACK
+		"ok":
+			return JOYSTICK_OK_FALLBACK
+	return ""
+
+
+func _about_string(key: String) -> String:
+	return str(_about_strings.get(key, ""))

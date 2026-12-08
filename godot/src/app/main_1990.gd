@@ -7,7 +7,9 @@ extends Control
 const ScreenScalerScript = preload("res://src/app/screen_scaler.gd")
 const AppPathsScript = preload("res://src/app/app_paths.gd")
 const ResourcePack1990Script = preload("res://src/assets/resource_pack_1990.gd")
+const SoundBoardScript = preload("res://src/app/sound_board.gd")
 const BASE_SIZE: Vector2i = Vector2i(320, 200)
+const MENU_SCENE: String = "res://src/app/boot_menu.tscn"
 
 @onready var _game_viewport: SubViewport = %GameViewport
 @onready var _screen_texture: TextureRect = %ScreenTexture
@@ -15,6 +17,7 @@ const BASE_SIZE: Vector2i = Vector2i(320, 200)
 @onready var _game_screen: Control = %GameScreen
 
 var _pack: ResourcePack1990Script = null
+var _sound: SoundBoardScript = null
 var _game_active: bool = false
 
 
@@ -38,9 +41,30 @@ func _load_game() -> void:
 			push_warning("pacote 1990: %s" % message)
 		return
 	var setup_ok: bool = bool(_game_screen.call("setup", _pack))
+	if setup_ok:
+		# O `setup()` abre no título (contrato dos testes); a entrada normal do
+		# app passa pelo splash/ intro, que qualquer tecla/clique pula.
+		_game_screen.call("start_intro")
+		_attach_sound_board()
 	_game_active = setup_ok
 	_game_screen.visible = setup_ok
 	_placeholder.visible = not setup_ok
+
+
+## O `SoundBoard` 1990 é criado aqui, como no `game_screen.gd` do 1986: o shell
+## da cena não instancia áudio (testes/snapshots ficam mudos). Sem o pack de
+## áudio, o board fica vazio e o menu Options só alterna o flag visual.
+func _attach_sound_board() -> void:
+	if _sound == null:
+		_sound = SoundBoardScript.new()
+		_sound.name = "SoundBoard"
+		add_child(_sound)
+		if not _sound.setup_1990():
+			push_warning(
+				"audio 1990 indisponivel (%s); Options segue sem reprodução"
+				% ", ".join(_sound.get_pack_errors())
+			)
+	_game_screen.call("set_sound_board", _sound)
 
 
 func _apply_layout() -> void:
@@ -58,6 +82,7 @@ func _input(event: InputEvent) -> void:
 		var key_event: InputEventKey = event as InputEventKey
 		if key_event.pressed and not key_event.echo and _game_active:
 			_game_screen.call("handle_key", key_event)
+			_consume_quit_request()
 	elif event is InputEventScreenTouch:
 		var touch_event: InputEventScreenTouch = event as InputEventScreenTouch
 		if touch_event.pressed:
@@ -66,6 +91,14 @@ func _input(event: InputEvent) -> void:
 		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT:
 			_forward_pointer(mouse_event.position, false)
+
+
+## Game > Quit: o original volta ao DOS; no app o equivalente é o menu inicial
+## (a política de navegação do port). A cena 1990 pede a troca com um flag e o
+## app, dono da cena, executa a troca.
+func _consume_quit_request() -> void:
+	if bool(_game_screen.call("consume_quit_request")):
+		get_tree().change_scene_to_file(MENU_SCENE)
 
 
 func _forward_pointer(screen_position: Vector2, is_real_touch: bool) -> void:
@@ -79,3 +112,4 @@ func _forward_pointer(screen_position: Vector2, is_real_touch: bool) -> void:
 		float(BASE_SIZE.y) / screen_rect.size.y
 	)
 	_game_screen.call("handle_touch", local, is_real_touch)
+	_consume_quit_request()

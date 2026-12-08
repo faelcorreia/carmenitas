@@ -46,12 +46,12 @@ técnicos ficam em `reference/` e `docs/rea-workflow.md`.
 |---|---|
 | Motor | Godot 4.7.2, GDScript tipado, núcleo determinístico sem dependência de tempo real. |
 | Versão 1986 (clássico) | Jogável de ponta a ponta: título, sign-on, caso, viagem, investigação, mandado, prisão e desfecho. É a referência de fidelidade e não pode regredir. |
-| Versão 1990 (enhanced) | Shell, sign-on, cidade, viagem, mandado e desfecho parcial. Ainda tem lacunas de captura e de fidelidade antes de fechar como modo completo. |
+| Versão 1990 (enhanced) | Shell com splash, intro (quadros 1600 do ladrão/trio e cartaz ACME 2200–2500), sign-on, cidade com os ícones 1004–1008 nos quatro botões, viagem, mandado, dossiês, menus Game (About/New/Save/Quit), Options (Sound/Joystick), retomada de save no sign-on (pergunta no papel, Yes restaura e apaga o save, No apaga e segue o caso novo; captura `probe43`, G8), desfecho com textos do EXE 1990 e geometria do timeout (papel/jaula 1630); sucesso/promoção/Carmen vêm da decompilação. A interação fina do G7 foi provada no DOSBox (foco inicial, setas de menu/popup, Left/Right do CRIME e roster com Ctrl-D). Os dados de caso 1990 usam o LCG de 32 bits, a lista alfabética de cidades, o grafo de viagem de `FBF6` e a ordem cidade→tesouro→suspeito, validados por dumps do debugger do DOSBox, e a ordem completa da pista (categoria com retry, fonte, atributo e papel) está ligada; o balão de fala longo (fórmula `146 - (6 + 10n)`) e o corpo fixo 1407 do grupo 1400 estão provados (G15); a trava do retry, o efeito de `F31E` em outros seeds e os draws do mandado (animação "Wait...") ainda são `[unk]`, e o 1986 continua no LCG16. O item 19 fechou o G10 para os ícones dos botões, o grupo 1600 e as fachadas ACME; as armas 1500 são da animação de perseguição (não da tela estática) e 1631/1632 e 2002–2005 seguem `[unk]`. É jogável de ponta a ponta; faltam a tabela de horas de viagem, a animação de perseguição/artes e os draws do mandado, documentados em `reference/1990/`; a aprovação fica para depois de fechar essas lacunas. |
 | Versão 1992 (deluxe) | Ainda não é um modo de jogo; aparece no menu como indisponível. |
 | Menu inicial | Implementado: menu DOS 320x200 em preto e vermelho, com as três versões. As hotkeys aparecem no rodapé e o 1992 fica indisponível. |
 | Dados externos | Os packs ficam em `data/1986/` e `data/1990/` ao lado do executável. O modo de desenvolvimento usa `godot/assets/generated*` como fallback. |
-| Testes Godot | 1173 passed, 0 failed no runner headless. A contagem muda conforme o projeto evolui. |
-| Testes Python | 89 OK nos testes das ferramentas. A contagem muda conforme o projeto evolui. |
+| Testes Godot | 1431 passed, 0 failed no runner headless. A contagem muda conforme o projeto evolui. |
+| Testes Python | 99 OK nos testes das ferramentas. A contagem muda conforme o projeto evolui. |
 | Release | CI pronto em `.github/workflows/release.yml` para Linux e Windows em binário único; a primeira release depende de uma tag `v*`. |
 | Hot swap | Pesquisa concluída em [docs/hot-swap.md](docs/hot-swap.md): o hot swap fiel entre as três versões é inviável. O menu inicial é a escolha. |
 

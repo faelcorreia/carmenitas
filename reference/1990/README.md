@@ -167,16 +167,16 @@ os 135 ids abaixo como PNGs em `resources/<id>.png.bin`, indexados em
 
 | Grupo | Ids | Conteúdo |
 | --- | --- | --- |
-| 1000 | 1001–1008 | mesa/impressora, monitor, mapa 300×107, 5 ícones 33×23 |
+| 1000 | 1001–1008 | mesa/impressora, monitor, mapa 300×107, 5 ícones de botão 33×23 (1004 HIDE, 1005 SEE, 1006 DEPART, 1007 ?, 1008 CRIME) |
 | 1100 | 1101–1136 | 36 retratos de testemunha 34×54 |
 | 1200 | 1201–1212 | 12 ícones de local 54×32 |
 | 1300 | 1301–1310 | 10 retratos de vilão 64×76 |
 | 1400 | 1401–1417 | corpos/poses do suspeito (48×32, 46×42, 46×41) |
-| 1500 | 1501–1509 | armas (44×47, 54×29, 60×16; 1508 é cru 6×1 1 bpp) |
-| 1600 | 1601–1632 | policiais, preso, jaula (48×49 … 124×121, 45×67) |
-| 2000 | 2001–2005 | logo 245×142 e reticências 15×20 |
+| 1500 | 1501–1509 | armas da animação de perseguição: machado 1501–1504, pistolas 1505–1508, faca 1509 (44×47, 54×29, 60×16; 1508 é cru 6×1 1 bpp) |
+| 1600 | 1601–1632 | 1601–1606 cenas de prisão, 1607–1611 trio de policiais, 1612–1619 ladrão, 1620–1629 policial, 1630 jaula e 1631/1632 preso (48×49 … 124×121, 45×67) |
+| 2000 | 2001–2005 | logo 245×142 e overlays 15×20 (2002–2005, uso `[unk]`; não são reticências) |
 | 2100 | 2101 | título 320×188 |
-| 2200–2500 | 2201, 2301, 2401, 2501 | 4 fachadas ACME 259×148 |
+| 2200–2500 | 2201, 2301, 2401, 2501 | 4 fachadas ACME 259×148 do cartaz da intro, escolhidas por `(segundos % 12)/3` |
 | 3000 | 3001 | moldura do Hall 258×150 |
 
 Os ids 10, 11 e 12 são texto Huffman (perguntas de promoção e respostas);
@@ -229,3 +229,230 @@ atributo em 5 grupos (hobby/hair/feature/vehicle/food; offsets
 `clue_strings.json` (`counts.clue_strings = 100`) e o loader expõe
 `has_clue_strings()`/`get_clue_strings()`. A composição e o golden da captura
 estão em `reference/1990/ui-layout.md` §3.7 e no item 20 do `BACKLOG.md`.
+
+### 5.7 About e Game > New (`about_strings.json`, G5)
+
+O bloco de créditos do About fica em `0x1974C..0x19847`: os cinco rótulos
+(`Design:`, `Programming:`, `Graphic Artists:`, `Music & Sound:`,
+`Product Manager:`), os cinco valores (nomes separados por CR quando há dois)
+e o bloco título/versão/copyright (`0x197FA`, `0x19821`, `0x19834`; o `ø` de
+Brøderbund é o glifo `0x7F`). A pergunta do Game > New é `0x1BCCD`. O pack
+grava `about_strings.json` (`counts.about_strings = 14`) e o loader expõe
+`has_about_strings()`/`get_about_strings()`/`find_about_string(key)`. A
+geometria do diálogo e o 102 bytes do Save estão em
+`reference/1990/ui-layout.md` §3.14.
+
+### 5.7.1 Retomada de save (`resume_strings.json`, G8/item 20)
+
+A pergunta de retomada é uma única string NUL-terminada em `0x1B6D7`:
+"Do you wish to resume your saved game (if not, it will be erased)?\r(Y/N) ".
+O `(Y/N)` fica no offset `0x1B71A` da mesma string; o aviso de falha está em
+`0x1B722` ("Sorry, it was not possible to resume your saved game."). O pack
+grava `resume_strings.json` (`counts.resume_strings = 3`) com a pergunta já
+separada do sufixo, e o loader expõe `has_resume_strings()`/
+`get_resume_strings()`/`find_resume_string(key)`. A captura `probe43` prova o
+fluxo no papel do sign-on (quebra 98 px, `x=24`, passo 10, última linha em
+`y=138`), os botões Yes/No e os ramos: Yes retoma o caso e apaga o save; No
+apaga e imprime o `*** FLASH ***` do caso novo; save ausente ainda pergunta e
+Yes imprime o "Sorry...". A geometria e o que ficou `[unk]` estão em
+`reference/1990/ui-layout.md` §3.3/§7 (G8).
+
+### 5.8 Options: Sound e Joystick (`options_strings.json`, G6)
+
+O bloco de menu em `0x1B1F1` codifica cada item como
+`/<letra><scancode><rótulo>` (o scancode é o do teclado PC; `!<glifo>`
+acrescenta um prefixo, e o `\x80` de `Sound` é o check da fonte `body`). O
+pack não guarda os bytes de controle: `tools/build_resource_pack_1990.py` lê
+os rótulos visíveis em `0x1B224` (`Options`), `0x1B231` (`Sound`) e `0x1B23A`
+(`Joystick`, depois de `/J$`), a mensagem em `0x1AA6D` e o `Ok` em `0x1AA5E`,
+e grava `options_strings.json` (`counts.options_strings = 5`). O loader expõe
+`has_options_strings()`/`get_options_strings()`/`find_options_string(key)`.
+A geometria do check, o estado ligado por padrão, a ausência de persistência e
+o diálogo do Joystick estão em `reference/1990/ui-layout.md` §3.15/§7 (G6).
+
+### 5.9 Desfecho e epílogo (`outcome_strings.json`, G3)
+
+O bloco do epílogo é ASCII/NUL contíguo em `0x1B894..0x1BD2E`: o cabeçalho
+"Message from Interpol:", "Bad news...", o texto do timeout, a manchete da
+perseguição ("There goes\rthe suspect!"), os ramos sem mandado/suspeito errado,
+o sucesso (polícia/tesouro/agradecimento/registro/promoção/rank/contador) e
+Carmen/Hall, além das palavras `One..Ten` em `0x1BCEC..0x1BD19` usadas pelo
+contador de promoções. O pack grava `outcome_strings.json`
+(`counts.outcome_strings = 35`) e o loader expõe
+`has_outcome_strings()`/`get_outcome_strings()`/`find_outcome_string(key)`.
+A ordem dos blocos, as pausas de 2 s/1 s, o papel/jaula e o que ficou `[unk]`
+estão em `reference/1990/ui-layout.md` §3.13 e §7 (G3). A progressão de rank
+1990 é a tabela de seis `u16` em `0x1B3CC` = `[0,1,5,12,20,30]`, lida por
+`FUN_1000_0e3c`; o pack grava `rank_thresholds.json`
+(`counts.rank_thresholds = 6`) e o loader expõe `has_rank_thresholds()`/
+`get_rank_thresholds()`. O port expande a tabela em `rank_levels` por caso
+(Rookie 0, Sleuth 1, Private Eye 5, Investigator 12, Ace 20), sem reusar a
+tabela per-caso do 1986.
+
+### 5.10 Atributos do caso (`attribute_thresholds.json`)
+
+A tabela de probabilidade de atributo da testemunha está em `0x1BD9E`, em
+**12 linhas de 5 bytes** (categoria/local 1..12 x atributo hobby, hair,
+feature, vehicle, food). O código a lê em `FUN_1000_2B42` (`0x12C88`) como
+`byte[DS:0x26A9 + 5*categoria + atributo]`, com `categoria` 1-based; com o DS
+base `0x196F0`, a primeira célula lida (categoria 1, atributo 0) é
+`0x1BD9E`, logo depois dos cinco bytes finais da string ` him ` do bloco de
+pronomes (`0x1BD99..0x1BD9D`). As 60 células usadas vão de `0x1BD9E` a
+`0x1BDD9`, são múltiplos de 8 em `0..64` e, transpostas, reproduzem **célula a
+célula** a tabela 1986
+`clue_tables.attribute_thresholds` (5x12). O pack grava
+`attribute_thresholds.json` (`counts.attribute_thresholds = 12`,
+`rows = 12`, `columns = 5`) e o loader expõe
+`has_attribute_thresholds()`/`get_attribute_thresholds()`.
+`GameScreen1990.extend_program_1990` transpõe a tabela para o layout
+attribute-major do motor; se a forma não for 12x5 ou algum valor sair de
+`0..64`/múltiplo de 8, a ponte mantém a tabela 1986. O caminho 1986, o
+`program.json` e os goldens não mudam.
+
+### 5.11 RNG e ordem dos sorteios do caso 1990
+
+O 1990 usa um **LCG de 32 bits**, não o LCG16 do 1986:
+
+```
+state = (state * 0x343FD + 0x269EC3) & 0xFFFFFFFF
+draw  = ((state >> 16) & 0xFFFF) % (max + 1)      # 0..max
+```
+
+O estado fica em `DS:0x3494` (palavra baixa) e `DS:0x3496` (alta);
+`FUN_1000_3FE9` (`0x1356:0x0A89`, linear `0x13FE9`) multiplica por `0x343FD`
+com `FUN_1000_5510`, soma `0x269EC3` e divide a palavra alta por `max+1` em
+`FUN_1000_5544`. O 1986 usa `ror16((state + 0x9248), 3)`
+(`reference/f11-vectors.md` §1); os dois geradores têm larguras e sequências
+diferentes e um estado não é conversível no outro.
+
+**Sorteio de atributo** (dentro de `FUN_1000_2B42`, `0x12C63..0x12D2A`):
+`rng(4)` escolhe o atributo inicial; até cinco tentativas usam
+`rng(255) <= threshold[categoria][atributo]` e avançam o atributo em anel; a
+frase do valor do suspeito sai de `rng(n-1)`. Essa ordem e esses intervalos
+são os mesmos de `_attribute_clue` no motor 1986; só o RNG concreto difere.
+
+**Início do caso** (draws diretos provados):
+- `0x1181D`: cidade, `rng(0x36AA-1)` sobre a lista circular (com as 30
+  cidades, `rng(29)`; índice direto 0..29, não `(draw+1)%30` como no 1986);
+- `0x11870`: tesouro, `rng(count-1)` sobre os itens da cidade escolhida;
+- `0x11C14`: suspeito, `rng(8)+1` (1..9, sem Carmen), quando o campo da
+  cidade em `0x3A7C` é `< 0x1D`.
+
+**Dumps do DOSBox (debugger interno).** Dois dumps foram obtidos com o
+debugger (`Alt+Pause`), via `MEMDUMPBIN DS:0000 ffff`, depois do init:
+`build/1990/ui/dbg/run1` e `run2` (ignorados). Em ambos `0x36AA = 30` e a
+lista `0x36AC` tem 30 nós na **ordem alfabética do pack** (Athens..Tokyo,
+índices 0..29). A simulação do LCG32 com o algoritmo de `0xFBF6` reproduz a
+adjacência exata e o estado final:
+
+| Dump | Estado inicial (`0x36A6/0x36A8`) | Draws | Estado final (`0x3494/0x3496`) |
+|---|---|---|---|
+| run1 | `0x0EDAC6` | 67 | `0x565BB9B3` |
+| run2 | `0x0EE26E` | 70 | `0x47B0DEDC` |
+
+No run2, depois do grafo o RNG vai para `0x1A78C436` com cidade 20 (Paris) e
+tesouro 2 (terceiro item), exatamente como o dump. Isso prova a lista, o
+grafo, o LCG32 e a ordem cidade -> tesouro. Os vetores estão em
+`godot/tests/run_tests.gd` (`GRAPH_1990_A/B`).
+
+O port 1990 agora usa `lcg32_1990.gd`, `TravelGraphScript.build_1990` e a
+ordem 1990 em `GameFlow._draw_case`; o caminho 1986 continua no LCG16 e na
+ordem antiga. O §5.12 lista o que ainda não foi ligado (pista e mandado).
+
+### 5.12 G14: semente, lista de cidades, grafo, pista e relógio
+
+**Semente (provada).** `FUN_1000_0117` (`0x10138`) chama
+`FUN_1000_5432(0,0x3494)`; essa função (`0x15432`) executa `INT 1A AH=0` em
+`0x1543C` e grava `DX` e `CX` direto em `DS:0x3494/0x3496`. Não há mistura
+com o relógio: o estado inicial é o contador de ticks do BIOS. A semente do
+DOSBox não é observável sem dump de memória ou hook de `INT 1A`; o port usa
+`SESSION_SEED` como escolha determinística, sem afirmar paridade.
+
+**Lista circular de cidades (provada e implementada).** `0x108C6..0x10947`
+monta `0x36AC` como lista circular de 30 nós de `0x26` bytes; o nome fica em
+`+6` e casa com `CITIES.DAT` registro `cidade*100+0`, payload `+5`. Os dois
+dumps mostram `0x36AA = 30` e a ordem Athens..Tokyo, igual ao `cities.json`
+(id 100..129). O draw da cidade é o índice direto 0..29.
+
+**Grafo de viagem (provado e implementado).** `FUN_0000_FBF6` (`0xFBF6`)
+guarda o estado do RNG em `0x36A6/0x36A8`, zera o grau e, para nível 1..4,
+tenta dar até quatro vizinhos a cada nó com `rng(0x36AA)` (0..30). O nó
+escolhido anda `draw` passos a partir da própria cidade e a aresta é aceita
+se o candidato tem grau livre e não está a até 4 saltos. A simulação sem o
+`FUN_0000_F31E` reproduziu **as duas adjacências e os dois estados finais**
+dos dumps; `F31E` (posicionamento de linhas no mapa 300x107) não rejeitou
+nenhuma aresta nesses seeds. `TravelGraphScript.build_1990` implementa esse
+algoritmo; se um dia um seed divergir, o primeiro suspeito é `F31E`.
+
+**Pista da testemunha (provada e implementada).** Em `FUN_1000_2B42`
+(`0x12B42`), para cada uma das três pistas:
+1. `rng(3)` em `0x12DC0` escolhe o deslocamento; a categoria é
+   `pista*4 + rng + 1` (grupos 1-3, 5-7, 9-11; 4/8/12 não aparecem). A
+   categoria precisa existir **nas duas** listas (`piVar1` = cidade do
+   suspeito, `piVar2` = cidade atual); se não existir, o original **repete o
+   `rng(3)`** até achar (laço externo de `0x12B42`);
+2. se a cidade atual é a do suspeito: `rng(at_suspect_count-1)+1`
+   (`0x12D5C`); se é a anterior: `rng(7)+1` para o prefixo (`0x12BCA`) e
+   `rng(city_phrase_count-1)+1` para a frase (`0x12C24`); senão **não há
+   draw** — a resposta genérica é indexada pela categoria (`0x12D54`);
+3. atributo: `rng(4)` (`0x12C63`), até cinco tentativas
+   `rng(255) <= threshold` (`0x12C76`) e `rng(phrase_count-1)+1` para a
+   frase (`0x12CC9`);
+4. por último `rng(2)` em `0x12DA0` escolhe a variante do papel; o índice
+   1-based é `categoria*3 - rng(2)`.
+
+O `CaseEngine` liga essa ordem quando `case_style == "1990"`; o retry da
+categoria consome os draws extras como o original. O laço do original não tem
+contador de tentativas; o port usa uma trava de 256 (segurança contra a
+categoria que não existe nas duas listas) e registra o caso como `[unk]`.
+Com os dados do pack, o único par sem interseção em um grupo é Bamako (102) x
+Montreal (114) no grupo 5-7, e a falha cai no slot do meio: o resultado real é
+**1 pista**, não 2. Não há par real de 2 pistas neste pack; a UI e o fluxo
+foram ajustados para 1..3 e testados com uma lista sintética de 2.
+
+**Relógio e movimento (provados).** `FUN_1000_3AC6` (`0x13AC6`) avança a hora
+`0x19EA` e o dia `0x19E8`, **sem RNG**; a pausa noturna é `hora < 8` ou
+`hora >= 23` (+9 h, `0x13B69/0x13B70`) e o timeout é `dia >= 6 && hora >= 17`
+(`0x13BA5/0x13BAC`). O 1986 usa `hora >= 22` ou `< 7` e domingo 17h. O
+movimento do suspeito em `0xEA0E` faz `rng(neighbors-1)` e **repete o draw**
+enquanto cai na cidade anterior (`0xEA28..0xEA4E`), diferente do 1986, que
+avança o anel sem novo draw. Na primeira investigação na cidade do suspeito
+(`0x1312F`), o original sorteia o esconderijo com `rng(2)+1` e guarda em
+`0x265A`; o port faz o mesmo em `investigate` com `hideout_location`. Em um
+caso com menos de 3 pistas, o local sorteado pode não estar na lista exibida;
+esse caso continua `[unk]`.
+
+**Mandado (parcial, `[unk]`).** `FUN_0000_E001` (`0xE001`) varre os 10
+suspeitos e, **em todo COMPUTE**, imprime "Wait..." (`0x1793`) e entra no laço
+de animação que consome `rng(4)` (`0xE09A`) e `rng(0xF)` (`0xE0AE`) por
+quadro até uma tecla (`FUN_0000_5C47`). Não é um draw condicionado ao
+"nenhum match": é o tempo que o jogador deixa a animação rodar. O número de
+quadros (e de draws) depende de tempo real/tecla, então o núcleo
+determinístico não consome esses draws; o port mantém o COMPUTE sem eles e o
+ponto fica `[unk]` até existir uma regra de animação determinística.
+
+**Como os dumps foram obtidos (debugger do DOSBox).** O `dosbox` do pacote
+não traz a tabela de comandos do debugger; foi compilado um 0.74-3 com
+`./configure --enable-debug` (a única correção foi trocar `win->_begy` por
+`getbegy(win)` em `src/debug/debug_gui.cpp`). O debugger desenha em curses no
+**terminal/PTY** do processo, não na janela SDL. O probe sobe o DOSBox no
+Xvfb `:96`, espera o caso, envia `Alt+Pause`, e digita no PTY:
+
+```
+MEMDUMPBIN 1b11:0000 ffff
+RUN
+```
+
+`MEMDUMPBIN` grava `MEMDUMP.BIN` no diretório de trabalho do processo. O
+segmento de dados no dump é `DS=0x1B11` (carga `0x1A2` + `0x196F`); a lista
+`0x36AC`, o RNG `0x3494` e o grafo ficam nesse dump. Os arquivos ficam em
+`build/1990/ui/dbg/run1` e `run2` (ignorados). O `MEMDUMP.BIN` do run1/run2
+tem 65535 bytes (`ffff`); para 64 KiB exatos, usar `10000`.
+
+**Decisão.** O caminho 1990 usa o **LCG32**, a **lista alfabética**, o
+**grafo de `0xFBF6`**, a ordem **cidade -> tesouro -> suspeito**, a **ordem
+da pista** (categoria/fonte/atributo/papel, com retry), o movimento com
+redraw e a pausa noturna `<8`/`>=23`; o 1986 permanece no LCG16 e na ordem
+antiga. `[unk]` restante: a trava de 256 do retry (o original não tem
+contador), o efeito exato de `0xF31E` em seeds não amostrados e os draws do
+mandado, que dependem do tempo da animação "Wait..." (`0xE001`).

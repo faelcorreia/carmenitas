@@ -8,6 +8,7 @@ extends RefCounted
 
 const RngBaseScript = preload("res://src/core/rng_base.gd")
 const RngFactoryScript = preload("res://src/core/rng_factory.gd")
+const Lcg32Script = preload("res://src/core/lcg32_1990.gd")
 const ClockScript = preload("res://src/core/game_clock.gd")
 const CaseFileScript = preload("res://src/core/case_file.gd")
 const EngineScript = preload("res://src/core/case_engine.gd")
@@ -100,6 +101,12 @@ var map_message: String = ""
 var outcome_pages: Array[String] = []
 var outcome_page_index: int = 0
 var outcome_stage: int = OUTCOME_STAGE_COUNT
+## 1990: o epílogo é um transcript contínuo no papel (blocos impressos com
+## pausa), não páginas avançadas por tecla. `outcome_style = "1990"` só é
+## ligado pela ponte do pack; o 1986 continua com `outcome_pages`.
+var outcome_style: String = ""
+var outcome_blocks_1990: Array[Dictionary] = []
+var outcome_prompt_ready: bool = false
 
 var _rng: RngBaseScript = null
 var _strings: Dictionary = {}
@@ -121,10 +128,15 @@ var _save_store: SaveStoreScript = null
 ## configuração só vale para a próxima sessão; o caso em andamento mantém o
 ## gerador com que começou.
 var rng_mode: String = RngFactoryScript.MODE_CLASSIC
+## `1986` (LCG16 e ordem cidade -> suspeito -> tesouro) ou `1990` (LCG32,
+## grafo de 0xFBF6 e ordem cidade -> tesouro -> suspeito). Vem do programa;
+## o caminho 1990 e' o unico que define `case_style`.
+var case_style: String = "1986"
 
 
 func configure(program_data: Dictionary) -> void:
 	_program_data = program_data
+	case_style = str(program_data.get("case_style", "1986"))
 	_strings = _dictionary(program_data, "strings")
 	_ranks = _array(program_data, "ranks")
 	_rank_levels = _array(program_data, "rank_levels")
@@ -132,6 +144,7 @@ func configure(program_data: Dictionary) -> void:
 	_day_names = _array(program_data, "day_names")
 	_time_am = str(program_data.get("time_am", " a.m."))
 	_time_pm = str(program_data.get("time_pm", " p.m."))
+	outcome_style = str(program_data.get("outcome_style", ""))
 
 
 ## Dados de todas as cidades (JSON) usados pelo loop de caso.
@@ -176,12 +189,18 @@ func start(case_seed: int, cities: Array, p_rng_mode: String = RngFactoryScript.
 	map_message = ""
 	outcome_pages.clear()
 	outcome_page_index = 0
+	outcome_blocks_1990.clear()
+	outcome_prompt_ready = false
 	_outcome_applied = false
-	_rng = RngFactoryScript.create(rng_mode, seed)
+	if _is_case_1990():
+		_rng = Lcg32Script.new(seed)
+		_adjacency = TravelGraphScript.build_1990(_rng, cities.size())
+	else:
+		_rng = RngFactoryScript.create(rng_mode, seed)
+		# 0x10a7c: grafo da sessao construido antes do sign-on.
+		_adjacency = TravelGraphScript.build(_rng, cities.size())
 	clock = ClockScript.new()
 	clock.advance_minutes(START_MINUTES)
-	# 0x10a7c: grafo da sessao construido antes do sign-on.
-	_adjacency = TravelGraphScript.build(_rng, cities.size())
 	return _draw_case()
 
 
@@ -543,6 +562,19 @@ func roster_delete_apply() -> bool:
 	return true
 
 
+## Item 16 (G7): remove o registro `index` (0-based) da lista do roster 1990.
+## O 1990 não usa o menu F9 do 1986: Ctrl-D (ou o botão Delete) apaga a linha
+## selecionada e grava o perfil na hora (`probe39/r09_ctrl_d`,
+## `probe39/r12_delete_click`, `probe40/r13_ctrl_d`). O caminho 1986 continua
+## em `roster_delete_apply` e não passa por aqui.
+func roster_remove_at(index: int) -> bool:
+	if index < 0 or index >= get_roster_delete_count():
+		return false
+	roster.remove_at(index)
+	_persist_profile(true)
+	return true
+
+
 func get_outcome_page_text() -> String:
 	if state != State.CITY or screen != Screen.OUTCOME:
 		return ""
@@ -564,6 +596,39 @@ func get_outcome_stage() -> int:
 ## prisão no original (`case_failed_timeout`, 0x11314), então não mostra.
 func outcome_arrest_shown() -> bool:
 	return engine != null and engine.outcome != EngineScript.Outcome.TIMEOUT
+
+
+## O epílogo 1990 é contínuo no papel e usa os blocos extraídos do EXE. O
+## caminho 1986 continua com `outcome_pages`/`OUTCOME_PAGE_ROSTER`.
+func outcome_is_1990() -> bool:
+	return outcome_style == "1990" and not outcome_blocks_1990.is_empty()
+
+
+func get_outcome_1990_blocks() -> Array[Dictionary]:
+	return outcome_blocks_1990
+
+
+func get_outcome_1990_transcript() -> String:
+	if outcome_pages.is_empty():
+		return ""
+	return outcome_pages[0]
+
+
+func is_outcome_prompt_ready() -> bool:
+	return outcome_prompt_ready
+
+
+## Chamado pelo `GameScreen1990` quando o papel termina de imprimir o
+## transcript. A pergunta do próximo caso aparece no mesmo papel e o fluxo
+## entra em `NEXT_CASE`, onde o Yes/No já existe.
+func finish_outcome_printing() -> bool:
+	if state != State.CITY or screen != Screen.OUTCOME:
+		return false
+	if not outcome_is_1990():
+		return false
+	outcome_prompt_ready = true
+	screen = Screen.NEXT_CASE
+	return true
 
 
 ## F28: páginas que ainda estão no papel do epílogo, da última limpeza (o
@@ -853,6 +918,10 @@ func get_warrant_summary() -> String:
 func outcome_advance() -> bool:
 	if state != State.CITY or screen != Screen.OUTCOME:
 		return false
+	# O 1990 imprime sozinho e entra em NEXT_CASE quando o papel termina; as
+	# etapas arrest/chase/jail são do caminho 1986.
+	if outcome_is_1990():
+		return false
 	if outcome_stage < OUTCOME_STAGE_COUNT:
 		outcome_stage += 1
 		return true
@@ -883,6 +952,11 @@ func next_case_answer(yes: bool) -> bool:
 		return false
 	pages.clear()
 	page_index = 0
+	outcome_pages.clear()
+	outcome_page_index = 0
+	outcome_blocks_1990.clear()
+	outcome_prompt_ready = false
+	_outcome_applied = false
 	state = State.ASSIGNMENT
 	screen = Screen.CITY_MENU
 	_autosave_profile()
@@ -906,6 +980,8 @@ func return_to_title() -> void:
 	screen = Screen.CITY_MENU
 	outcome_pages.clear()
 	outcome_page_index = 0
+	outcome_blocks_1990.clear()
+	outcome_prompt_ready = false
 	_outcome_applied = false
 	sign_on_paper.clear()
 	sign_on_waiting_key = false
@@ -947,6 +1023,28 @@ func has_saved_case() -> bool:
 	_save_store.clear_errors()
 	var profile: Dictionary = _save_store.load_profile()
 	return typeof(profile.get("current_case", null)) == TYPE_DICTIONARY
+
+
+## Nome do detetive gravado no caso salvo; "" quando não há caso. O original
+## liga o save ao registro do roster (`ACME.DAT`), então o shell só pergunta a
+## retomada quando o nome digitado é o dono do caso salvo (item 20).
+func saved_case_detective_name() -> String:
+	if _save_store == null:
+		return ""
+	_save_store.clear_errors()
+	var profile: Dictionary = _save_store.load_profile()
+	var case_value: Variant = profile.get("current_case", null)
+	if typeof(case_value) != TYPE_DICTIONARY:
+		return ""
+	return str((case_value as Dictionary).get("detective_name", ""))
+
+
+## Apaga só o caso salvo (o equivalente ao `GAME%d.SA` do original), mantendo
+## roster e Hall no perfil 1990.
+func clear_saved_case() -> bool:
+	if _save_store == null:
+		return false
+	return _save_store.save_profile(roster, hall_of_fame, null)
 
 
 ## Grava roster, HALLFAME e o caso atual se houver um caso em andamento.
@@ -1058,9 +1156,13 @@ func restore_from_save(data: Dictionary, cities: Array) -> bool:
 	var restored_mode: String = RngFactoryScript.normalize_mode(
 		data.get("rng_mode", RngFactoryScript.MODE_CLASSIC)
 	)
-	var restored_rng: RngBaseScript = RngFactoryScript.create(
-		restored_mode, int(data.get("seed", DEFAULT_SEED))
-	)
+	var restored_rng: RngBaseScript
+	if _is_case_1990():
+		restored_rng = Lcg32Script.new(int(data.get("seed", DEFAULT_SEED)))
+	else:
+		restored_rng = RngFactoryScript.create(
+			restored_mode, int(data.get("seed", DEFAULT_SEED))
+		)
 	if data.has("flow_rng_state"):
 		if not restored_rng.set_state(int(data.get("flow_rng_state", 0))):
 			return false
@@ -1101,10 +1203,20 @@ func restore_from_save(data: Dictionary, cities: Array) -> bool:
 	outcome_stage = OUTCOME_STAGE_COUNT
 	pages = _string_array(restored_pages)
 	outcome_pages = _string_array(restored_outcomes)
+	outcome_blocks_1990.clear()
+	outcome_prompt_ready = (
+		outcome_style == "1990"
+		and screen == Screen.NEXT_CASE
+		and not outcome_pages.is_empty()
+	)
 	clock = restored_clock
 	_rng = restored_rng
 	_adjacency = restored_adjacency
 	engine = restored_engine
+	if outcome_style == "1990" and engine != null and not outcome_pages.is_empty():
+		outcome_blocks_1990 = build_outcome_1990_blocks(
+			engine.outcome, _strings, _outcome_context_1990()
+		)
 	if engine != null:
 		engine.rng = _rng
 		# O motor e a autoridade da cidade atual. Saves antigos feitos depois de
@@ -1200,11 +1312,18 @@ func _name_in_hall_of_fame(name_value: String) -> bool:
 
 
 ## Cidade, suspeito (sem Carmen) e tesouro; depois o checkpoint do caso.
-## 0x10c64-0x10c76: a cidade e o no (draw + 1) da lista ciclica.
+## 1986 (`0x10c64-0x10c76`): cidade = no `(draw + 1) % n`, depois suspeito e
+## tesouro. 1990: a cidade e' o indice direto 0..n-1 (`0x1181D`), o tesouro vem
+## antes (`0x11870`) e o suspeito depois (`0x11C14`, `rng(8)+1`).
 func _draw_case() -> bool:
 	if _rng == null or _cities.is_empty() or _suspects.size() < 2:
 		return false
-	var city_index: int = (_rng.next_int(0, _cities.size() - 1) + 1) % _cities.size()
+	var is_1990: bool = _is_case_1990()
+	var city_index: int
+	if is_1990:
+		city_index = _rng.next_int(0, _cities.size() - 1)
+	else:
+		city_index = (_rng.next_int(0, _cities.size() - 1) + 1) % _cities.size()
 	var city_value: Variant = _cities[city_index]
 	if typeof(city_value) != TYPE_DICTIONARY:
 		return false
@@ -1212,25 +1331,25 @@ func _draw_case() -> bool:
 	city_stem = str(city.get("stem", ""))
 	city_name = str(city.get("name", city_stem))
 
-	suspect_index = 1 + _rng.next_int(0, _suspects.size() - 2)
+	var city_data: Dictionary = {}
+	var city_data_value: Variant = _city_data_map.get(city_stem, {})
+	if typeof(city_data_value) == TYPE_DICTIONARY:
+		city_data = city_data_value as Dictionary
+	var items: Array = _array(city_data, "items")
+
+	item_name = ""
+	if is_1990:
+		item_name = _draw_item_name(items)
+		suspect_index = 1 + _rng.next_int(0, _suspects.size() - 2)
+	else:
+		suspect_index = 1 + _rng.next_int(0, _suspects.size() - 2)
+		item_name = _draw_item_name(items)
 	var suspect_value: Variant = _suspects[suspect_index]
 	if typeof(suspect_value) != TYPE_DICTIONARY:
 		return false
 	var suspect: Dictionary = suspect_value as Dictionary
 	suspect_name = str(suspect.get("name", ""))
 	suspect_sex = int(suspect.get("sex", 1))
-
-	item_name = ""
-	var city_data: Dictionary = {}
-	var city_data_value: Variant = _city_data_map.get(city_stem, {})
-	if typeof(city_data_value) == TYPE_DICTIONARY:
-		city_data = city_data_value as Dictionary
-	var items: Array = _array(city_data, "items")
-	if not items.is_empty():
-		item_name = str(items[_rng.next_int(0, items.size() - 1)])
-	else:
-		# O registro original tem 3 tesouros; preserva o consumo do draw.
-		_rng.next_int(0, 2)
 
 	seed = _rng.get_state()
 	case_file = CaseFileScript.new(case_number, seed, StringName(city_stem))
@@ -1240,6 +1359,18 @@ func _draw_case() -> bool:
 	for index: int in range(mini(attributes.size(), 5)):
 		case_file.suspect_attributes[index + 1] = int(attributes[index])
 	return true
+
+
+func _is_case_1990() -> bool:
+	return case_style == "1990"
+
+
+## Um draw no tesouro; sem itens, preserva o consumo do registro de 3.
+func _draw_item_name(items: Array) -> String:
+	if not items.is_empty():
+		return str(items[_rng.next_int(0, items.size() - 1)])
+	_rng.next_int(0, 2)
+	return ""
 
 
 func _begin_case() -> void:
@@ -1259,11 +1390,16 @@ func _begin_case() -> void:
 	_outcome_applied = false
 	outcome_pages.clear()
 	outcome_page_index = 0
+	outcome_blocks_1990.clear()
+	outcome_prompt_ready = false
 	if _city_data_map.is_empty() or _cities.is_empty() or _program_data.is_empty():
 		return
 	if _adjacency.is_empty():
 		# Fallback apenas para documentos antigos sem grafo salvo.
-		_adjacency = TravelGraphScript.build(_rng, _cities.size())
+		if _is_case_1990():
+			_adjacency = TravelGraphScript.build_1990(_rng, _cities.size())
+		else:
+			_adjacency = TravelGraphScript.build(_rng, _cities.size())
 	var actual_suspect: int = 0 if _detective_solved >= CARMEN_SOLVED_THRESHOLD else suspect_index
 	var candidate: EngineScript = EngineScript.new()
 	if candidate.start_in_session(
@@ -1294,6 +1430,7 @@ func _sync_outcome() -> bool:
 		_apply_outcome()
 		_build_outcome_pages()
 		outcome_page_index = 0
+		outcome_prompt_ready = outcome_style != "1990"
 		outcome_stage = (
 			OUTCOME_STAGE_COUNT
 			if engine.outcome == EngineScript.Outcome.TIMEOUT
@@ -1324,7 +1461,17 @@ func _apply_outcome() -> void:
 
 func _build_outcome_pages() -> void:
 	outcome_pages.clear()
+	outcome_blocks_1990.clear()
 	if engine == null:
+		return
+	if outcome_style == "1990":
+		# O 1990 imprime um transcript contínuo no papel do sign-on (G3). A
+		# ordem e as pausas vêm de `FUN_1000_17c8`; o prompt do próximo caso só
+		# entra depois que o papel termina de imprimir.
+		outcome_blocks_1990 = build_outcome_1990_blocks(
+			engine.outcome, _strings, _outcome_context_1990()
+		)
+		outcome_pages.append(_outcome_transcript_1990())
 		return
 	for page: String in engine.get_outcome_intro_pages(_strings):
 		outcome_pages.append(page)
@@ -1337,6 +1484,182 @@ func _build_outcome_pages() -> void:
 		outcome_pages.append(
 			engine.get_rank_message(_strings) + "\r" + engine.get_success_countdown_page(_strings)
 		)
+
+
+## Contexto do epílogo 1990. Os valores vêm do motor (suspeito/mandado/cidade/
+## tesouro/rank), nunca de texto inventado; as palavras de contagem e o
+## singular/plural saem do `outcome_strings.json`.
+func _outcome_context_1990() -> Dictionary:
+	var count: int = 1
+	if engine != null:
+		count = engine.get_success_countdown_count()
+	count = clampi(count, 1, 10)
+	var number_keys: Array[String] = [
+		"one", "two", "three", "four", "five",
+		"six", "seven", "eight", "nine", "ten",
+	]
+	var count_word: String = str(
+		_strings.get("outcome_number_" + number_keys[count - 1], "")
+	)
+	var case_word: String = str(
+		_strings.get("outcome_case_singular" if count == 1 else "outcome_case_plural", "")
+	)
+	return {
+		"suspect": engine.get_suspect_name() if engine != null else "",
+		"warrant_suspect": (
+			engine.get_suspect_name_for(engine.warrant_suspect_index)
+			if engine != null and engine.warrant_suspect_index >= 0 else ""
+		),
+		"city": engine.get_city_name() if engine != null else "",
+		"item": engine.get_stolen_item_name() if engine != null else "",
+		"detective": detective_name,
+		"rank": engine.get_rank_name() if engine != null else "",
+		"count_word": count_word,
+		"case_word": case_word,
+		"promoted": engine.promoted if engine != null else false,
+	}
+
+
+## Junta os blocos do transcript 1990 no texto que o papel do save/restore
+## conserva. O papel do desenho usa a lista de blocos (com as pausas), não esta
+## string.
+func _outcome_transcript_1990() -> String:
+	var text: String = ""
+	for index: int in range(outcome_blocks_1990.size()):
+		var block: Dictionary = outcome_blocks_1990[index]
+		var value: String = str(block.get("text", ""))
+		if value.is_empty() and index > 0:
+			continue
+		if not text.is_empty():
+			text += "\r\r" if bool(block.get("blank_before", true)) else "\r"
+		text += value
+	return text
+
+
+## Monta os blocos do epílogo 1990 por ramo. Função estática para os testes
+## headless conferirem a ordem e os textos sem depender do RNG nem do save.
+## Cada bloco: `text`, `delay` (segundos antes de imprimir, medidos no burst do
+## timeout: 2 s para 0x3c e 1 s para 0x1e) e `blank_before`.
+static func build_outcome_1990_blocks(
+	outcome: int,
+	strings: Dictionary,
+	context: Dictionary
+) -> Array[Dictionary]:
+	var blocks: Array[Dictionary] = []
+	var suspect: String = str(context.get("suspect", ""))
+	var warrant_suspect: String = str(context.get("warrant_suspect", ""))
+	var city: String = str(context.get("city", ""))
+	var item: String = str(context.get("item", ""))
+	var detective: String = str(context.get("detective", ""))
+	var rank: String = str(context.get("rank", ""))
+	var count_word: String = str(context.get("count_word", ""))
+	var case_word: String = str(context.get("case_word", ""))
+	match outcome:
+		EngineScript.Outcome.TIMEOUT:
+			_append_outcome_1990(blocks, _outcome_string(strings, "timeout_header"), 0.0, false)
+			_append_outcome_1990(blocks, _outcome_string(strings, "timeout_bad_news"), 2.0, true)
+			_append_outcome_1990(
+				blocks,
+				_fill_outcome_1990(_outcome_string(strings, "timeout_text"), [suspect]),
+				1.0,
+				false
+			)
+		EngineScript.Outcome.NO_WARRANT:
+			_append_outcome_1990(blocks, _outcome_string(strings, "chase_headline"), 0.0, false)
+			_append_outcome_1990(blocks, _outcome_string(strings, "no_warrant_interpol"), 2.0, true)
+			_append_outcome_1990(
+				blocks, _fill_outcome_1990(_outcome_string(strings, "caught_up"), [suspect]), 2.0, true
+			)
+			_append_outcome_1990(blocks, _outcome_string(strings, "no_warrant_text"), 2.0, true)
+			_append_outcome_1990(blocks, _outcome_string(strings, "gang_escaped"), 2.0, true)
+		EngineScript.Outcome.WRONG_SUSPECT:
+			_append_outcome_1990(blocks, _outcome_string(strings, "chase_headline"), 0.0, false)
+			_append_outcome_1990(blocks, _outcome_string(strings, "wrong_interpol"), 2.0, true)
+			_append_outcome_1990(
+				blocks, _fill_outcome_1990(_outcome_string(strings, "trailed"), [suspect]), 2.0, true
+			)
+			_append_outcome_1990(
+				blocks,
+				_fill_outcome_1990(_outcome_string(strings, "wrong_warrant"), [warrant_suspect]),
+				2.0,
+				true
+			)
+			_append_outcome_1990(blocks, _outcome_string(strings, "false_arrest"), 2.0, true)
+			_append_outcome_1990(blocks, _outcome_string(strings, "better_luck"), 2.0, true)
+		EngineScript.Outcome.SUCCESS:
+			_append_outcome_1990(blocks, _outcome_string(strings, "chase_headline"), 0.0, false)
+			_append_outcome_1990(
+				blocks,
+				_fill_outcome_1990(_outcome_string(strings, "success_police"), [city, suspect]),
+				2.0,
+				true
+			)
+			_append_outcome_1990(
+				blocks,
+				_fill_outcome_1990(_outcome_string(strings, "success_loot"), [suspect, item, city]),
+				2.0,
+				true
+			)
+			_append_outcome_1990(blocks, _outcome_string(strings, "success_thanks"), 2.0, true)
+			if bool(context.get("promoted", false)):
+				_append_outcome_1990(
+					blocks,
+					_fill_outcome_1990(_outcome_string(strings, "promotion"), [detective]),
+					2.0,
+					true
+				)
+				_append_outcome_1990(
+					blocks,
+					_fill_outcome_1990(_outcome_string(strings, "new_rank"), [rank]),
+					2.0,
+					true
+				)
+			else:
+				_append_outcome_1990(blocks, _outcome_string(strings, "success_record"), 2.0, true)
+			_append_outcome_1990(
+				blocks,
+				_fill_outcome_1990(_outcome_string(strings, "countdown"), [count_word, case_word]),
+				2.0,
+				true
+			)
+		EngineScript.Outcome.CARMEN:
+			_append_outcome_1990(blocks, _outcome_string(strings, "chase_headline"), 0.0, false)
+			_append_outcome_1990(blocks, _outcome_string(strings, "carmen_fantastic"), 2.0, true)
+			_append_outcome_1990(blocks, _outcome_string(strings, "carmen_caught"), 2.0, true)
+			_append_outcome_1990(blocks, _outcome_string(strings, "carmen_hof"), 2.0, true)
+	return blocks
+
+
+static func _append_outcome_1990(
+	blocks: Array[Dictionary],
+	text: String,
+	delay: float,
+	blank_before: bool
+) -> void:
+	if text.is_empty():
+		return
+	blocks.append({"text": text, "delay": delay, "blank_before": blank_before})
+
+
+static func _outcome_string(strings: Dictionary, key: String) -> String:
+	return str(strings.get("outcome_" + key, ""))
+
+
+## Substitui os marcadores `%Fs`/`%s` na ordem em que aparecem. Os templates
+## do EXE usam `%Fs` para o nome do rank e a palavra de contagem (a formatação
+## far string do original) e `%s` para os demais valores.
+static func _fill_outcome_1990(template: String, values: Array) -> String:
+	var result: String = template
+	for value: Variant in values:
+		var marker: String = "%Fs" if result.contains("%Fs") else "%s"
+		var index: int = result.find(marker)
+		if index < 0:
+			continue
+		result = (
+			result.substr(0, index) + str(value)
+			+ result.substr(index + marker.length())
+		)
+	return result
 
 
 func get_state_name() -> String:

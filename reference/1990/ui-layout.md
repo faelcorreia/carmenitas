@@ -68,15 +68,25 @@ DOSBox. Não altera código nem assets do port.
   passam a destacar uma linha invertida (fundo preto, texto branco,
   acelerador ciano), como `04_acme_hall` mostra em "Hall of Fame". O Dossiers
   não tem acelerador nos nomes (`06_menu_d`).
-- Abrir por teclado: `Alt+G`, `Alt+O`, `Alt+A`, `Alt+D` (`[live]`). O clique na
-  barra não abriu o menu na automação; só o acelerador foi comprovado. `[unk]`
-  se o clique simples basta (G7).
-- `Game → About Carmen…`/`New`/`Save`/`Quit` aparecem no dropdown (`[live]`),
-  mas as telas/diálogos resultantes não foram capturados (§7, G5/G6).
+- Navegação do dropdown `[live]` (`probe40/n00..n16`): `Down` no estado sem
+  destaque vai ao **primeiro** item e para no último; `Up` volta ao primeiro e
+  depois limpa o destaque (`-1`), sem dar a volta. A mesma regra vale para
+  Game (4 itens) e Options (2 itens).
+- Abrir por teclado: `Alt+G`, `Alt+O`, `Alt+A`, `Alt+D` (`[live]`). O clique
+  nos quatro rótulos da barra **não** abre o menu: testado com botão esquerdo
+  rápido (0,08 s), lento (0,25–0,35 s) e duplo, botão direito simples/duplo e
+  `y=2/5/9` em `probe39/m01..m05`, `probe40/e05_*` e `probe42`; só os
+  aceleradores (e `Esc` para o Game, §3.4) abrem. `[live]`
+- Clique num item de dropdown: o menu **fecha sem escolher o item** e a tela
+  de trás não muda (`probe39/m06..m11`, `probe40/i00..i03`: About e Carmen).
+  A seleção só existe por `Down`/`Up` + `Return`. `[live]`
+- Hover não destaca item; o destaque é só de teclado. `[live]` (`probe40`)
+- `Game → About Carmen…`/`New`/`Save`/`Quit` foram capturados (§3.14, G5):
+  About abre uma caixa de créditos em 5 páginas; New abre a pergunta do
+  próximo caso no papel, com Yes/No; Save grava silenciosamente no primeiro
+  slot livre `GAME%d.SAV`; Quit sai para o DOS sem confirmação visível.
   `Options → Sound/Joystick` foi capturado (`probe14/06_menu_o.png`); Sound
   mostra um `✓` quando ligado e o diálogo de configuração não foi aberto.
-- Não foi observada barra de destaque de item (hover/teclado) nos dropdowns
-  capturados; `[unk]` (G7).
 
 ## 2. Máquina de estados
 
@@ -86,6 +96,7 @@ DOSBox. Não altera código nem assets do port.
 boot
  ├─ splash Brøderbund (2001)            [live]
  ├─ animação de introdução (CARMEN01–05) [live]
+ ├─ cartaz da ACME (texto do caper)     [live]
  └─ título (CARMEN06)
         │ tecla/clique
         ▼
@@ -118,9 +129,11 @@ boot
 
 | Estado | Fundo/base | Desenhado por cima | Entrada | Saída |
 | --- | --- | --- | --- | --- |
-| Splash | preto + barra | logo 2001 (245×142) com o texto do logo embutido `[live][dat]` | boot | automático |
-| Intro/attract | preto + barra | quadros `CARMEN01–05` (personagem andando, policiais) `[live][cap]` | automático | automático |
+| Splash | preto + barra | logo 2001 (245×142) com o texto do logo embutido `[live][dat]`; ≈12,8 s | boot | automático |
+| Intro/attract | preto + barra | quadros 1600 como sprites andando (ladrão 1613/1615/1617/1619 ≈5,6 s, trio 1607–1611 ≈4,8 s) `[live][cap]` | automático | automático |
+| Cartaz da ACME | preto + barra | fachada 2200–2500 259×148 em `(30,32)` e o texto do caper `[live][dec]`; ≈4,8 s | intro | automático |
 | Título | `CARMEN06`/2101 (320×188) | nenhum; cursor do mouse | boot/retorno | tecla/clique |
+| About | cidade/tela de trás + caixa modal | créditos em 5 páginas (título/versão/copyright + 1 página por função) | Game→About | Return/Esc |
 | Sign-on | `CARMEN07` + arte 1001 (mesa/impressora) | texto no papel, cursor de bloco, diálogo Yes/No | título | nome válido ou novo |
 | Atribuição | mesma tela do sign-on | 3 páginas de texto no papel + rodapé "press any key" | identificação | tecla/clique |
 | Cidade | painéis desenhados + ilustração da cidade | texto (descrição/pista), 4 botões | atribuição/viagem/investigação | ações |
@@ -132,21 +145,55 @@ boot
 | Roster | cidade + modal | barra de título, colunas, lista, scrollbar, botões | Acme→Roster | Esc/Cancel |
 | Hall | preto/azul + moldura 3001 | nomes em duas colunas | Acme→Hall | Esc/tecla |
 | Dossiers | cidade | card do vilão (retrato 1300 + atributos) `[unk]` | Dossiers→vilão | Esc |
-| Desfecho | cidade/preta | texto, arte de perseguição/jaula (1600/1630) | prisão/tempo | tecla |
-| Próximo caso | diálogo | pergunta + Yes/No | fim do desfecho | sim/não |
+| Desfecho | sign-on (cidade) + 1630 | papel com o texto imprimindo; jaula 1630 | prisão/tempo | automático; Yes/No no fim |
+| Próximo caso | diálogo no papel | pergunta + Yes/No | fim do desfecho | sim/não |
 
 ## 3. Telas
 
 ### 3.1 Splash e introdução
 
-`[live]` `build/1990/ui/probe/00_boot.png`, `probe2/`.
+`[live]` `build/1990/ui/probe/00_boot.png`, `probe2/` (amostras de 2 s) e
+`probe15/` (amostras de 0,4 s).
 
 - Splash: fundo preto abaixo da barra; logo **2001** (245×142) desenhado em
   `(36,35)-(280,176)` (o texto "Brøderbund Software Presents" faz parte do
   bitmap, `[dat]`). Sem interação.
-- Intro: fundo preto; quadros de 320×200 com o personagem (ladrão) e policiais
-  andando (`CARMEN01–05`). A ordem/tempo exatos não foram medidos (§7, G11).
-- A barra de menu já está presente em todos os quadros `[live]`.
+- Tempo medido em `probe15` a partir do instante em que a janela do DOSBox
+  aparece: o splash já está na tela em 1,2 s, continua em 14,0 s e some em
+  14,4 s — **≈12,8 s de splash** (o começo/fim exatos ficam dentro de ±0,4 s,
+  `[unk]`). A barra de menu já está presente em todos os quadros `[live]`.
+- Depois do splash há **≈0,4 s de preto** (14,4 s) e entra o **ladrão**:
+  quadros **1617 → 1615 → 1613 → 1619** do grupo 1600 (48×49) a cada ≈0,4 s,
+  andando da esquerda para a direita a ≈60 px/s, com o topo em `y=148`; a
+  varredura fina do `probe15` mede 1617 em `(4,148)` às 15,2 s e 1615 em
+  `(28,148)` às 15,6 s (passo 24 px), de 14,8 s a 20,4 s (**≈5,6 s**). `[live]`
+- **≈5,6 s de preto** (20,4–26,0 s) e entram os **policiais**: o trio é um
+  único sprite de 48×49, quadros **1611 → 1609 → 1607 → 1610 → 1608** a cada
+  ≈0,4 s, topo `y=149`, de 26,0 s a 30,8 s (**≈4,8 s**). O `probe15` mede
+  1611 em `(26,149)` às 26,8 s e 1609 em `(58,149)` às 27,2 s (passo 32 px,
+  ≈80 px/s). `[live]`
+- **≈0,8 s de preto** (30,8–31,6 s) e o original mostra o **cartaz da ACME**
+  de 31,6 s a 36,4 s (**≈4,8 s**): a fachada 259×148 de um dos grupos
+  2200–2500 em `(30,32)`, com "Carmen's gang has pulled another caper!"
+  (`0x19874`, fonte `narrow`, topo `y=18`) no alto e "and it's up to you to
+  crack the case..." (`0x1989C`, topo `y=185`) embaixo, ambas centradas em
+  `x=159,5`. A fachada varia com o segundo do relógio na hora do boot: a
+  tabela em `DS:0x1C1A` (arquivo `0x1B30A`) guarda `[2200,2300,2400,2500]` e
+  `FUN_1000_0998` (`0x10998`) escolhe `(segundos % 12) / 3`; a captura
+  `probe2/c_t32` pegou a 2201. `[live][dec]`
+- O título `CARMEN06` aparece em 36,8 s. `[live]`
+
+> Os BMPs `CARMEN01–05` não são quadros de tela cheia exibidos em sequência:
+> são **poses amostradas** do mesmo ciclo do grupo 1600 (`[dat]`). O original
+> desenha os sprites 1600 sobre o preto; o `probe15` prova quatro quadros do
+> ladrão (1613/1615/1617/1619) e cinco do trio (1607–1611). O tick exato do
+> ciclo além da amostra de 0,4 s segue `[unk]` (§7, G11).
+
+No port, o splash desenha o recurso 2001, a intro desenha os quadros 1600 nas
+posições medidas e o cartaz usa a fachada 2200–2500 com as duas linhas do EXE.
+Durante splash/intro, qualquer tecla, clique ou Esc pula para o título; esse
+atalho é decisão do port (o original não foi testado com entrada nesse trecho,
+`[unk]`).
 
 ### 3.2 Título
 
@@ -173,7 +220,7 @@ boot
 | Cursor de bloco | depois do nome digitado | desenhado |
 | Painel direito (preto) | moldura `(149,13)-(318,167)`, preto `(152,16)-(313,163)` | desenhado |
 | Rodapé "Press any key or button to continue." | centrado em `x=234`, `y=178..192` | fonte `narrow` |
-| Diálogo Yes/No | botões `(152,174)-(233,192)` e `(236,174)-(318,192)` | desenhado (fundo amarelo, rótulo vermelho) |
+| Diálogo Yes/No | botões `(150,176)-(229,188)` e `(234,176)-(313,188)`; o Yes padrão tem sombra cinza 2 px à direita/1 abaixo | desenhado (fundo amarelo, rótulo vermelho/preto) |
 
 > Medição revisada nas capturas `probe4/03_typed.png`, `probe4/05_wait.png` e
 > `probe4/07_next_2.png`. A tabela anterior (`papel (18,96)-(136,148)`, texto
@@ -196,11 +243,31 @@ Fluxo `[live]`:
 
 - A página de identificação/rank ("You have been identified… Your current rank
   is…") precede as 3 páginas de atribuição e rola junto com elas no papel.
-- Variantes do sign-on ainda não capturadas (§7, G8): nome já existente
-  pergunta se retoma o save (`Do you wish to resume your saved game…`), nome no
-  Hall/Ace Detective pode ser recusado, roster cheio (`Interpol files are
-  full.`), nome com registro criminal. As strings existem no binário; só o
-  caminho "nome novo" foi percorrido.
+- Retomada de save `[live]` (`probe43`): com o nome já no roster e um save do
+  original (`GAME0.SAV`), depois da página de identificação/rank o original
+  imprime no **mesmo papel** a pergunta
+  "Do you wish to resume your saved game (if not, it will be erased)?" e o
+  `(Y/N)`. O texto vem de `0x1B6D7` e o sufixo de `0x1B71A` (as três strings
+  estão em `resume_strings.json`). A quebra é a do papel (`narrow`, `x=24`,
+  passo 10, largura 98) e a última linha fica em `y=138`; com 10 linhas
+  visíveis, as primeiras saem pelo topo (a captura deixa "identified, test."
+  no topo e a pergunta em quatro linhas). Enquanto o diálogo está aberto não
+  há rodapé; os botões são os mesmos Yes/No medidos na tabela acima.
+  - **Yes** (`Return`/`Y`): retoma o caso e apaga o `GAME%d.SA` (o save é de
+    uso único), caindo na cidade do caso (`20_yes_key_Return`).
+  - **No** (`N`): apaga o save, ecoa `(Y/N) N` e o papel **limpa**, imprimindo
+    a atribuição do caso novo a partir do `*** FLASH ***` (`10_no_after_03`).
+  - `Esc` no diálogo abre o menu Game e não responde; o `(Y/N)` continua
+    esperando (`30_esc`).
+  - Save ausente/ilegível: o original ainda pergunta, porque o `ACME.DAT`
+    guarda o slot do detetive; Yes imprime "Sorry, it was not possible to
+    resume your saved game." + "Press any key or button to continue." e a
+    próxima tecla segue o caso novo (`60_gone`). O port pergunta só quando o
+    `SaveStore` 1990 tem um caso salvo do próprio nome digitado; sem esse caso,
+    não pergunta.
+- As demais variantes do sign-on (Hall/Ace Detective, roster cheio, nome com
+  registro criminal) continuam `[unk]` (§7, G8). As strings existem no
+  binário; só o caminho "nome novo" e a retomada foram percorridos.
 
 - O papel rola para cima quando o texto passa da altura; o topo do texto
   anterior desaparece. `[live]`
@@ -218,19 +285,26 @@ Fluxo `[live]`:
 | Painel de texto | `(149,13)-(318,167)` | `(152,16)-(313,163)` | descrição, fala de testemunha, suspeito, etc. |
 | Botões | `y=168..196` | 4 caixas de 43 px | SEE, DEPART, ?, CRIME |
 
-- Botões (moldura branca 1 px; interior preto):
-  - **SEE/HIDE**: `(148,168)-(190,196)`. Rótulo "SEE" no topo (y≈171–179) e
-    ícone de três pontos conectados embaixo. Quando ativo vira **HIDE** e fica
-    com moldura verde. `[cap][live]`
-  - **DEPART**: `(191,168)-(233,196)`. Rótulo "DEPART" e avião.
-  - **?**: `(234,168)-(276,196)`. Sem rótulo; lupa com "?" e moldura verde por
-    padrão nas telas estáticas.
-  - **CRIME**: `(277,168)-(319,196)`. Monitor azul com a palavra "CRIME".
+- Botões (moldura branca 1 px; interior preto), com o bitmap 33×23 do grupo
+  1000 em `(x+4,172)` (comparação pixel a pixel em `probe_outcome_burst2/
+  t50_007` e `probe_item18_body5/06_result_03`):
+  - **SEE/HIDE**: `(148,168)-(190,196)`. O ícone **1005** traz o rótulo "SEE"
+    e os três pontos conectados; com a lista aberta vira o **1004** ("HIDE") e
+    o botão fica com moldura verde. `[cap][live]`
+  - **DEPART**: `(191,168)-(233,196)`. Ícone **1006**: rótulo "DEPART" e avião.
+  - **?**: `(234,168)-(276,196)`. Ícone **1007**: lupa com "?" e moldura verde
+    por padrão nas telas estáticas.
+  - **CRIME**: `(277,168)-(319,196)`. Ícone **1008**: monitor azul com a
+    palavra "CRIME".
 - Foco/seleção `[live]`: a moldura **verde** (~2 px por fora da branca) marca o
-  botão focado. `Left`/`Right`/`Down` percorrem os quatro; `Return` ativa.
-  O foco inicial varia conforme o estado anterior (às vezes SEE, às vezes
-  CRIME); o padrão das telas estáticas é o `?`. `[unk]` a regra exata de foco
-  inicial.
+  botão focado. `Left`/`Right` percorrem os quatro com volta e `Return` ativa;
+  `Space` faz o mesmo que `Right` (anda o foco, **não** ativa) e `Down`/`Up`
+  não mudam o foco (`probe39/c01..c06`). O foco inicial é o **`?` (índice 2)**
+  ao chegar à cidade por clique (`probe40/c00`); por teclado, cada `Space` que
+  sobra depois da última página de atribuição anda um botão, por isso as
+  capturas antigas mostravam às vezes SEE ou CRIME.
+- `Esc` no menu da cidade **alterna o dropdown Game** (abre/fecha); não volta
+  ao título nem esconde o SEE (`probe40/e01..e03`, `probe41/01..04`).
 - Texto do painel direito `[cap]`: origem `(156,20)`, avanço 10 px, largura de
   quebra ~152 px, branco sobre preto. A descrição vem do `CITIES.DAT`
   registro `cidade*100+3`, sorteada entre as três no caso.
@@ -250,7 +324,9 @@ Fluxo `[live]`:
 - Linhas centralizadas em `x≈72`, passo **11 px** (não 13): a tinta começa em
   `y=32`, 43 e 54; a primeira linha é a conexão e não a cidade atual.
   `[live] probe9/03_see`.
-- O botão SEE vira **HIDE**; HIDE/Esc volta ao cabeçalho normal.
+- O botão SEE vira **HIDE**; HIDE (botão/Return) volta ao cabeçalho normal.
+  `Esc` **não** esconde a lista: ele alterna o menu Game e a lista continua
+  visível por trás (`probe41/01..04`). `[live]`
 - Diferença do 1986 `[1986]`: o 1986 desenha uma caixa de conexões no meio da
   tela; o 1990 reusa o **cabeçalho** e a lista sobe sobre a ilustração.
 
@@ -276,9 +352,10 @@ Fluxo `[live]`:
   local de categoria `k` usa o recurso `1200+k` (Hotel→1202, Library→1205,
   Airport→1206, Palace→1209, Foreign Ministry→1212). O ícone do meio é
   desenhado 8 px mais alto (`y=76`) que os das pontas (`y=84`). `[live]`
-- Navegação `[live]`: mouse sobre a linha/ícone; clique escolhe. `Return` no
-  foco funciona em alguns estados; a navegação por setas no popup não foi
-  comprovada (§7, G7).
+- Navegação `[live]` (`probe40/q00..q13`): o popup abre na primeira linha;
+  `Down`/`Up` percorrem as três linhas **com volta** (Down no último vai ao
+  primeiro; Up no primeiro vai ao último) e `Return` confirma a linha focada.
+  O mouse escolhe a linha/ícone (`probe9/03_query`).
 - Modelo de dados `[1986]`: 3 pistas + 1 esconderijo entre os 3 locais. O 1990
   usa a mesma estrutura (3 locais), com conteúdo reescrito e 4 formas de
   pronome no texto.
@@ -297,18 +374,42 @@ Fluxo `[live]`:
 
 - O retrato é um dos 36 do grupo `1100` (34×54); o papel/cargo vem da tabela
   de 36 papéis extraída do EXE (12 locais × 3). `[dat]`
-- O suspeito é do grupo `1400` (corpos/poses 46×42, 48×32), escolhido pelo
-  suspeito do caso. `[dat]`
-- `CARMEN09` mostra 6 linhas no balão fixo; para texto maior a regra do
-  original não foi medida (`[unk]`). Em Airport a captura mostra o papel
-  "BAGGAGE CLERK" (3.º papel de Airport na tabela de roles) e o retrato 1118,
-  terceiro da trinca `1101 + (categoria-1)*3`: a variante do retrato acompanha
-  o índice do papel. `[live]`
+- O suspeito é do grupo `1400` (corpos/poses 46×42, 48×32). O grupo é **um
+  único personagem em poses**, não um corpo por suspeito: a captura estática
+  `CARMEN12` e a captura viva de Singapore casam pixel a pixel com o **1407**
+  (46×42) em `(184,122)`, base `y=163`, para qualquer caso. Não há tabela
+  suspeito→corpo. As faixas 1401–1404 (busto), 1405–1409 (surpresa/parado) e
+  1410–1417 (correndo com sacola) são quadros da animação de fuga de
+  `FUN_1000_2edd` (`0x132cb`/`0x13369`/`0x13385`), não a tela estática; a
+  escolha entre as três faixas é um sorteio `FUN_1000_3fe9(2)` (0..2), não o
+  índice do suspeito. `[dec][cap]`
+- O balão de fala é desenhado por `FUN_1000_27da` (`0x127da`): ele quebra o
+  texto na largura útil (100 px), conta as linhas `n` e calcula o topo como
+  `146 - (6 + 10n)`, mantendo a **base fixa em `y=146`** e desenhando **todas**
+  as linhas (sem rolagem, corte ou limite). A captura `CARMEN09` é o caso n=6:
+  retângulo `(202,80)-(309,145)`, texto em `x=208`, primeira linha em `y=84`
+  (topo+4), passo 10. Para fala com mais de 6 linhas o balão sobe 10 px por
+  linha e o retrato/papel não se movem; o topo pode passar do painel se o texto
+  for muito longo, porque o original não o limita. `[dec][cap]`
+  Uma combinação real de templates do EXE (prefixo longo "The person you're
+  looking for was here and" + frase do país + atributo "was carrying a tennis
+  raquet") quebra em **8 linhas** na fonte `narrow` com 100 px; pela fórmula, o
+  balão fica com altura 86 (`146 - (6 + 10*8) = 60` de topo). `[dec]`
+- `CARMEN09` mostra 6 linhas no balão; a regra para texto maior é a fórmula
+  acima. Em Airport a captura mostra o papel "BAGGAGE CLERK" (3.º papel de
+  Airport na tabela de roles) e o retrato 1118, terceiro da trinca
+  `1101 + (categoria-1)*3`: a variante do retrato acompanha o índice do papel.
+  `[live]`
 - A fala é composta por prefixo 1990 + sujeito + frase do país + ponto, e
   depois o atributo 1990 com o próprio sujeito e ponto; a captura é o golden
   ("A reliable source told me she left in a plane with a red and blue flag on
-  its wing. She had her driver along."). A tabela de probabilidades de
-  atributo do 1990 não foi extraída; usa-se a de 1986 (`[unk]`). `[live]`
+  its wing. She had her driver along."). `[live]`
+- A tabela de probabilidades de atributo do 1990 foi extraída do EXE em
+  `0x1BD9E` (12 categorias x 5 atributos; leitura em `0x12C88`) e é a
+  transposta exata da tabela 1986. O sorteio do atributo (atributo inicial,
+  até 5 tentativas e frase) segue a mesma ordem do 1986; ver
+  `reference/1990/README.md` §5.10/§5.11. O RNG 1990 é o LCG de 32 bits, mas
+  a ordem completa dos draws ainda não está ligada ao núcleo (G14). `[dec]`
 - A investigação avança o relógio e devolve uma pista (texto do balão) ou a
   visão do suspeito; o cabeçalho é atualizado com o novo horário.
 
@@ -342,8 +443,11 @@ Fluxo `[live]`:
   `Return` num atributo troca o valor (`HAIR` → "brown" em `probe14/10`);
   `Return` em COMPUTE executa; `Esc`/CRIME volta à cidade. `Return` num
   atributo não fecha o computador (`10_warrant` continua na tela).
-- `Left/Right` para trocar o valor **não** foi comprovado (§7, G7) e não entra
-  no port. O clique foca a linha; clicar em COMPUTE executa (§4.1).
+- `Left/Right` **andam os valores do atributo focado** (`[live]`,
+  `probe39/w03..w08`): com HAIR focado, `Left` leva de "brown" ao valor vazio,
+  `Right` volta a "brown" e o próximo `Right` vai a "blond"; `Return` também
+  avança um valor. É o mesmo ciclo do `warrant_change` do 1986, e o foco não
+  sai da linha. O clique foca a linha; clicar em COMPUTE executa (§4.1).
 - As 5 linhas são os 5 atributos do suspeito; os valores vêm das pistas
   coletadas. `[1986]` O 1986 chama o quinto de "AUTO"; o 1990 usa "VEHICLE"
   (`0x1AE6F`).
@@ -420,7 +524,7 @@ abriu o roster).
 | Cabeçalho de colunas | topo `y=42`: Name centrado em `x=87`, Rank em `x=204`, Cases em `x=270` |
 | Lista | primeira linha com topo `y=53`, passo **11 px**; Name em `x=14`, Rank alinhado à direita em `x=219`, Cases em `x=272` |
 | Barra de seleção | preta `(14,51)-(289,62)` na primeira linha |
-| Scrollbar | trilho `(290,51)-(304,162)`; polegar cinza `(290,66)-(304,154)`; setas preta e sombra em `x=305..307` |
+| Scrollbar | trilho cinza `(290,59)-(304,154)`; polegar **branco** de 6 px cujo topo vai de `y=59` a `148` conforme a linha selecionada; setas preta e sombra em `x=305..307` |
 | Botões | Delete `(110,167)-(205,179)`, Cancel `(210,167)-(305,179)`; moldura preta 1 px, interior amarelo `(255,255,85)`, rótulo preto e nome da tecla amarelo com contorno preto |
 
 - Abre por cima da cidade; o cabeçalho e os botões da cidade continuam
@@ -429,30 +533,63 @@ abriu o roster).
   (o nome da tecla é amarelo com contorno preto, como um keycap); o título e as
   colunas vêm do bloco ASCII do EXE (`0x1B293`, `0x1B490`, `0x1B495`,
   `0x1B49A`).
-- A primeira linha aparece selecionada na captura. `[unk]` a navegação interna
-  e o efeito de Delete/Ctrl-D no 1990 (G7): o port fecha por Esc/Cancel e deixa
-  o Delete sem ação até nova captura.
+- A primeira linha aparece selecionada na captura. Navegação e Delete `[live]`
+  (`probe39/r01..r13`, `probe40/r00..r14`, `probe41/10..31`):
+  - `Up`/`Down` andam uma linha e **param** nas pontas (não dão a volta);
+  - `PageUp`/`PageDown` andam uma página (10 linhas) e rolam a lista; para
+    cima a seleção fica na primeira linha visível, para baixo na última
+    (`probe39/r05..r06`);
+  - clique numa linha seleciona aquela linha (`probe40/r10..r11`);
+  - `Esc`/clique em Cancel fecham; `Return`, `Space`, letras e a tecla
+    `Delete` sozinha **não** fecham nem apagam (`probe41/20..25`);
+  - `Ctrl-D` e o botão **Delete** apagam a linha selecionada, deslocam a lista,
+    mantêm a barra no próximo registro e gravam na hora no `ACME.DAT`
+    (`probe39/r09`, `probe39/r12`, `probe40/r13`, `probe41/31`);
+  - o polegar branco da scrollbar acompanha o índice selecionado (`probe39`/
+    `probe40`), não o deslocamento da lista.
 - O port reusa o modelo `roster` do `GameFlow`/`save_store` (nome, rank e
-  casos) e o layout acima.
+  casos) e o layout acima. A remoção vive no `GameFlow.roster_remove_at`, que
+  grava o perfil 1990; o caminho 1986 continua no menu F9.
 
 ### 3.11 Hall of Fame
 
-`[dat]` 3001 (258×150): campo azul com duas colunas e a faixa "HALL OF FAME"
-no topo (o texto faz parte do bitmap); `[unk]` geometria final de uma captura
-populada (G2).
+`[live]` `probe16/04_hall.png`, Hall populado com `Ben`, `zygy`, `Hana` e
+`Hannah` no `ACME.DAT` (o `probe14/05_hall` é o roster, apesar do nome).
 
-- O painel 3001 é desenhado centrado em `(31,25)-(288,174)`; a área azul útil
-  fica entre as colunas, com topo local `y≈48`. O port desenha os nomes em duas
-  colunas nas posições absolutas `x=71` e `x=149`, topo `73`, passo 11.
-- "The Hall of Fame is empty." quando vazio (string do EXE em `0x1B464`), e o
-  rodapé "Press any key or button to continue." do sign-on embaixo.
-- O título "Hall of Fame" (`0x1B286`) está na faixa do recurso; não é desenhado
-  por cima.
-- Falta captura com nomes para fechar colunas, cores e rodapé (§7, G2).
+- O painel visível é **250×150** em `(35,30)-(284,179)`. O recurso 3001 tem
+  258×150, mas o original desenha só as primeiras 250 colunas: a coluna
+  dourada da direita aparece **truncada** em `x=284`. Não há retângulo preto
+  de fundo; a tela do jogo continua visível em volta do modal.
+- Barra de título acima do painel: moldura branca de 1 px em
+  `(35,18)-(284,28)`, barra azul `(36,19)-(283,27)`, plaqueta branca
+  `(123,19)-(196,27)` e "Hall of Fame" preto em `body` com topo `y=19`,
+  centrado em `x=160`. Separador preto em `y=29`.
+- Nomes: fonte `small` (5 px), por isso as minúsculas do save aparecem em
+  maiúsculas, cor amarela `UI_YELLOW` `(255,255,85)`. Duas colunas centradas
+  em `x=114` e `x=214`; primeira linha com topo `y=76` e passo vertical **6**.
+  O `x` de cada nome é `centro - largura/2` com divisão inteira (Ben
+  `106..120`, zygy `203..224`, Hana `104..123`, Hannah `198..228`).
+- Ordem de leitura por **coluna**: índice 0 na esquerda/linha 0, 1 na
+  direita/linha 0, 2 na esquerda/linha 1, 3 na direita/linha 1. A captura
+  mostra BEN/HANA à esquerda e ZYGY/HANNAH à direita.
+- Rodapé: botão **Cancel** `(185,163)-(280,175)` (96×13), moldura preta e
+  fundo amarelo; "Cancel" preto em `body` no topo `y=165` e a tecla "ESC"
+  amarela com contorno preto. O rodapé "Press any key…" do sign-on **não**
+  aparece no Hall. A regra interna que posiciona o grupo rótulo+tecla e a
+  métrica exata do keycap são `[unk]`; o port reusa o botão do roster.
+- Fechamento: **só Esc** (`probe17/02_after_esc`) ou **clique no Cancel**
+  (`probe18/08_after_cancel_click`). Return, Space, letras e clique no painel
+  não fecham (`probe16/06_after_x`, `probe18/02_after_return`,
+  `probe18/04_after_space`, `probe18/06_after_art_click`).
+- Vazio: "The Hall of Fame is empty." (`0x1B464`); a posição/fonte exata é
+  `[unk]` (sem captura do Hall vazio) e o port mantém `body` branco em
+  `(160,95)`. O título "HALL OF FAME" dourado faz parte do bitmap 3001; a
+  barra azul com "Hall of Fame" é desenhada por cima.
 
 ### 3.12 Dossiers (vilões)
 
-`[live]` `probe14/06_menu_d`.
+`[live]` `probe14/06_menu_d` (dropdown), `probe19/01..10_card` e
+`probe20/01..10_card` (os 10 cards).
 
 - Dropdown `(126,11)-(238,122)` (moldura preta 1 px; interior branco
   `(127,12)-(237,121)`), texto em `x=136`, primeiro topo `y=13`, passo 11.
@@ -460,44 +597,218 @@ populada (G2).
   Carmen Sandiego, Merey LaRoc, Dazzle Annie, Lady Agatha, Len Bulk,
   Scar Graynolt, Nick Brunch, Fast Eddie B, Ihor Ihorovich, Katherine Drib.
   A ordem casa com `program.json.suspects`, então o port lê dali.
-- Selecionar um vilão abre o card do dossiê: retrato do grupo `1300`
-  (64×76; `1301..1310` na ordem do dropdown), nome e atributos. **A tela do
-  card não foi capturada** (§7, G4): o port usa uma moldura modal conservadora,
-  o nome do programa e os cinco atributos do mandado 1986 como ponte
-  documentada; a posição exata dos campos é `[unk]`.
-- O bloco ASCII do EXE tem rótulos de dossiê próprios — "Name" `0x1B00E`,
-  "Occupation" `0x1B017`, "Hobby" `0x1B022`, "Hair Color" `0x1B028`, "Auto"
-  `0x1B033`, "Feature" `0x1B038`, "Other" `0x1B040` — e registros por vilão a
-  partir de `0x19DA5`. A extração dos registros não entrou nesta fatia; fica
-  como caminho para fechar G4.
+- Selecionar um vilão abre o **card** (`[live]` medido pixel a pixel em
+  `probe19/01_card.png` e `probe20/01_card.png`, com os 10 em
+  `probe19/01..10_card.png`):
+  - Painel branco `(21,48)-(294,186)`, borda preta de 1 px
+    `(20,47)-(295,187)` e borda clara/escura B/W/B/W de 1 px em cada lado
+    direito e inferior (`x=296/297/298`, `y=188/189/190`). Não há retângulo
+    de fundo escuro: a cidade continua visível em volta.
+  - Aba do título com moldura preta `(166,36)-(275,47)` e interior branco
+    `(167,37)-(274,47)`, aberta para o painel; o **nome curto do dropdown**
+    em maiúsculas na fonte `small`, topo `y=41`, centrado em `x=221`
+    (`CARMEN SANDIEGO`, `KATHERINE DRIB`, …).
+  - Retrato `1301..1310` (64×76) em `(31,58)`, passe-partout branco de 2 px
+    `(29,56)-(96,135)`, moldura preta `(28,55)-(97,136)` e sombra preta
+    deslocada (2 px à direita, 1 px abaixo).
+  - Oito campos: `Name`, `Sex`, `Occupation`, `Hobby`, `Hair Color`, `Auto`,
+    `Feature`, `Other` (rótulos contíguos no EXE a partir de `0x1B00E`). Os
+    seis primeiros começam em `x=107`; `Feature` e `Other` em `x=31`. Topos
+    `58,70,82,106,118,130,142,166` e passo 10 dentro do bloco (o bloco de
+    duas linhas ocupa 24 px e não desloca o próximo campo). Rótulo em `body`
+    preto, valor em `narrow` preto; o valor começa depois de `rótulo + ": "`
+    e, quando quebra, volta para o `x` do campo. A quebra é antes de `x=294`;
+    os 10 cards confirmam a regra (Occupation/Feature/Other com 1 ou 2
+    linhas).
+  - O título usa o nome curto, mas o campo `Name` traz o nome completo do
+    registro (`Katherine "Boom-Boom" Drib`).
+  - Não há botão visível. **Qualquer tecla ou clique fecha o card**
+    (`probe21`: `x`, espaço, `Return`, `Esc`, `q`, `d` e cliques no centro,
+    no retrato, no título e no nome voltam à cidade). O clique num item do
+    dropdown **fecha o menu sem abrir o card** (`probe19/11`,
+    `probe20/13`, confirmado com clique rápido, lento e duplo em
+    `probe39/m09..m11` e `probe40/i02..i03`); só a seleção por teclado
+    (Down + Return) abre o card.
+- Registros do EXE: tabela de 10 offsets u16 em `0x19D91`, relativa ao
+  segmento de dados `DS=0x196F` (registro 0 = `0x196F0+0x06B5 = 0x19DA5`).
+  Cada registro tem 8 strings ASCII NUL-terminadas, sem tamanho fixo, na
+  ordem dos rótulos. O pack grava `dossier_strings.json` (rótulos, 10 nomes
+  curtos do dropdown e os 10 registros) e o loader expõe
+  `has_dossier_strings()`, `get_dossier_labels()`, `get_dossier_menu_names()`,
+  `get_dossier_count()`, `get_dossier_record(i)` e `get_dossier_menu_name(i)`.
 - Observação: **Dossiers não é o computador de mandados**; o mandado fica no
   botão CRIME da cidade. `[live]`
 
-### 3.13 Desfecho e próximo caso
+### 3.13 Desfecho e próximo caso (G3)
 
-`[dec]` strings e `[dat]` artes 1600/1630; `[unk]` layout (G3).
+`[live]` `build/1990/ui/probe_outcome_burst2/t51_*` (timeout capturado passo a
+passo); `[dec]` `FUN_1000_17c8` (estados 0x3e8/0x7d0/0xbb8/0xfa0/0x1388/
+0x1770 e 0x1b58/0x1b59) e as strings em `outcome_strings.json`; `[dat]` arte
+1630.
 
 - Gatilhos: chegar ao esconderijo certo, investigar o local do esconderijo,
-  ou o relógio passar de domingo 17h.
-- Textos previstos (strings do binário): perseguição ("There goes the
-  suspect!"), prisão sem mandado, suspeito errado, caso perdido por tempo,
-  sucesso com devolução do tesouro, promoção, Carmen presa e Hall da Fama,
-  "Ready for your next case, %s?" (`0x1BCCD`).
-- Artes: grupo `1600` (policiais/ladrão preso) e `1630`/`1631` (jaula). O
-  recurso **1630** (124×121) é a cena "JAIL" com a placa e a cela; é a arte
-  usada pelo port quando há prisão. **1631/1632** (45×67) são figuras dentro
-  da jaula.
-- Sem captura do desfecho 1990, o port desenha uma página cheia conservadora:
-  fundo preto, 1630 em `(8,16)` à esquerda e o texto da página corrente no
-  painel direito (`x=140`, largura 172); sem prisão (timeout) o texto usa a
-  página inteira. O rodapé é o "Press any key or button to continue." do
-  sign-on. A posição exata é `[unk]`.
-- O desfecho reusa os estágios do `GameFlow` (arrest → chase → jail) e as
-  páginas do epílogo; cada tecla/clique chama `outcome_advance`. A página do
-  roster (`OUTCOME_PAGE_ROSTER`) desenha o modal do roster.
-- "Ready for your next case?" aparece em página cheia com os botões Yes/No do
-  sign-on; `Y`/`Return` começa o próximo caso (`refresh_assignment_pages`) e
-  `N`/`Esc` volta ao título. Fechar G3 exige a captura dos sete desfechos.
+  ou o relógio passar de domingo 17h. O timeout capturado entrou na tela com
+  o cabeçalho em **domingo, 18h** (a viagem começou às 17h e terminou às 18h).
+- A tela é a do **sign-on** com o cabeçalho da cidade: fundo branco, menu
+  global, cabeçalho `(1,12)-(146,41)` com nome e dia/hora, painel esquerdo
+  `(1,43)-(146,198)` com a arte 1001 (mesa/impressora) e o papel, painel
+  direito `(149,13)-(318,167)` com a jaula **1630** (124×121) em
+  **`(172,30)`**, centrada no preto interno `(152,16)-(313,163)`. A faixa de
+  baixo é branca; o Yes/No é o diálogo `(152,174)-(233,192)` /
+  `(236,174)-(318,192)` do §3.3. `[live]`
+- O papel é o do sign-on, mas com regra própria: base fixa em **y=146**, topo
+  `max(47, 127 - 10n)` para `n` linhas visíveis (máximo **9**), texto `narrow`
+  em `x=24`, primeira linha em `topo+11`, passo 10 e quebra em **92 px**
+  (a linha mais longa que cabe é "received word that", 91 px; "We've just
+  received", 93 px, quebra). O topo foi medido em n=2 (`107`), n=5 (`77`) e
+  n=9 (`47`); a fórmula interpola os pontos intermediários. As perfurações são
+  as mesmas do §3.3. `[live]`
+- O texto **não é paginado por tecla**: o original imprime os blocos sozinho
+  no papel e a pergunta do próximo caso entra no mesmo papel. As pausas
+  medidas no burst: 2 s após o cabeçalho "Message from Interpol:", 1 s após
+  "Bad news..." e ~2 s antes da pergunta; o texto é digitado caractere a
+  caractere (~50 caracteres/s). O papel rola e as linhas antigas saem pelo
+  topo. `[live]`
+- Textos e ordem por ramo (`[dec]`, `strings-1990.tsv`/`outcome_strings.json`):
+
+  | Ramo | Blocos, na ordem |
+  | --- | --- |
+  | Timeout | "Message from Interpol:"; "Bad news..."; "We've just received word that %s slipped through your fingers because your investigation took too long!" |
+  | Perseguição (prelúdio comum) | "There goes\rthe suspect!" |
+  | Sem mandado | "Interpol here."; "You have caught up with %s."; "However, without a warrant we cannot make a legal arrest!"; "It looks like Carmen's gang has gotten away with another caper!" |
+  | Suspeito errado | "Interpol here."; "You have trailed %s correctly."; "Unfortunately, you have a warrant for %s."; "Be careful, we could all be sued for false arrest!"; "We hope you do better on your next case." |
+  | Sucesso | "Thanks to your help, the %s police have apprehended %s."; "%s had the loot, %s, which will be returned to the grateful residents of %s."; "We here at Interpol thank you for your good work on this case."; "Your success will be noted on your record." **ou** "Good job, %s, you have earned a promotion." + "Your new rank is: %Fs."; "%Fs more %s until your next promotion." |
+  | Carmen/Hall | "Fantastic!"; "You have successfully arrested the ring-leader, Carmen Sandiego, and sent her to jail for good!"; "Congratulations, your name will go into the Interpol Hall of Fame!" |
+
+  O contador usa as palavras `One..Ten` do EXE (`0x1BCEC..0x1BD19`) e
+  `case`/`cases`. O `%Fs` é a formatação far-string do original: o port
+  substitui pelo rank ou pela palavra. A contagem vem da tabela 1990 de
+  limiares em `0x1B3CC` = `[0,1,5,12,20,30]` (`FUN_1000_0e3c`), não da tabela
+  per-caso do 1986; o pack grava `rank_thresholds.json`. `[dec]`
+- Tecla/clique: durante a impressão o original não foi testado; o port adianta
+  a impressão com qualquer tecla/clique (decisão do port). Quando a pergunta
+  aparece, `Y`/`Return` começa o próximo caso e `N`/`Esc` volta ao título, a
+  mesma regra do Game > New (§3.14).
+- A arte 1630 aparece também no **timeout** (o suspeito fugiu, mas a tela é a
+  mesma); o port não usa mais `outcome_arrest_shown` para escolher a arte no
+  caminho 1990. `[live]`
+- `[unk]`: a posição/cor da manchete "There goes the suspect!" (o original a
+  imprime por `FUN_0000_08f3`, fora do papel, provavelmente como animação
+  sobre o painel direito) e o uso das figuras 1631/1632 dentro da jaula nos
+  ramos de prisão. O port desenha a manchete como primeiro bloco do papel e
+  mantém a jaula 1630 sem as figuras; a página de roster/Hall do 1986 **não**
+  é usada no 1990 (o decompilado só salva e redesenha a lista). `[unk]`
+- "Ready for your next case, %s?" continua `0x1BCCD` (§3.14); no fim do caso
+  ela é desenhada no mesmo papel, com o Yes/No medido.
+
+
+### 3.14 Menus Game: About, New, Save e Quit (G5)
+
+`[live]` `probe27/02_about_*`, `probe29/*` e `probe34/*`; `[dec]`
+`FUN_1000_464e` (save). Os textos vêm de `about_strings.json`, extraído do
+bloco do EXE: rótulos em `0x1974C/54/61/72/81`, nomes em
+`0x19792/AF/BE/DF/EA`, título em `0x197FA`, versão em `0x19821`, copyright em
+`0x19834` e a pergunta em `0x1BCCD`.
+
+**About Carmen…** — caixa modal sobre a tela de trás (a cidade continua
+visível em volta):
+
+| Elemento | Retângulo/posição |
+| --- | --- |
+| Moldura preta (1 px) | `(59,39)-(260,94)` |
+| Interior branco | `(60,40)-(259,93)` |
+| Linhas fixas (fonte `narrow`, 7 px, passo 10) | `x=64`, topos `44/54/64` |
+| Separador vermelho `(255,85,85)` | `y=74`, `x=64..256` |
+| Créditos (fonte `small`, 5 px, passo 6) | rótulo à direita em `x=156`; valor em `x=164`; topo `78` e continuação `84` |
+
+- As três linhas fixas são o título, "MS-DOS Version 2.1" e o copyright; o
+  `ø` de Brøderbund é o glifo `0x7F` do EXE (a fonte o desenha).
+- As cinco páginas de crédito se alternam a cada ≈2,5 s, em ciclo, na ordem
+  Design (Gene Portwood / Lauren Elliott), Programming (Glenn Axworthy),
+  Graphic Artists (Leila Bronstein / Barbara Lawrence), Music & Sound (Tom
+  Rettig) e Product Manager (Cricket Rothrum). A fonte `small` só tem
+  maiúsculas, por isso os nomes aparecem em caixa alta.
+- Fecha com `Return` ou `Esc` (`probe34`) e volta à tela de trás sem mudar o
+  jogo. Outras teclas não foram provadas (`[unk]`); o port só fecha com essas
+  duas.
+
+**New** — a pergunta do próximo caso, `probe29`:
+
+- A tela é a cidade (cabeçalho com cidade/dia/hora e descrição do painel
+  direito), **sem os quatro botões**; a ilustração é trocada pela arte 1001 e
+  a pergunta vai no papel. Ela usa a fonte `narrow` em `x=24`, última linha
+  em `y=138` e quebra em 96 px: "Ready for your" / "next case, test?".
+- Botões Yes `(150,176)-(229,188)` e No `(234,176)-(313,188)`: moldura preta
+  de 1 px, interior amarelo `(255,255,85)`, acelerador vermelho `(170,0,0)` e
+  o resto do rótulo preto. Só o **Yes** (o botão padrão) tem sombra cinza
+  `(85,85,85)` 2 px à direita/1 abaixo; o No é moldura simples.
+- O texto do EXE (`0x1BCCD`, "Ready for your next case, %s? ") substitui a
+  string 1986; o `(Y/N)` do 1986 não aparece.
+- Yes (`Return`/`Y`) começa um novo caso e cai na identificação/atribuição
+  (`probe29/yes_04_yes_19`). O `N` foi ecoado no papel e escondeu o Yes/No,
+  mas a captura não fixou o destino exato do cancelamento (`[unk]`); o port
+  segue a regra do próximo caso 1990 (`N`/`Esc` → título).
+
+**Save** — silencioso, sem diálogo. O decompilado `FUN_1000_464e` procura o
+primeiro `GAME%d.SA` inexistente de 0 a 9999 e grava 102 bytes; a captura
+gerou `GAME0.SAV` (o sufixo `.SAV` observado difere do `GAME%d.SA` do EXE,
+`[unk]`). Duas amostras de 102 bytes mostram: 13 palavras LE em `0x00..0x19`,
+título do caso NUL-terminado em `0x1A` (15 e 28 bytes observados), 47 bytes
+fixos em `0x37..0x65` e seis `0xFF` no fim; a semântica de cada campo é
+`[unk]`. O port não grava esse binário: usa o `SaveStore` do variant 1990 no
+slot único do perfil/caso e mantém os saves 1986 separados; a retomada é
+perguntada no papel do sign-on quando o nome do caso salvo é digitado (§3.3,
+G8). Save fica desabilitado (cinza) antes de um caso começar, como na captura
+do sign-on (`probe25/04_save_focus`).
+
+**Quit** — o original sai para o DOS imediatamente: `probe27/08_quit_00`
+mostra o prompt do DOS 0,15 s depois do `Return`, sem confirmação. A string
+"Do you really want to quit?" (`0x198FF`) existe no EXE mas não apareceu nesse
+caminho (`[unk]` onde é usada). No port o efeito equivalente é voltar ao menu
+inicial.
+
+### 3.15 Options: Sound e Joystick (G6)
+
+`[live]` `probe35/01..29`, `probe36/*` e `probe37/*`; `[dec]`
+`FUN_0000_a9dc`/`FUN_0000_abd0` (menu data-driven) e `FUN_0000_9476`
+(caixa de mensagem). Capturado no título, no sign-on e na cidade.
+
+- O dropdown é o mesmo dos outros menus: moldura preta 1 px em
+  `(40,11)-(103,34)`, interior branco deslocado 1 px, dois itens de **11 px**
+  com topo `13` e `24` e texto `body` em `x=50` (10 px da moldura externa).
+  Abre sem item destacado; `Down`/`Up` percorrem Sound/Joystick.
+- O bloco do EXE em `0x1B1F1` codifica cada item como
+  `/<letra><scancode><rótulo>` e `!<glifo>` acrescenta um prefixo. Sound é
+  `/S\x1f!\x80Sound`: o `\x80` é o glifo **✓** da fonte `body` (7 px de
+  tinta, 8 px de avanço), desenhado em `x=42` (moldura+2) e no topo da linha,
+  na mesma cor do texto (preto no item normal, branco no focado). Joystick é
+  `/J$Joystick` e não tem check. O texto do item é desenhado uma vez (como na
+  captura) e o sublinhado do acelerador tem 8 px, de `x-1` a `x+6`.
+- **Sound**: começa **ligado** em todo lançamento (check presente em
+  `probe35/01_title_options`). Selecionar alterna o check, fecha o dropdown e
+  muda o estado do áudio; o check some quando desligado
+  (`probe35/04_title_options_after_sound`, `probe35/12`, `probe35/24`/`29`).
+  O estado vale para a sessão e atravessa título → sign-on → cidade. Não há
+  persistência: `ACME.DAT` e `DESKTOPD.CFG` não mudam ao alternar
+  (`probe35`, `probe36`) nem no Game → Quit (`probe37`); ao reabrir o jogo o
+  check volta a ligado (`probe37/07_relaunch_options`). As capturas usaram
+  DOSBox com `nosound=true`; o efeito audível não foi gravado, e o port liga o
+  check ao `SoundBoard` 1990 (o dono da reprodução).
+- **Joystick**: selecionar abre uma caixa de mensagem modal **idêntica** nas
+  três telas: moldura preta 1 px `(79,49)-(240,95)`, interior branco
+  `(80,50)-(239,94)`, texto `body` em `x=84` com topos `54`/`64` e quebra em
+  156 px (`Joystick improperly centered or not present.`), e o botão **Ok**
+  `(180,78)-(235,90)` com interior amarelo `(255,255,85)`, acelerador `O`
+  vermelho `(170,0,0)` e sombra cinza `(85,85,85)` 2 px à direita/1 abaixo
+  (mesmo desenho do Yes/No). Fecha com `Return`, `Esc`, o acelerador `O` ou
+  clique no Ok; `Space` **não** fecha (`probe36/03_after_space`). Clique fora
+  do Ok não foi testado (`[unk]`); o port mantém a caixa modal. O DOSBox não
+  tem joystick, então o original só mostra essa mensagem; a calibração com um
+  joystick presente é `[unk]` e não foi inventada.
+- Strings do EXE: `Options` `0x1B224`, `Sound` `0x1B231`, `Joystick` `0x1B23A`
+  (o rótulo começa depois de `/J$`), a mensagem `0x1AA6D` e `Ok` `0x1AA5E`.
+  O pack grava `options_strings.json` (5 entradas) e o loader expõe
+  `has_options_strings()`/`get_options_strings()`/`find_options_string(key)`.
 
 ## 4. Modelo de entrada
 
@@ -508,16 +819,18 @@ com o framebuffer 320×200. Alvos clicáveis:
 
 | Tela | Alvos |
 | --- | --- |
-| Barra | rótulos Game/Options/Acme/Dossiers e itens dos dropdowns |
+| Barra | **nenhum**: clique esquerdo (rápido/lento/duplo), direito (simples/duplo) e em `y=2/5/9` não abre o menu; itens de dropdown são fechados sem escolha (`probe39/m01..m11`, `probe40/i00..i03`, `probe42`) |
+| Options | Sound alterna o check; Joystick abre a caixa de mensagem; o Ok do Joystick fecha (`probe37/04_after_click`) |
+| About | o diálogo fecha com `Return`/`Esc`; clique no diálogo não foi testado (`[unk]`) |
 | Título/intro | qualquer ponto |
-| Sign-on/atribuição | página (qualquer ponto), Yes/No, campo do papel |
+| Sign-on/atribuição | página (qualquer ponto), Yes/No (novo nome e retomada de save), campo do papel |
 | Cidade | os 4 botões; o resto não é clicável |
 | SEE | lista de conexões (informativa; HIDE no botão) |
 | Viagem | linhas de destino; (voltar por Esc) |
 | Investigar | 3 ícones e 3 linhas de local |
 | Testemunha/suspeito | qualquer ponto para continuar |
 | Computador | linhas SEX..COMPUTE (COMPUTE executa) |
-| Roster | linhas, scrollbar, Delete/Cancel |
+| Roster | linhas de registro, Delete e Cancel; clicar numa linha seleciona, Delete apaga e Cancel fecha (`probe39/r12`, `probe40/r10..r11`) |
 | Desfecho | qualquer ponto / Yes-No |
 
 ### 4.2 Teclado
@@ -525,18 +838,38 @@ com o framebuffer 320×200. Alvos clicáveis:
 `[live]`:
 
 - Texto: caracteres, Backspace, Return (o nome ecoa no papel).
-- Yes/No: `Return` escolhe Yes (o padrão); clicar no botão também. Digitar
-  `Y`/`N` **não** responde ao diálogo — as letras caem no campo do nome, que
-  continua ativo por trás do diálogo. `[live]`
+- Yes/No do nome novo ("Are you new here?"): `Return` escolhe Yes (o padrão);
+  clicar no botão também. Digitar `Y`/`N` **não** responde a esse diálogo — as
+  letras caem no campo do nome, que continua ativo por trás dele. Na
+  **retomada de save** (`probe43`) o diálogo aceita `Return`/`Y` (Yes) e `N`
+  (No); `Esc` abre o menu Game e não responde.
 - Páginas de atribuição e falas: qualquer tecla.
-- Cidade: `Left`/`Right`/`Down` movem o foco entre os 4 botões; `Return`
-  ativa; `Esc` fecha overlays e volta à cidade.
-- Computador: `Up`/`Down` movem a linha; `Return` em COMPUTE; `Esc` sai.
-- Menus: `Alt+G/O/A/D` abrem; `Esc` fecha. Navegação por setas nos dropdowns
-  e nos popups não foi comprovada (§7, G7).
-- `Ctrl-D` no roster (rótulo do botão Delete); `Esc` cancela.
-- Atalhos globais do 1986 (Ctrl-F Hall, Ctrl-L roster) podem existir no 1990,
-  mas não foram testados (§7, G7).
+- Cidade: `Left`/`Right` movem o foco entre os 4 botões com volta; `Space`
+  anda o foco como `Right` (não ativa); `Down`/`Up` não mudam o foco;
+  `Return` ativa; `Esc` alterna o menu Game (não volta ao título nem esconde
+  o SEE). `probe39/c01..c07`, `probe40/e01..e03`.
+- Investigar: `Down`/`Up` percorrem as 3 linhas com volta; `Return` confirma;
+  `Esc` fecha (`probe40/q00..q13`).
+- Computador: `Up`/`Down` movem a linha; `Left`/`Right` andam o valor do
+  atributo focado; `Return` avança o valor ou executa COMPUTE; `Esc` sai
+  (`probe39/w03..w08`).
+- Menus: `Alt+G/O/A/D` abrem; `Esc` fecha o Game e `Esc` no menu da cidade
+  abre/fecha o Game. `Down`/`Up` percorrem o dropdown de forma linear (param
+  nas pontas) e `Return` escolhe; o clique na barra ou no item não escolhe
+  (`probe40`).
+- Game: About fecha com `Return`/`Esc`; New usa Yes (`Return`/`Y`) e No
+  (`N`/`Esc`); Save é silencioso; Quit sai para o DOS.
+- Options (`probe35`/`probe36`): `Alt+O` abre, `Down`/`Up` focam
+  Sound/Joystick, `Return` escolhe e fecha. Sound alterna o check; Joystick
+  abre a mensagem, que fecha com `Return`, `Esc`, `O` ou clique no Ok (Space
+  não fecha).
+- Roster: `Up`/`Down` e `PageUp`/`PageDown` movem a seleção (param nas
+  pontas); `Ctrl-D` e o botão Delete apagam a linha selecionada e gravam;
+  `Delete` sozinho, `Return`, `Space` e letras não fazem nada; `Esc`/Cancel
+  fecham (`probe39`/`probe40`/`probe41`).
+- Atalhos globais do 1986 (`Ctrl-F` Hall, `Ctrl-L` roster, `Ctrl-D` menu de
+  delete) **não existem** no menu da cidade 1990: testados e sem efeito
+  (`probe40/e06_*`).
 
 ### 4.3 Mapeamento para o port (teclado, toque, gamepad)
 
@@ -561,14 +894,14 @@ com o framebuffer 320×200. Alvos clicáveis:
 
 | Área | O que reusar |
 | --- | --- |
-| Caso | `case_engine.gd`: sorteio de cidade/suspeito/tesouro, descrição, 3 pistas, esconderijo, suspeito fugindo (`move_suspect`), timeout. |
+| Caso | `case_engine.gd`: modelo de cidade/suspeito/tesouro, descrição, 3 pistas, esconderijo, suspeito fugindo (`move_suspect`), timeout. O **sorteio** não é o do 1986: a ordem provada do 1990 é cidade -> tesouro -> suspeito com LCG de 32 bits (§5.2 e G14). |
 | Pistas | modelo `clues[] {category, location, text}` e a substituição de pronomes. O 1990 acrescenta a 4ª forma (objeto) — o decodificador já expande `0x80..0x83`. |
 | Viagem | `travel_graph.gd` (até 4 vizinhos, sem repetir cidades a ≤4 saltos) e a tabela de horas. |
 | Relógio | `game_clock.gd`: segunda 9h → domingo 17h, avanço por ação/viagem. |
 | Mandado | `compute_warrant` e a eliminação por 5 atributos (SEX, HOBBY, HAIR, FEATURE, VEHICLE/AUTO). |
 | Desfecho | composição das páginas e estágios arrest/chase/jail, roster/Hall no fim. |
 | Roster/Hall | modelo de dados (nome, rank, casos; limite 28) e promoção por casos. |
-| Saves | `save_store.gd` com `variant = "1990"` (arquivos JSON separados), mantendo o mesmo esquema. O original usa `GAME%d.SA`/`ACME.DAT`; compatibilidade com esses arquivos é opcional (§7, G8). |
+| Saves | `save_store.gd` com `variant = "1990"` (arquivos JSON separados), mantendo o mesmo esquema; a pergunta de retomada e os ramos Yes/No usam esse store (§3.3, G8). O original usa `GAME%d.SA`/`ACME.DAT`; compatibilidade com esses arquivos é opcional. |
 | Fluxo | `game_flow.gd` como esqueleto de estados; `State.TITLE/SIGN_ON/ASSIGNMENT/CITY` e `Screen` continuam válidos. |
 | Entrada | `handle_key`/`handle_touch`, teclado virtual, opções de aleatoriedade, áudio. |
 
@@ -576,6 +909,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 
 | Item | Por quê |
 | --- | --- |
+| Sorteio e RNG do caso | LCG de 32 bits (`0x343FD`/`0x269EC3`, estado em `DS:0x3494/0x3496`) no lugar do LCG16; draws diretos do início em cidade (`0x1181D`) -> tesouro (`0x11870`) -> suspeito (`0x11C14`). A tabela de atributos 1990 é a transposta da 1986 (`0x1BD9E`), já carregada pelo pack. Ligar isso ao núcleo exige provar a lista de cidades, o grafo de viagem e a ordem da pista; até lá o caminho atual fica (G14). |
 | Layout da cidade | Painéis, ilustração 138×149, header de duas linhas e os 4 botões VGA. |
 | Barra de menu e dropdowns | O 1986 usa teclas (Ctrl-D/Ctrl-F etc.); o 1990 tem menu sempre visível com About/New/Save/Quit, Sound/Joystick, Roster/Hall, Dossiers. |
 | Sign-on no papel | Texto no papel da impressora, diálogo Yes/No, atribuição em 3 páginas na mesma tela. |
@@ -594,7 +928,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 
 | BMP | Conteúdo | Uso no fluxo |
 | --- | --- | --- |
-| 01–05 | personagem andando / policiais, fundo preto | intro/attract e fuga |
+| 01–05 | poses amostradas do ladrão (01–02) e dos policiais (03–05) andando, fundo preto | sprites da intro/attract e fuga; o ciclo do original tem mais poses do que os BMPs (§3.1) |
 | 06 | título (cartões-postais, lupa, logo) | título |
 | 07 | "HEADQUARTERS", mesa/impressora, papel | sign-on/atribuição |
 | 08 | San Marino, segunda 9h, descrição | cidade |
@@ -626,16 +960,16 @@ paleta.
 
 | Grupo | Conteúdo | Uso |
 | --- | --- | --- |
-| 1000 | paleta + 1001 mesa/impressora 138×149, 1002 monitor 162×148, 1003 mapa 300×107, 1004–1008 ícones 33×23 | sign-on, computador, viagem |
+| 1000 | paleta + 1001 mesa/impressora 138×149, 1002 monitor 162×148, 1003 mapa 300×107, 1004–1008 ícones dos botões 33×23 (1004 HIDE, 1005 SEE, 1006 DEPART, 1007 ?, 1008 CRIME) | sign-on, computador, viagem, cidade |
 | 1100 | paleta + 36 retratos de testemunha 34×54 | investigar |
 | 1200 | paleta + 12 ícones de local 54×32 | popup de investigar |
 | 1300 | paleta + 10 retratos de vilão 64×76 | dossiers e suspeito |
 | 1400 | paleta + corpos/poses do suspeito 46×42/48×32 | suspeito visto / fuga |
-| 1500 | paleta + armas (machado, pistolas, faca) | cena do crime / intro `[unk]` |
-| 1600 | paleta + policiais, ladrão preso, Carmen na jaula 45×67 | desfecho |
-| 2000 | paleta + 2001 logo 245×142 + reticências 15×20 | splash/carregando |
+| 1500 | paleta + armas (machado 1501–1504, pistolas 1505–1508, faca 1509) | animação de perseguição (`FUN_1000_2edd`); geometria/tempo `[unk]` |
+| 1600 | paleta + 1601–1606 cenas de prisão, 1607–1611 trio de policiais, 1612–1619 ladrão, 1620–1629 policial, 1630 jaula 124×121, 1631/1632 preso 45×67 | intro (1607–1619) e desfecho (1601–1629, 1630); 1631/1632 `[unk]` |
+| 2000 | paleta + 2001 logo 245×142 + 2002–2005 overlays 15×20 (não são reticências) | splash; 2002–2005 `[unk]` |
 | 2100 | paleta + 2101 título 320×188 | título |
-| 2200–2500 | paleta + 4 cenas da fachada da ACME 259×148 (estações) | intro/HQ `[unk]` |
+| 2200–2500 | paleta + 4 fachadas da ACME 259×148 (2201/2301/2401/2501) | cartaz da intro, escolhido por `(segundos % 12)/3` |
 | 3000 | paleta + 3001 moldura do Hall 258×150 | Hall da Fama |
 
 - Os ids 10–12 são texto Huffman (perguntas de promoção/respostas), não
@@ -649,13 +983,33 @@ paleta.
   (`clue_strings.json`: 36 papéis em `0x1A5CA`, 8 prefixos em `0x1AAD6`, 12
   respostas genéricas em `0x1A798`, 4 falas da cidade do suspeito em `0x1AD0C`
   e 40 células de atributo) e os rótulos/mensagens do CRIME
-  (`computer_strings.json`, 13 strings em `0x1AE50`..`0x1AF1A`). O loader
+  (`computer_strings.json`, 13 strings em `0x1AE50`..`0x1AF1A`), além dos 10
+  registros de vilão e seus rótulos (`dossier_strings.json`: 8 rótulos em
+  `0x1B00E`, 10 nomes curtos em `0x1B311` e 10 registros de 8 campos a partir
+  de `0x19DA5`) e os rótulos do Options com a caixa do Joystick
+  (`options_strings.json`: `Options` `0x1B224`, `Sound` `0x1B231`,
+  `Joystick` `0x1B23A`, a mensagem `0x1AA6D` e `Ok` `0x1AA5E`) e o bloco do
+  epílogo com os textos de cada ramo e as palavras `One..Ten`
+  (`outcome_strings.json`: `0x1B894`..`0x1BD2E`), as duas linhas do cartaz da
+  intro em `strings.json` 37 entradas (`intro_caper` `0x19874` e `intro_crack`
+  `0x1989C`), a pergunta/avisos da retomada de save (`resume_strings.json`:
+  `0x1B6D7`, `0x1B71A`, `0x1B722`) e a progressão de rank 1990
+  de seis limiares em `0x1B3CC` (`rank_thresholds.json`). O loader
   (`godot/src/assets/resource_pack_1990.gd`) expõe `resources.json` por
   `find_resource(id)`/`load_resource_texture(id)`, `locations.json` por
   `find_location(index)`, `fonts.json` por `find_font(name)`/`get_fonts()`,
-  `clue_strings.json` por `has_clue_strings()`/`get_clue_strings()` e
+  `clue_strings.json` por `has_clue_strings()`/`get_clue_strings()`,
   `computer_strings.json` por
-  `has_computer_strings()`/`get_computer_strings()`;
+  `has_computer_strings()`/`get_computer_strings()`, `dossier_strings.json`
+  por `has_dossier_strings()`/`get_dossier_labels()`/
+  `get_dossier_menu_names()`/`get_dossier_count()`/`get_dossier_record(i)` e
+  `options_strings.json` por `has_options_strings()`/
+  `get_options_strings()`/`find_options_string(key)` e `outcome_strings.json`
+  por `has_outcome_strings()`/`get_outcome_strings()`/
+  `find_outcome_string(key)`; `resume_strings.json` por
+  `has_resume_strings()`/`get_resume_strings()`/`find_resume_string(key)`;
+  `rank_thresholds.json` por
+  `has_rank_thresholds()`/`get_rank_thresholds()`;
   `godot/src/core/bitmap_font_1990.gd` mede e quebra texto.
 
 ### 6.3 `CITIES.DAT` — o que cada tela lê
@@ -694,18 +1048,20 @@ falta, com o roteiro de DOSBox:
 | Id | Lacuna | Como capturar |
 | --- | --- | --- |
 | G1 | Fontes (corpo e cabeçalho) e a barra | **Fechado para as fontes:** três fontes proporcionais no EXE em `0x18150` (`small`), `0x184F5` (`body`) e `0x18AEC` (`narrow`); formato e prova em `reference/1990/fonts.md`, extração em `tools/decode_1990.py` e `fonts.json` no pack. `body` reproduz barra, cabeçalho e corpo pixel a pixel; `small` a legenda da testemunha e `narrow` o roster. Os ids 10–12 são texto Huffman; 100–101/200–229 seguem sem classificação e não são a fonte. |
-| G2 | Hall da Fama 1990 | **Parcial:** o modal foi implementado com o 3001 centrado `(31,25)-(288,174)`, duas colunas em `x=71/149` e a mensagem de vazio do EXE. Falta captura com `ACME.DAT`/save contendo nomes para fechar colunas, cores e rodapé. |
-| G3 | Desfechos | **Parcial:** o port desenha as páginas do `GameFlow`, usa a arte 1630 (JAIL) quando há prisão e chega à pergunta do próximo caso sem travar. Falta capturar: perseguição, prisão sem mandado, suspeito errado, tempo esgotado, sucesso, Carmen presa, Hall, "next case" e a geometria das páginas. |
-| G4 | Dossiê de vilão | **Parcial:** o dropdown foi medido e os 10 nomes/ordem estão fechados; o card usa uma moldura conservadora, retrato `1301..1310` e os cinco atributos do programa 1986 como ponte. Falta `Alt+D` → clicar em cada um e capturar o card (rótulos "Occupation/Hair Color/Other" e posição dos campos). |
-| G5 | About Carmen / New / Save / Quit | `Alt+G` → cada item; capturar diálogos (Save pergunta o slot `GAME%d.SA`). |
-| G6 | Options (Sound/Joystick) | `Alt+O` → cada item; capturar o diálogo e o estado das opções. |
-| G7 | Interação fina | **Parcial:** `probe14/09_down_*` prova `Down`/`Up` no computador (SEX→…→COMPUTE, sem parar na linha vazia) e `Return` num atributo troca o valor (`HAIR`→"brown"), sem fechar a tela; `probe9/03_depart`/`probe12/03_return` provam `Down`/`Up` e a lista de viagem. `Left/Right` no formulário **não** foi testado e não entra no port. Continuam abertos: clique na barra abre menu? setas em dropdown/popup? foco inicial dos 4 botões? Ctrl-F/Ctrl-L existem? Medir com cliques lentos e teclas. |
-| G8 | Save/roster 1990 | Inspecionar `GAME1.SA`, `C_FILE_INF` e `ACME.DAT` gerados (tamanho, campos, slots). Só necessário se o port for importar saves originais. |
+| G2 | Hall da Fama 1990 | **Fechado para o Hall populado:** `probe16/04_hall.png` mede o 3001 recortado em `(35,30)-(284,179)` (250×150; o original corta as 8 colunas da direita), a barra de título `(36,19)-(283,27)` com plaqueta branca `(123,19)-(196,27)`, os nomes na fonte `small` amarela, duas colunas centradas em `x=114/214`, topo `76`, passo `6`, ordem por coluna, e o botão Cancel `(185,163)-(280,175)`. Fecha só com Esc ou clique no Cancel; Return, Space e clique no painel não fecham. Restam `[unk]` o **Hall vazio** (a string `0x1B464` está fechada, mas não há captura para a posição/fonte da mensagem; o port usa `body` branco em `(160,95)`) e a regra interna do grupo Cancel/ESC (o port reusa o botão do roster). |
+| G3 | Desfechos | **Fechado para o timeout e para os textos/ordem dos sete ramos:** `probe_outcome_burst2/t51_*` captura a tela e a impressão contínua do timeout (papel em `x=24`, quebra 92 px, base y=146, topo `max(47,127-10n)`, jaula 1630 em `(172,30)`, Yes/No `(152,174)`/`(236,174)`, pausas de 2 s/1 s). `FUN_1000_17c8` + `outcome_strings.json` provam a ordem dos blocos de perseguição, sem mandado, suspeito errado, sucesso (com/sem promoção) e Carmen/Hall. Restam `[unk]` a posição/cor da manchete "There goes the suspect!" (impressa por `FUN_0000_08f3`, fora do papel) e o uso das figuras 1631/1632 na jaula; o port desenha a manchete como primeiro bloco do papel e a jaula 1630 sem as figuras. |
+| G4 | Dossiê de vilão | **Fechado para o card:** `probe19/01..10_card` e `probe20/01..10_card` medem o painel branco `(21,48)-(294,186)`, a borda B/W/B/W em `x=296..298`/`y=188..190`, a aba do título `(166,36)-(275,47)` com o nome curto em `small` (topo 41, centro 221), o retrato 1301..1310 em `(31,58)` com passe-partout de 2 px, os oito campos em `x=107` (seis primeiros) e `x=31` (Feature/Other), topos `58,70,82,106,118,130,142,166`, passo 10, rótulo `body`/valor `narrow` e quebra antes de `x=294`. Os registros saem da tabela de offsets em `0x19D91` (base `0x196F0`) e estão em `dossier_strings.json`. O fechamento é por qualquer tecla ou clique (`probe21`). O clique num item do dropdown **fecha o menu sem abrir o card** (`probe39/m09..m11`, `probe40/i02..i03`); só `Down`+`Return` seleciona. |
+| G5 | About Carmen / New / Save / Quit | **Fechado para os quatro itens:** About é a caixa `(59,39)-(260,94)` com 5 páginas de crédito (fonte `narrow`/`small`, fecho por Return/Esc); New é a pergunta do próximo caso no papel, sem os quatro botões, com Yes/No medidos; Save grava 102 bytes no primeiro `GAME%d.SAV` livre, sem diálogo; Quit sai para o DOS sem confirmação. Textos em `about_strings.json`. Restam `[unk]`: teclas de About além de Return/Esc, o destino exato do cancelamento do New (a captura só mostrou o N ecoado), o uso da string "Do you really want to quit?" (`0x198FF`), a semântica dos campos do `GAME0.SAV` e o sufixo `.SAV` vs `GAME%d.SA`. |
+| G6 | Options (Sound/Joystick) | **Fechado para o comportamento visível:** `probe35` capturou o dropdown no título, sign-on e cidade; Sound começa ligado com o check `0x80` da fonte `body`, alterna e fecha o menu, mantém o estado em memória entre telas e **não** grava em `ACME.DAT`/`DESKTOPD.CFG` (`probe36`/`probe37`; após Quit + relançar, volta ligado). Joystick abre a caixa modal `(79,49)-(240,95)` com "Joystick improperly centered or not present." e o botão Ok `(180,78)`; fecha com Return/Esc/O/clique, não com Space (`probe36/03_after_space`). Textos em `options_strings.json` (`0x1B224/0x1B231/0x1B23A/0x1AA6D/0x1AA5E`). Restam `[unk]`: o efeito audível exato do check (DOSBox rodou com `nosound=true`; o port liga o flag ao `SoundBoard` 1990) e a calibração quando há joystick presente (o ambiente de captura não tinha). |
+| G7 | Interação fina | **Fechado (`probe39`, `probe40`, `probe41`, `probe42`):** (1) clique nos rótulos da barra **não** abre menu: esquerdo rápido (0,08 s), lento (0,25–0,35 s), duplo, direito simples/duplo e `y=2/5/9`; só `Alt+letra` (e `Esc` para o Game). (2) Clique num item de dropdown **fecha sem escolher**; a seleção é só por teclado. (3) `Down`/`Up` nos dropdowns são lineares, param nas pontas e `Up` no primeiro limpa o destaque (`-1`); no popup de investigar as setas dão a volta nas 3 linhas. (4) O foco inicial dos 4 botões é o **`?`** ao chegar por clique; `Space` anda o foco como `Right` e `Down`/`Up` não movem. (5) `Ctrl-F`, `Ctrl-L` e `Ctrl-D` no menu da cidade **não existem** (sem efeito); `Esc` alterna o menu Game. (6) No computador `Left/Right` andam os valores do atributo (brown→vazio→brown→blond). (7) No roster `Up`/`Down`/`PageUp`/`PageDown` navegam (param nas pontas), clique na linha seleciona, `Delete` sozinho não apaga, `Ctrl-D`/botão Delete apagam e gravam, `Esc`/Cancel fecham. `probe14/09_down_*` e `probe9/03_depart` continuam válidos. `[unk]` restantes: a tecla que dispensa a testemunha/suspeito; o limiar exato da scrollbar se o número de registros passar de 17 (a fórmula foi medida até 17). |
+| G8 | Save/roster 1990 | **Fechado para o fluxo de retomada (item 20):** `probe43` capturou a pergunta "Do you wish to resume your saved game (if not, it will be erased)?" + `(Y/N)` no papel do sign-on, com a quebra/posição do §3.3 e os botões Yes/No do §3.14. Yes (`Return`/`Y`) retoma o caso e apaga o save; No (`N`) apaga e segue o `*** FLASH ***` do caso novo; `Esc` abre o Game. Save ausente/ilegível ainda pergunta (o `ACME.DAT` guarda o slot) e Yes imprime "Sorry, it was not possible to resume your saved game." + "Press any key or button to continue."; a tecla segue o caso novo. Textos em `resume_strings.json` (`0x1B6D7`, `0x1B71A`, `0x1B722`). Restam `[unk]`: a semântica dos 13 words/47 bytes do `GAME0.SAV` (a captura salvou em Bamako e o Yes caiu em Budapest, então não está provado se o binário guarda cidade/relógio ou reinicia o caso pela semente; o port restaura o estado exato do `SaveStore`), o sufixo `.SAV` vs `GAME%d.SA`, o comportamento com o save corrompido no lugar de ausente (a captura com os primeiros bytes zerados ficou presa no `(Y/N) Y`, sem o aviso) e o vínculo exato roster→slot (o port usa o nome do caso salvo no `SaveStore`). |
 | G9 | Coordenadas do mapa 1990 | **Fechado para a viagem:** o registro 0 dá o ponto `(x,y)` do 1003; o marcador é 4×4 em `(x-2,y-2)` e o rótulo `small` em `(x+4,y-3)`, com contorno preto. Quando o rótulo passaria da borda direita, ele vai para a esquerda do marcador (`x-3-largura`), como Port Moresby. Só a cidade atual (branca) e os destinos (amarelos) recebem marcador/rótulo, não as 30. O limiar exato da virada é `[unk]`; o port usa `x+4+largura > 299`. |
-| G10 | Recursos 1500/2002–2005/1004–1008 | Encontrar onde aparecem (armas na cena do crime? reticências de "Wait…"? ícones do dossiê?) por comparação com capturas; se não usados na UI, documentar como não-UI. Os recursos já estão no pack. |
-| G11 | Ordem/tempo da intro | Capturar a sequência completa do boot (logo → preto → quadros → título) com timestamps; mapear quais `CARMEN01–05` aparecem e por quanto tempo. |
+| G10 | Recursos 1500/1601–1629/2002–2005/1004–1008/2200–2500 | **Fechado para 1004–1008 (item 19):** são os ícones dos quatro botões da cidade em 33×23, em `(x+4,172)`, comparados pixel a pixel com `probe_outcome_burst2/t50_007` (1004 HIDE, 1006 DEPART, 1007 ?, 1008 CRIME) e `probe_item18_body5/06_result_03` (1005 SEE); o shell passou a desenhá-los. **Fechado para 1601–1629:** o grupo 1600 é a arte da intro e do desfecho; `probe15` prova o ladrão (1613/1615/1617/1619, y=148) e o trio de policiais (1607–1611, y=149), e `FUN_1000_17c8` (`0x11ef0..0x12083`) usa as faixas 1–6, 7–11, 12–19 e 20–29 na animação de perseguição/prisão. O shell já usa os quadros na intro; 1601–1606/1620–1629 são a mesma animação de desfecho (não implementada). **Fechado para 2200–2500:** o cartaz da intro usa a fachada `2201 + 100i`, escolhida por `(segundos % 12)/3` na tabela `DS:0x1C1A` (arquivo `0x1B30A`, `[2200,2300,2400,2500]`) por `FUN_1000_0998`; `probe2/c_t32` mostra 2201 em `(30,32)`, com as linhas `0x19874`/`0x1989C` em `narrow` (y=18/185, centro 159,5); o shell desenha as quatro. **Fechado como não-UI/`[unk]` para 1500:** `FUN_1000_2edd` usa as faixas 1–4/5–8/9 (as armas 1501–1509) na animação de perseguição quando a cidade atual é a do suspeito (`*0x3982 == *0x399c`), não na tela estática da cidade; o port não desenha a animação, então geometria e tempo ficam `[unk]`. **`[unk]` para 2002–2005:** não são reticências nem o cursor (o cursor das capturas é o arrow padrão do driver de mouse, desenhado fora do pack); as quatro imagens 15×20 são overlays com pixels esparsos/cruzes e não aparecem em nenhuma captura; não há call site de desenho nos `FUN_*` decompilados, só a carga do grupo 2000 em `0x10117`/`0x10998`. **`[unk]` para 1631/1632:** a jaula com o preso não foi encontrada nos trechos decompilados (parte de `FUN_1000_17c8` falhou); G3 já registrava o uso na jaula como aberto. |
+| G11 | Ordem/tempo da intro | **Parcial (medido em `probe15`, 0,4 s):** splash 2001 de ≈1,2 s a 14,0 s (≈12,8 s); preto de 0,4 s; ladrão com `CARMEN01/02` de 14,8 s a 20,4 s (≈5,6 s, ≈60 px/s); preto de ≈5,6 s; policiais com `CARMEN03/04/05` de 26,0 s a 30,8 s (≈4,8 s, ≈79 px/s); preto de ≈0,8 s; cartaz da ACME de 31,6 s a 36,4 s (≈4,8 s); título em 36,8 s. Continua `[unk]`: as poses intermediárias dos ciclos (4 poses no ladrão, 5 nos policiais; só 2 e 3 estão nos BMPs), o tick exato (a amostra é de 0,4 s), a resposta a tecla/clique durante a intro e a arte/fonte do cartaz da ACME (não está no pack atual). |
 | G12 | Tabela de nomes de local | **Fechado:** 12 nomes contíguos no EXE em `0x1A558` (Bank … Foreign Ministry), índices 1..12; `locations.json` no pack e `find_location(index)` no loader. Falta só achar o ponteiro explícito se existir. |
-| G13 | Textos das telas 1990 | Confirmar no binário/strings os rótulos exatos (READY., Wait…, Suspect:, cabeçalhos do roster/Hall) e os templates das páginas de atribuição. **Roster/Hall fechados no item 22:** `Acme Detective Roster` `0x1B293`, `Name/Rank/Cases` `0x1B490/95/9A`, `Hall of Fame` `0x1B286` e `The Hall of Fame is empty.` `0x1B464`. Restam os templates de epílogo/próximo caso do 1990. |
+| G13 | Textos das telas 1990 | Confirmar no binário/strings os rótulos exatos (READY., Wait…, Suspect:, cabeçalhos do roster/Hall) e os templates das páginas de atribuição. **Roster/Hall fechados no item 22:** `Acme Detective Roster` `0x1B293`, `Name/Rank/Cases` `0x1B490/95/9A`, `Hall of Fame` `0x1B286` e `The Hall of Fame is empty.` `0x1B464`. **Epílogo/próximo caso fechados no item 15:** `outcome_strings.json` com os sete ramos e `One..Ten` (`0x1B894..0x1BD2E`) e a pergunta `0x1BCCD`. |
+| G14 | Dados do caso e RNG 1990 (item 17) | **Fechado para a tabela de atributos:** 12x5 em `0x1BD9E`, lida em `0x12C88`, transposta exata da 1986; `attribute_thresholds.json` e a ponte `extend_program_1990` já a carregam. **Fechado para o RNG:** LCG de 32 bits (`0x343FD`/`0x269EC3`, estado `DS:0x3494/0x3496`, `FUN_1000_3FE9`), com `draw = (state >> 16) % (max+1)`; a semente é `INT 1A AH=0` lida em `0x1543C` e gravada direto em `0x3494/0x3496` (`0x10138`). **Fechado para os draws diretos do início:** cidade (`0x1181D`, `rng(0x36AA-1)`), tesouro (`0x11870`, `rng(itens-1)`) e suspeito (`0x11C14`, `rng(8)+1`). **Fechado para a pista:** categoria `rng(3)`, fonte `rng(n-1)` (suspeito/anterior; genérico sem draw), atributo `rng(4)` + até 5×`rng(255)` + frase `rng(n-1)`, variante do papel `rng(2)` depois. **Fechado para o relógio:** `0x13AC6`, sem RNG; noite `<8`/`>=23` +9 h e timeout `dia>=6 && hora>=17`. **Fechado para o movimento:** `0xEA0E` repete `rng(vizinhos-1)` se cair na cidade anterior. **Implementado no caminho 1990:** LCG32 (`lcg32_1990.gd`), lista alfabética (dump `0x36AC`), grafo de `0xFBF6` (`TravelGraphScript.build_1990`, validado por dois dumps), ordem cidade→tesouro→suspeito, **ordem completa da pista** (categoria com retry, fonte, atributo e papel), movimento com redraw e pausa noturna `<8`/`>=23`. A UI/fluxo aceita 1..3 pistas; com o pack, o único par sem interseção (Bamako×Montreal) rende 1 pista, e o caso de 2 é coberto por teste sintético. **`[unk]`:** a trava de 256 do retry (o original não tem contador), o efeito de `FUN_0000_F31E` em seeds não amostrados e os draws do mandado, que dependem do tempo da animação "Wait..." (`0xE001`). O 1986 continua no LCG16/ordem antiga (README §5.12). |
+| G15 | Balão longo e corpo do suspeito (item 18) | **Fechado para a regra e para o corpo estático:** `FUN_1000_27da` (`0x127da`) quebra o texto em 100 px, conta `n` linhas e calcula o topo em `146 - (6 + 10n)` com a base fixa em `y=146`, desenhando todas as linhas sem rolar, cortar ou limitar; a captura `CARMEN09` é n=6 (`(202,80)`, texto em 84). O grupo 1400 é um único personagem em poses; `CARMEN12` e a captura viva de Singapore casam pixel a pixel com o 1407 (46×42) em `(184,122)` e não há tabela suspeito→corpo. As faixas 1401–1404/1405–1409/1410–1417 são a animação de fuga de `FUN_1000_2edd`. Resta `[unk]` a pose exata dos quadros intermediários da fuga (não é a tela estática). |
 
 O roteiro de captura usado nesta análise está em
 `build/1990/ui/probe3_flow.py` … `probe14_roster.py` (reuso de
@@ -736,18 +1092,25 @@ clique/tecla no título, esperar o papel (~14 s), digitar o nome, `Return`,
    resultado no papel é inferido do decompilado).
 6. **Roster, Hall, dossiers e desfechos**: modais e páginas; completar as
    lacunas G2/G3/G4 antes de fechar a arte. — **Feito no port (item 22) com
-   lacunas:** roster medido e modal, Hall com 3001/colunas/vazio, dropdown
-   Dossiers e card conservador, desfecho com 1630 e próximo caso. G2/G3/G4
-   seguem abertos onde falta captura.
+   lacunas:** roster medido e modal, Hall com 3001/colunas/vazio, dropdown e
+   card de dossiê medidos (G4 fechado para o card; `dossier_strings.json`) e
+   desfecho com 1630 e próximo caso. **Item 15 fechou G3 para o timeout e para
+   os textos/ordem dos sete ramos** (`outcome_strings.json` + `FUN_1000_17c8`);
+   restam `[unk]` a manchete de perseguição e as figuras 1631/1632. O clique
+   num item do dropdown de dossiês foi testado no item 16 e só fecha o menu,
+   sem abrir o card (`probe39`/`probe40`).
 7. **Saves**: `variant = "1990"` no `save_store` para não misturar com 1986;
    importar `GAME*.SA`/`ACME.DAT` só se for requisito. — **Feito:** o shell
-   anexa `SaveStore(default_root(), "1990")` e carrega o perfil salvo; a
-   importação dos arquivos originais continua opcional (G8).
+   anexa `SaveStore(default_root(), "1990")`, carrega o perfil salvo e, quando
+   o nome digitado tem um caso salvo, pergunta a retomada no papel (§3.3/G8,
+   `probe43`): Yes restaura o caso e apaga o save, No apaga e segue o caso
+   novo. A importação dos arquivos originais continua opcional.
 
 ## 9. Artefatos desta análise
 
 - Capturas vivas: `build/1990/ui/probe*/` (splash, título, sign-on, atribuição,
   cidade, SEE, viagem, investigar, testemunha, computador, roster, menus).
+  `build/1990/ui/probe15/` é a captura fina do boot (0,4 s) usada no §3.1.
 - Recortes de layout: `build/1990/ui/crop_*.png`, `group*.png`, `sheet*.png`.
 - Inventário de strings: `build/1990/ui/strings-1990.tsv` (825 strings;
   contém os rótulos de menu, atributos, avisos de mandado e páginas de
