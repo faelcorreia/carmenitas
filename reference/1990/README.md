@@ -356,8 +356,9 @@ grafo, o LCG32 e a ordem cidade -> tesouro. Os vetores estão em
 `godot/tests/run_tests.gd` (`GRAPH_1990_A/B`).
 
 O port 1990 agora usa `lcg32_1990.gd`, `TravelGraphScript.build_1990` e a
-ordem 1990 em `GameFlow._draw_case`; o caminho 1986 continua no LCG16 e na
-ordem antiga. O §5.12 lista o que ainda não foi ligado (pista e mandado).
+ordem 1990 em `GameFlow._draw_case`; a pista também já está ligada. O caminho
+1986 continua no LCG16 e na ordem antiga; o §5.12 lista o que ainda falta
+(os draws do mandado).
 
 ### 5.12 G14: semente, lista de cidades, grafo, pista e relógio
 

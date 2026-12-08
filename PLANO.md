@@ -44,7 +44,7 @@ Fidelidade antes de qualquer coisa; adaptação configurável só depois.
 Estado real: o **1986** é o modo de referência, fechado de ponta a ponta. O
 **1990** já é um modo jogável de ponta a ponta, com as lacunas de fidelidade
 documentadas em `reference/1990/` (animação de perseguição, arte 1631/1632,
-recursos 2002–2005, draws do mandado e o efeito de `F31E` em seeds não
+2002/2004 inferidos, draws do mandado e o efeito de `F31E` em seeds não
 amostrados). O **1992** ainda não é um modo de jogo. Cada modo precisa da
 aprovação individual do usuário antes do hot swap.
 
@@ -142,8 +142,9 @@ Todas opcionais, com o modo clássico sempre disponível.
    investigate, mandado, desfecho/epílogo), sem acrescentar nada não original.
    O usuário testa o 1986 aberto sozinho e só fecha quando considerar
    totalmente fiel.
-2. **1990 enhanced como modo individual fiel** (imagem já descompactada,
-   análise no Ghidra pendente, assets a decodificar).
+2. **1990 enhanced como modo individual fiel** (imagem descompactada, assets
+   decodificados e modo jogável de ponta a ponta; faltam as lacunas listadas
+   em `reference/1990/`).
 3. **1992 deluxe como modo individual fiel.**
 4. **Hot swap** entre as três versões.
 5. **F9 — adaptações** só depois de 1–4; congelada até lá.
