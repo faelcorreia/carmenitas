@@ -367,9 +367,12 @@ func warrant_option_text(field_index: int) -> String:
 ## grava o mandado apenas quando sobra exatamente um, e avanca 3 horas.
 func compute_warrant() -> Dictionary:
 	# 1990 (`FUN_0000_E001`, `0xE001`): depois de varrer os 10 suspeitos, o
-	# original imprime "Wait..." e consome `rng(4)` + `rng(0xF)` por quadro da
-	# animacao ate uma tecla. O numero de quadros depende do tempo/tecla, entao
-	# o nucleo deterministico nao consome esses draws (README §5.12, `[unk]`).
+	# original imprime "Wait..." e consome `rng(4)` (`0xE09A`) + `rng(0xF)`
+	# (`0xE0AE`) por iteracao de um `do..while`, no minimo uma vez (2 draws por
+	# COMPUTE). A repeticao depende do som 217 (`FUN_0000_5C47` = flags do
+	# driver), nao de tecla; o numero exato de iteracoes segue `[unk]` ate um
+	# dump de `DS:0x3494/0x3496`, entao o nucleo deterministico nao consome
+	# esses draws (README §5.12).
 	var matches: Array[int] = []
 	for index: int in range(suspects.size()):
 		var suspect: Dictionary = suspects[index] as Dictionary

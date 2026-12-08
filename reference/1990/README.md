@@ -172,9 +172,9 @@ os 135 ids abaixo como PNGs em `resources/<id>.png.bin`, indexados em
 | 1200 | 1201–1212 | 12 ícones de local 54×32 |
 | 1300 | 1301–1310 | 10 retratos de vilão 64×76 |
 | 1400 | 1401–1417 | corpos/poses do suspeito (48×32, 46×42, 46×41) |
-| 1500 | 1501–1509 | armas da animação de perseguição: machado 1501–1504, pistolas 1505–1508, faca 1509 (44×47, 54×29, 60×16; 1508 é cru 6×1 1 bpp) |
-| 1600 | 1601–1632 | 1601–1606 cenas de prisão, 1607–1611 trio de policiais, 1612–1619 ladrão, 1620–1629 policial, 1630 jaula e 1631/1632 preso (48×49 … 124×121, 45×67) |
-| 2000 | 2001–2005 | logo 245×142 e overlays 15×20 (2002–2005, uso `[unk]`; não são reticências) |
+| 1500 | 1501–1509 | armas da animação de perseguição: machado 1501–1504, pistolas 1505–1508, faca 1509 (44×47, 54×29, 60×16; 1508 é cru 6×1 1 bpp); uso provado em `FUN_1000_2edd` (`0x12edd.c:159-185`), geometria/tempo `[unk]` |
+| 1600 | 1601–1632 | 1601–1606 cenas de prisão, 1607–1611 trio de policiais, 1612–1619 ladrão, 1620–1629 policial, 1630 jaula e 1631/1632 preso (48×49 … 124×121, 45×67); 1601–1606/1607–1611/1612–1619/1620–1629 provados em `FUN_1000_17c8` (chamadas `0x1201a`/`0x11f84`/`0x11f12`/`0x1208d`); 1630 provado por captura; 1631/1632 `[unk]` |
+| 2000 | 2001–2005 | logo 245×142 e cintilações 15×20 (2003/2005 provados em `probe15` em (122,60) e (185,60); 2002/2004 inferidos) |
 | 2100 | 2101 | título 320×188 |
 | 2200–2500 | 2201, 2301, 2401, 2501 | 4 fachadas ACME 259×148 do cartaz da intro, escolhidas por `(segundos % 12)/3` |
 | 3000 | 3001 | moldura do Hall 258×150 |
@@ -381,8 +381,12 @@ escolhido anda `draw` passos a partir da própria cidade e a aresta é aceita
 se o candidato tem grau livre e não está a até 4 saltos. A simulação sem o
 `FUN_0000_F31E` reproduziu **as duas adjacências e os dois estados finais**
 dos dumps; `F31E` (posicionamento de linhas no mapa 300x107) não rejeitou
-nenhuma aresta nesses seeds. `TravelGraphScript.build_1990` implementa esse
-algoritmo; se um dia um seed divergir, o primeiro suspeito é `F31E`.
+nenhuma aresta nesses seeds. `F31E` valida o layout dos rótulos e **pode**
+devolver 0; nesse caso `FBF6` desfaz a aresta (`0x0fbf6.c:52-58`). A rejeição
+não consome RNG, mas muda o grau e pode mudar quantos draws os níveis
+seguintes fazem; só os dois seeds amostrados provam que não rejeitou.
+`TravelGraphScript.build_1990` implementa esse algoritmo; se um dia um seed
+divergir, o primeiro suspeito é `F31E`.
 
 **Horas de viagem (provadas e implementadas).** `FUN_0000_ecc2` (`0xecc2`)
 calcula `horas = min((|dx|+|dy|+1)/40 + 2, 7)`, com divisão inteira, a partir
@@ -434,12 +438,16 @@ esse caso continua `[unk]`.
 
 **Mandado (parcial, `[unk]`).** `FUN_0000_E001` (`0xE001`) varre os 10
 suspeitos e, **em todo COMPUTE**, imprime "Wait..." (`0x1793`) e entra no laço
-de animação que consome `rng(4)` (`0xE09A`) e `rng(0xF)` (`0xE0AE`) por
-quadro até uma tecla (`FUN_0000_5C47`). Não é um draw condicionado ao
-"nenhum match": é o tempo que o jogador deixa a animação rodar. O número de
-quadros (e de draws) depende de tempo real/tecla, então o núcleo
-determinístico não consome esses draws; o port mantém o COMPUTE sem eles e o
-ponto fica `[unk]` até existir uma regra de animação determinística.
+de animação: cada iteração de um `do..while` consome `rng(4)` (`0xE09A`) e
+`rng(0xF)` (`0xE0AE`), nessa ordem. O corpo roda **ao menos uma vez**, então há
+um mínimo de **2 draws por COMPUTE** (inclusive quando nenhum suspeito casa).
+A condição de repetição é `FUN_0000_5C47`, o OR de `0x2c8a|0x2c88|0x2d12`
+(flags do driver de som), **não uma tecla**: o laço roda enquanto o som 217
+(`0xd9`, sequência de tons só de `CARMEN.DAT`; ausente de `MIDISND` e
+`DIGISND`) ainda toca. O número de iterações depende do driver/hardware e do
+tempo de quadro, não do RNG. O port mantém o COMPUTE sem esses draws e o ponto
+fica `[unk]` até um dump de `DS:0x3494/0x3496` depois de um COMPUTE provar
+quantas iterações o caminho determinístico faz.
 
 **Como os dumps foram obtidos (debugger do DOSBox).** O `dosbox` do pacote
 não traz a tabela de comandos do debugger; foi compilado um 0.74-3 com
