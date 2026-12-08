@@ -167,6 +167,31 @@ class PureTest(unittest.TestCase):
         self.assertEqual(parsed["next_case_prompt"],
                          "Ready for your next case, %s? ")
 
+    def test_reads_synthetic_options_block(self) -> None:
+        # Bloco sintético no mesmo layout do EXE: labels do menu Options em
+        # 0x1B224/0x1B231/0x1B23A e a caixa do Joystick em 0x1AA6D/0x1AA5E.
+        import tempfile
+        payload = {
+            0x1B224: b"Options\x00",
+            0x1B231: b"Sound\x00",
+            0x1B23A: b"Joystick\x00",
+            0x1AA5E: b"Ok\x00",
+            0x1AA6D: b"Joystick improperly centered or not present.\x00",
+        }
+        data = bytearray(0x1B400)
+        for offset, chunk in payload.items():
+            data[offset:offset + len(chunk)] = chunk
+        handle = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
+        handle.write(data)
+        handle.close()
+        parsed = packer.read_options_strings(Path(handle.name))
+        self.assertEqual(parsed["options"], "Options")
+        self.assertEqual(parsed["sound"], "Sound")
+        self.assertEqual(parsed["joystick"], "Joystick")
+        self.assertEqual(parsed["ok"], "Ok")
+        self.assertEqual(parsed["joystick_error"],
+                         "Joystick improperly centered or not present.")
+
 
 class IntegrationTest(unittest.TestCase):
     def _paths(self) -> tuple[Path, Path, Path]:
@@ -189,7 +214,8 @@ class IntegrationTest(unittest.TestCase):
              "locations": 12, "fonts": 3, "strings": 35,
              "about_strings": 14,
              "clue_strings": 100, "computer_strings": 13,
-             "dossiers": 10, "dossier_strings": 98},
+             "dossiers": 10, "dossier_strings": 98,
+             "options_strings": 5},
         )
         self.assertFalse(manifest["palette_pending"])
         cities = json.loads((first / "cities.json").read_text())
@@ -280,6 +306,17 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual(about["about_copyright"][18], "\x7f")
         self.assertEqual(
             about["next_case_prompt"], "Ready for your next case, %s? "
+        )
+        options = json.loads((first / "options_strings.json").read_text())
+        self.assertEqual(len(options), 5)
+        self.assertEqual(
+            [options[key] for key in
+             ("options", "sound", "joystick", "ok")],
+            ["Options", "Sound", "Joystick", "Ok"],
+        )
+        self.assertEqual(
+            options["joystick_error"],
+            "Joystick improperly centered or not present.",
         )
         computer = json.loads((first / "computer_strings.json").read_text())
         self.assertEqual(len(computer), 13)

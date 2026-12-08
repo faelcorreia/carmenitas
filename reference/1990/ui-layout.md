@@ -653,6 +653,49 @@ mostra o prompt do DOS 0,15 s depois do `Return`, sem confirmação. A string
 caminho (`[unk]` onde é usada). No port o efeito equivalente é voltar ao menu
 inicial.
 
+### 3.15 Options: Sound e Joystick (G6)
+
+`[live]` `probe35/01..29`, `probe36/*` e `probe37/*`; `[dec]`
+`FUN_0000_a9dc`/`FUN_0000_abd0` (menu data-driven) e `FUN_0000_9476`
+(caixa de mensagem). Capturado no título, no sign-on e na cidade.
+
+- O dropdown é o mesmo dos outros menus: moldura preta 1 px em
+  `(40,11)-(103,34)`, interior branco deslocado 1 px, dois itens de **11 px**
+  com topo `13` e `24` e texto `body` em `x=50` (10 px da moldura externa).
+  Abre sem item destacado; `Down`/`Up` percorrem Sound/Joystick.
+- O bloco do EXE em `0x1B1F1` codifica cada item como
+  `/<letra><scancode><rótulo>` e `!<glifo>` acrescenta um prefixo. Sound é
+  `/S\x1f!\x80Sound`: o `\x80` é o glifo **✓** da fonte `body` (7 px de
+  tinta, 8 px de avanço), desenhado em `x=42` (moldura+2) e no topo da linha,
+  na mesma cor do texto (preto no item normal, branco no focado). Joystick é
+  `/J$Joystick` e não tem check. O texto do item é desenhado uma vez (como na
+  captura) e o sublinhado do acelerador tem 8 px, de `x-1` a `x+6`.
+- **Sound**: começa **ligado** em todo lançamento (check presente em
+  `probe35/01_title_options`). Selecionar alterna o check, fecha o dropdown e
+  muda o estado do áudio; o check some quando desligado
+  (`probe35/04_title_options_after_sound`, `probe35/12`, `probe35/24`/`29`).
+  O estado vale para a sessão e atravessa título → sign-on → cidade. Não há
+  persistência: `ACME.DAT` e `DESKTOPD.CFG` não mudam ao alternar
+  (`probe35`, `probe36`) nem no Game → Quit (`probe37`); ao reabrir o jogo o
+  check volta a ligado (`probe37/07_relaunch_options`). As capturas usaram
+  DOSBox com `nosound=true`; o efeito audível não foi gravado, e o port liga o
+  check ao `SoundBoard` 1990 (o dono da reprodução).
+- **Joystick**: selecionar abre uma caixa de mensagem modal **idêntica** nas
+  três telas: moldura preta 1 px `(79,49)-(240,95)`, interior branco
+  `(80,50)-(239,94)`, texto `body` em `x=84` com topos `54`/`64` e quebra em
+  156 px (`Joystick improperly centered or not present.`), e o botão **Ok**
+  `(180,78)-(235,90)` com interior amarelo `(255,255,85)`, acelerador `O`
+  vermelho `(170,0,0)` e sombra cinza `(85,85,85)` 2 px à direita/1 abaixo
+  (mesmo desenho do Yes/No). Fecha com `Return`, `Esc`, o acelerador `O` ou
+  clique no Ok; `Space` **não** fecha (`probe36/03_after_space`). Clique fora
+  do Ok não foi testado (`[unk]`); o port mantém a caixa modal. O DOSBox não
+  tem joystick, então o original só mostra essa mensagem; a calibração com um
+  joystick presente é `[unk]` e não foi inventada.
+- Strings do EXE: `Options` `0x1B224`, `Sound` `0x1B231`, `Joystick` `0x1B23A`
+  (o rótulo começa depois de `/J$`), a mensagem `0x1AA6D` e `Ok` `0x1AA5E`.
+  O pack grava `options_strings.json` (5 entradas) e o loader expõe
+  `has_options_strings()`/`get_options_strings()`/`find_options_string(key)`.
+
 ## 4. Modelo de entrada
 
 ### 4.1 Mouse
@@ -663,6 +706,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 | Tela | Alvos |
 | --- | --- |
 | Barra | rótulos Game/Options/Acme/Dossiers e itens dos dropdowns |
+| Options | Sound alterna o check; Joystick abre a caixa de mensagem; o Ok do Joystick fecha (`probe37/04_after_click`) |
 | About | o diálogo fecha com `Return`/`Esc`; clique no diálogo não foi testado (`[unk]`) |
 | Título/intro | qualquer ponto |
 | Sign-on/atribuição | página (qualquer ponto), Yes/No, campo do papel |
@@ -692,6 +736,10 @@ com o framebuffer 320×200. Alvos clicáveis:
   outros dropdowns e dos popups segue não comprovada (§7, G7).
 - Game: About fecha com `Return`/`Esc`; New usa Yes (`Return`/`Y`) e No
   (`N`/`Esc`); Save é silencioso; Quit sai para o DOS.
+- Options (`probe35`/`probe36`): `Alt+O` abre, `Down`/`Up` focam
+  Sound/Joystick, `Return` escolhe e fecha. Sound alterna o check; Joystick
+  abre a mensagem, que fecha com `Return`, `Esc`, `O` ou clique no Ok (Space
+  não fecha).
 - `Ctrl-D` no roster (rótulo do botão Delete); `Esc` cancela.
 - Atalhos globais do 1986 (Ctrl-F Hall, Ctrl-L roster) podem existir no 1990,
   mas não foram testados (§7, G7).
@@ -810,15 +858,19 @@ paleta.
   (`computer_strings.json`, 13 strings em `0x1AE50`..`0x1AF1A`), além dos 10
   registros de vilão e seus rótulos (`dossier_strings.json`: 8 rótulos em
   `0x1B00E`, 10 nomes curtos em `0x1B311` e 10 registros de 8 campos a partir
-  de `0x19DA5`). O loader
+  de `0x19DA5`) e os rótulos do Options com a caixa do Joystick
+  (`options_strings.json`: `Options` `0x1B224`, `Sound` `0x1B231`,
+  `Joystick` `0x1B23A`, a mensagem `0x1AA6D` e `Ok` `0x1AA5E`). O loader
   (`godot/src/assets/resource_pack_1990.gd`) expõe `resources.json` por
   `find_resource(id)`/`load_resource_texture(id)`, `locations.json` por
   `find_location(index)`, `fonts.json` por `find_font(name)`/`get_fonts()`,
   `clue_strings.json` por `has_clue_strings()`/`get_clue_strings()`,
   `computer_strings.json` por
-  `has_computer_strings()`/`get_computer_strings()` e `dossier_strings.json`
+  `has_computer_strings()`/`get_computer_strings()`, `dossier_strings.json`
   por `has_dossier_strings()`/`get_dossier_labels()`/
-  `get_dossier_menu_names()`/`get_dossier_count()`/`get_dossier_record(i)`;
+  `get_dossier_menu_names()`/`get_dossier_count()`/`get_dossier_record(i)` e
+  `options_strings.json` por `has_options_strings()`/
+  `get_options_strings()`/`find_options_string(key)`;
   `godot/src/core/bitmap_font_1990.gd` mede e quebra texto.
 
 ### 6.3 `CITIES.DAT` — o que cada tela lê
@@ -861,7 +913,7 @@ falta, com o roteiro de DOSBox:
 | G3 | Desfechos | **Parcial:** o port desenha as páginas do `GameFlow`, usa a arte 1630 (JAIL) quando há prisão e chega à pergunta do próximo caso sem travar. Falta capturar: perseguição, prisão sem mandado, suspeito errado, tempo esgotado, sucesso, Carmen presa, Hall, "next case" e a geometria das páginas. |
 | G4 | Dossiê de vilão | **Fechado para o card:** `probe19/01..10_card` e `probe20/01..10_card` medem o painel branco `(21,48)-(294,186)`, a borda B/W/B/W em `x=296..298`/`y=188..190`, a aba do título `(166,36)-(275,47)` com o nome curto em `small` (topo 41, centro 221), o retrato 1301..1310 em `(31,58)` com passe-partout de 2 px, os oito campos em `x=107` (seis primeiros) e `x=31` (Feature/Other), topos `58,70,82,106,118,130,142,166`, passo 10, rótulo `body`/valor `narrow` e quebra antes de `x=294`. Os registros saem da tabela de offsets em `0x19D91` (base `0x196F0`) e estão em `dossier_strings.json`. O fechamento é por qualquer tecla ou clique (`probe21`). Resta `[unk]` a seleção por **clique** num item do dropdown: a automação fechou o menu e voltou à cidade sem abrir o card; só Down+Return foi provado. |
 | G5 | About Carmen / New / Save / Quit | **Fechado para os quatro itens:** About é a caixa `(59,39)-(260,94)` com 5 páginas de crédito (fonte `narrow`/`small`, fecho por Return/Esc); New é a pergunta do próximo caso no papel, sem os quatro botões, com Yes/No medidos; Save grava 102 bytes no primeiro `GAME%d.SAV` livre, sem diálogo; Quit sai para o DOS sem confirmação. Textos em `about_strings.json`. Restam `[unk]`: teclas de About além de Return/Esc, o destino exato do cancelamento do New (a captura só mostrou o N ecoado), o uso da string "Do you really want to quit?" (`0x198FF`), a semântica dos campos do `GAME0.SAV` e o sufixo `.SAV` vs `GAME%d.SA`. |
-| G6 | Options (Sound/Joystick) | `Alt+O` → cada item; capturar o diálogo e o estado das opções. |
+| G6 | Options (Sound/Joystick) | **Fechado para o comportamento visível:** `probe35` capturou o dropdown no título, sign-on e cidade; Sound começa ligado com o check `0x80` da fonte `body`, alterna e fecha o menu, mantém o estado em memória entre telas e **não** grava em `ACME.DAT`/`DESKTOPD.CFG` (`probe36`/`probe37`; após Quit + relançar, volta ligado). Joystick abre a caixa modal `(79,49)-(240,95)` com "Joystick improperly centered or not present." e o botão Ok `(180,78)`; fecha com Return/Esc/O/clique, não com Space (`probe36/03_after_space`). Textos em `options_strings.json` (`0x1B224/0x1B231/0x1B23A/0x1AA6D/0x1AA5E`). Restam `[unk]`: o efeito audível exato do check (DOSBox rodou com `nosound=true`; o port liga o flag ao `SoundBoard` 1990) e a calibração quando há joystick presente (o ambiente de captura não tinha). |
 | G7 | Interação fina | **Parcial:** `probe14/09_down_*` prova `Down`/`Up` no computador (SEX→…→COMPUTE, sem parar na linha vazia) e `Return` num atributo troca o valor (`HAIR`→"brown"), sem fechar a tela; `probe9/03_depart`/`probe12/03_return` provam `Down`/`Up` e a lista de viagem. `Left/Right` no formulário **não** foi testado e não entra no port. Continuam abertos: clique na barra abre menu? setas em dropdown/popup? foco inicial dos 4 botões? Ctrl-F/Ctrl-L existem? Medir com cliques lentos e teclas. |
 | G8 | Save/roster 1990 | Inspecionar `GAME1.SA`, `C_FILE_INF` e `ACME.DAT` gerados (tamanho, campos, slots). Só necessário se o port for importar saves originais. |
 | G9 | Coordenadas do mapa 1990 | **Fechado para a viagem:** o registro 0 dá o ponto `(x,y)` do 1003; o marcador é 4×4 em `(x-2,y-2)` e o rótulo `small` em `(x+4,y-3)`, com contorno preto. Quando o rótulo passaria da borda direita, ele vai para a esquerda do marcador (`x-3-largura`), como Port Moresby. Só a cidade atual (branca) e os destinos (amarelos) recebem marcador/rótulo, não as 30. O limiar exato da virada é `[unk]`; o port usa `x+4+largura > 299`. |

@@ -5,7 +5,7 @@ extends SceneTree
 ## Uso (precisa de servidor X; rode com `xvfb-run -a`):
 ##   xvfb-run -a godot --path godot --script res://tests/snapshot_1990.gd \
 ##     -- --out /caminho/absoluto/ui1990.png \
-##     --state splash|intro_thief|intro_cops|title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome|about|about_credits|new_case
+##     --state splash|intro_thief|intro_cops|title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome|about|about_credits|new_case|options|options_sound_off|options_joystick
 
 const MAIN_SCENE: PackedScene = preload("res://src/app/main_1990.tscn")
 const EngineScript = preload("res://src/core/case_engine.gd")
@@ -71,7 +71,7 @@ func _render() -> void:
 		"city", "see", "query", "witness", "suspect", "witness_capture",
 		"travel", "warrant", "warrant_result", "acme", "roster", "hall",
 		"dossiers", "dossier_card", "outcome", "about", "about_credits",
-		"new_case"
+		"new_case", "options", "options_sound_off", "options_joystick"
 	]
 	if state == "sign_on" or state == "yesno" or state == "assignment" or city_states.has(state):
 		_press(game_screen, KEY_ENTER)
@@ -213,6 +213,19 @@ func _render() -> void:
 	if state == "dossiers":
 		# Dropdown como em `probe14/06_menu_d` (nenhum item destacado).
 		_press_alt(game_screen, KEY_D)
+	if state == "options" or state == "options_sound_off" or state == "options_joystick":
+		# Item 14: Options aberto sem foco (probe35/01_title_options), com o
+		# check do Sound; `options_sound_off` alterna e reabre sem o check, e
+		# `options_joystick` seleciona Joystick para a caixa de mensagem.
+		_press_alt(game_screen, KEY_O)
+		if state == "options_sound_off":
+			_press(game_screen, KEY_DOWN)
+			_press(game_screen, KEY_ENTER)
+			_press_alt(game_screen, KEY_O)
+		elif state == "options_joystick":
+			_press(game_screen, KEY_DOWN)
+			_press(game_screen, KEY_DOWN)
+			_press(game_screen, KEY_ENTER)
 	if state == "dossier_card":
 		# Primeiro vilão do pack 1990 (Carmen, retrato 1301). O caso/cidade do
 		# snapshot é sintético, mas o registro do card vem de

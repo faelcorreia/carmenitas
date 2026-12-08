@@ -810,6 +810,7 @@ func _test_ui_1990() -> void:
 	_test_ui_1990_travel(pack)
 	_test_ui_1990_warrant(pack)
 	_test_ui_1990_modals(pack)
+	_test_ui_1990_options(pack)
 	_test_ui_1990_saves(pack)
 	_test_ui_1990_game_menu(pack)
 
@@ -1674,6 +1675,152 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		"1990 N on the next-case prompt returns to the title"
 	)
 
+	screen.free()
+
+
+## Item 14 (G6): Options > Sound/Joystick. O check e o diálogo foram medidos em
+## `probe35`, as teclas/clique em `probe36`/`probe37` e a ausência de
+## persistência em `ACME.DAT`/`DESKTOPD.CFG` em `probe37`. O teste usa um
+## `SoundBoard` real em headless (nenhum áudio toca) e confere o flag.
+func _test_ui_1990_options(pack: ResourcePack1990Script) -> void:
+	_section("ui_1990_options")
+
+	_check(pack.has_options_strings(), "1990 Options strings are indexed")
+	_check(
+		int(pack.get_counts().get("options_strings", -1)) == 5,
+		"1990 Options string count is 5"
+	)
+	_check(
+		pack.find_options_string("options") == "Options",
+		"1990 Options label comes from the EXE"
+	)
+	_check(
+		pack.find_options_string("sound") == "Sound"
+			and pack.find_options_string("joystick") == "Joystick",
+		"1990 Sound/Joystick labels come from the EXE"
+	)
+	_check(
+		pack.find_options_string("joystick_error")
+			== "Joystick improperly centered or not present.",
+		"1990 joystick message comes from the EXE"
+	)
+	_check(
+		pack.find_options_string("ok") == "Ok",
+		"1990 joystick Ok label comes from the EXE"
+	)
+	_check(
+		GameScreen1990Script.JOYSTICK_DIALOG_FRAME == Rect2(79, 49, 162, 47)
+			and GameScreen1990Script.JOYSTICK_OK_RECT == Rect2(180, 78, 56, 13)
+			and GameScreen1990Script.CHECK_GLYPH == 0x80,
+		"1990 joystick dialog and check geometry match probe35"
+	)
+	var body_font: Font1990Script = Font1990Script.new()
+	body_font.load_font(pack.find_font("body"))
+	_check(
+		body_font.has_glyph(GameScreen1990Script.CHECK_GLYPH),
+		"1990 body font carries the check glyph 0x80"
+	)
+	_check(
+		body_font.advance_of_char(String.chr(GameScreen1990Script.CHECK_GLYPH)) == 8,
+		"1990 check glyph advances 8 px like the capture"
+	)
+
+	var screen: GameScreen1990Script = GameScreen1990Script.new()
+	_check(screen.setup(pack, false), "1990 Options screen boots")
+	var board: SoundBoardScript = SoundBoardScript.new()
+	screen.set_sound_board(board)
+	_check(
+		screen.get_sound_enabled(),
+		"1990 Sound starts enabled (check present at boot)"
+	)
+	_check(
+		not board.enabled and not board.unlocked,
+		"1990 SoundBoard stays muted until the first interaction"
+	)
+
+	# Options aberto sem item destacado, como os outros dropdowns.
+	screen.handle_key(_alt_key(KEY_O))
+	_check(screen.get_menu_open() == "options", "1990 Alt+O opens Options")
+	_check(screen.get_menu_index() == -1, "1990 Options opens with no focus")
+	var items: Array = screen.get_menu_items()
+	_check(
+		items == ["Sound", "Joystick"],
+		"1990 Options lists Sound then Joystick"
+	)
+
+	# Sound alterna de verdade e o board acompanha.
+	_press_screen(screen, KEY_DOWN)
+	_check(screen.get_menu_index() == 0, "1990 Down focuses Sound")
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		not screen.get_sound_enabled()
+			and not board.enabled
+			and board.unlocked
+			and screen.get_last_action() == &"sound_off",
+		"1990 Sound off mutes the 1990 SoundBoard"
+	)
+	_check(screen.get_menu_open() == "", "1990 choosing Sound closes Options")
+	_press_screen(screen, KEY_ENTER)
+	_check(screen.get_state() == 1, "1990 title advances to sign-on")
+	screen.handle_key(_alt_key(KEY_O))
+	_check(
+		not screen.get_sound_enabled(),
+		"1990 Sound state persists across screens in memory"
+	)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_sound_enabled() and board.enabled,
+		"1990 Sound on re-enables the 1990 SoundBoard"
+	)
+
+	# Novo lançamento volta ao padrão ligado (sem persistência em disco).
+	_check(screen.setup(pack, false), "1990 Options screen reboots")
+	_check(screen.get_sound_enabled(), "1990 new launch starts with Sound on")
+
+	# Joystick: caixa modal e fechamento por Return/Esc/O/clique (Space não).
+	screen.handle_key(_alt_key(KEY_O))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_check(screen.get_menu_index() == 1, "1990 Down twice focuses Joystick")
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.has_joystick_dialog()
+			and screen.get_last_action() == &"joystick_dialog",
+		"1990 Joystick opens the message box"
+	)
+	_check(
+		screen.get_joystick_message()
+			== "Joystick improperly centered or not present.",
+		"1990 joystick message is drawn from the pack string"
+	)
+	_press_screen(screen, KEY_SPACE)
+	_check(screen.has_joystick_dialog(), "1990 Space does not close the joystick box")
+	_press_screen(screen, KEY_ENTER)
+	_check(not screen.has_joystick_dialog(), "1990 Return closes the joystick box")
+
+	screen.handle_key(_alt_key(KEY_O))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_ESCAPE)
+	_check(not screen.has_joystick_dialog(), "1990 Esc closes the joystick box")
+
+	screen.handle_key(_alt_key(KEY_O))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	screen.handle_touch(GameScreen1990Script.JOYSTICK_OK_RECT.get_center(), false)
+	_check(not screen.has_joystick_dialog(), "1990 clicking Ok closes the joystick box")
+
+	screen.handle_key(_alt_key(KEY_O))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_O)
+	_check(not screen.has_joystick_dialog(), "1990 O accelerator closes the joystick box")
+
+	board.free()
 	screen.free()
 
 

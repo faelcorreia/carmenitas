@@ -241,3 +241,16 @@ grava `about_strings.json` (`counts.about_strings = 14`) e o loader expõe
 `has_about_strings()`/`get_about_strings()`/`find_about_string(key)`. A
 geometria do diálogo e o 102 bytes do Save estão em
 `reference/1990/ui-layout.md` §3.14.
+
+### 5.8 Options: Sound e Joystick (`options_strings.json`, G6)
+
+O bloco de menu em `0x1B1F1` codifica cada item como
+`/<letra><scancode><rótulo>` (o scancode é o do teclado PC; `!<glifo>`
+acrescenta um prefixo, e o `\x80` de `Sound` é o check da fonte `body`). O
+pack não guarda os bytes de controle: `tools/build_resource_pack_1990.py` lê
+os rótulos visíveis em `0x1B224` (`Options`), `0x1B231` (`Sound`) e `0x1B23A`
+(`Joystick`, depois de `/J$`), a mensagem em `0x1AA6D` e o `Ok` em `0x1AA5E`,
+e grava `options_strings.json` (`counts.options_strings = 5`). O loader expõe
+`has_options_strings()`/`get_options_strings()`/`find_options_string(key)`.
+A geometria do check, o estado ligado por padrão, a ausência de persistência e
+o diálogo do Joystick estão em `reference/1990/ui-layout.md` §3.15/§7 (G6).

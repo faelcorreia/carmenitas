@@ -33,6 +33,7 @@ const ABOUT_STRINGS_PATH: String = "about_strings.json"
 const CLUE_STRINGS_PATH: String = "clue_strings.json"
 const COMPUTER_STRINGS_PATH: String = "computer_strings.json"
 const DOSSIER_STRINGS_PATH: String = "dossier_strings.json"
+const OPTIONS_STRINGS_PATH: String = "options_strings.json"
 
 var pack_path: String = ""
 var manifest: Dictionary = {}
@@ -51,6 +52,7 @@ var _about_strings: Dictionary = {}
 var _clue_strings: Dictionary = {}
 var _computer_strings: Dictionary = {}
 var _dossier_strings: Dictionary = {}
+var _options_strings: Dictionary = {}
 var _texture_cache: Dictionary = {}
 
 
@@ -182,6 +184,16 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 			return false
 		_dossier_strings = dossier_value as Dictionary
 
+	# options_strings.json carries the Options dropdown labels and the joystick
+	# message box read from the EXE (G6). Optional for older packs; the shell
+	# keeps the same English fallbacks when the file is absent.
+	if _files.has(OPTIONS_STRINGS_PATH):
+		var options_value: Variant = _read_json(OPTIONS_STRINGS_PATH)
+		if typeof(options_value) != TYPE_DICTIONARY:
+			_error("options_strings.json inválido")
+			return false
+		_options_strings = options_value as Dictionary
+
 	var counts_value: Variant = manifest.get("counts", null)
 	if typeof(counts_value) != TYPE_DICTIONARY:
 		_error("manifest.counts inválido")
@@ -214,6 +226,9 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 	if counts.has("dossier_strings"):
 		if _dossier_string_total() != int(counts.get("dossier_strings", -1)):
 			_error("contagem de dossier strings não confere com o manifest")
+	if counts.has("options_strings"):
+		if _options_strings.size() != int(counts.get("options_strings", -1)):
+			_error("contagem de options strings não confere com o manifest")
 	if _palettes.size() != _cities.size():
 		_error("contagem de paletas não confere com as cidades")
 
@@ -234,6 +249,7 @@ func get_counts() -> Dictionary:
 		"computer_strings": _computer_strings.size(),
 		"dossiers": _dossier_records().size(),
 		"dossier_strings": _dossier_string_total(),
+		"options_strings": _options_strings.size(),
 	}
 
 
@@ -295,6 +311,20 @@ func get_computer_strings() -> Dictionary:
 
 func find_computer_string(key: String) -> String:
 	return str(_computer_strings.get(key, ""))
+
+
+## Rótulos do menu Options e o diálogo do Joystick (G6), lidos do EXE 1990. O
+## caminho 1986 não lê este arquivo.
+func has_options_strings() -> bool:
+	return not _options_strings.is_empty()
+
+
+func get_options_strings() -> Dictionary:
+	return _options_strings
+
+
+func find_options_string(key: String) -> String:
+	return str(_options_strings.get(key, ""))
 
 
 ## Dossiês dos 10 vilões (G4): registros e rótulos lidos do bloco ASCII do EXE

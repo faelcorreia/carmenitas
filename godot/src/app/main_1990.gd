@@ -7,6 +7,7 @@ extends Control
 const ScreenScalerScript = preload("res://src/app/screen_scaler.gd")
 const AppPathsScript = preload("res://src/app/app_paths.gd")
 const ResourcePack1990Script = preload("res://src/assets/resource_pack_1990.gd")
+const SoundBoardScript = preload("res://src/app/sound_board.gd")
 const BASE_SIZE: Vector2i = Vector2i(320, 200)
 const MENU_SCENE: String = "res://src/app/boot_menu.tscn"
 
@@ -16,6 +17,7 @@ const MENU_SCENE: String = "res://src/app/boot_menu.tscn"
 @onready var _game_screen: Control = %GameScreen
 
 var _pack: ResourcePack1990Script = null
+var _sound: SoundBoardScript = null
 var _game_active: bool = false
 
 
@@ -43,9 +45,26 @@ func _load_game() -> void:
 		# O `setup()` abre no título (contrato dos testes); a entrada normal do
 		# app passa pelo splash/ intro, que qualquer tecla/clique pula.
 		_game_screen.call("start_intro")
+		_attach_sound_board()
 	_game_active = setup_ok
 	_game_screen.visible = setup_ok
 	_placeholder.visible = not setup_ok
+
+
+## O `SoundBoard` 1990 é criado aqui, como no `game_screen.gd` do 1986: o shell
+## da cena não instancia áudio (testes/snapshots ficam mudos). Sem o pack de
+## áudio, o board fica vazio e o menu Options só alterna o flag visual.
+func _attach_sound_board() -> void:
+	if _sound == null:
+		_sound = SoundBoardScript.new()
+		_sound.name = "SoundBoard"
+		add_child(_sound)
+		if not _sound.setup_1990():
+			push_warning(
+				"audio 1990 indisponivel (%s); Options segue sem reprodução"
+				% ", ".join(_sound.get_pack_errors())
+			)
+	_game_screen.call("set_sound_board", _sound)
 
 
 func _apply_layout() -> void:

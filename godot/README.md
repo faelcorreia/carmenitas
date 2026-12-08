@@ -137,9 +137,10 @@ de local, as três fontes proporcionais (`fonts.json`: `small`, `body`,
 `narrow`), as tabelas da testemunha (`clue_strings.json`: prefixos, respostas
 genéricas, falas da cidade do suspeito, 36 papéis e frases de atributo), os
 rótulos/mensagens do CRIME (`computer_strings.json`: SEX..VEHICLE, COMPUTE,
-READY. e o resultado do mandado) e os textos de roster/Hall (`strings.json`,
+READY. e o resultado do mandado), os textos de roster/Hall (`strings.json`,
 agora com `roster_title`, `roster_name/rank/cases`, `hall_title` e
-`hall_empty` lidos do EXE):
+`hall_empty` lidos do EXE) e os rótulos do Options/Joystick
+(`options_strings.json`: `Options`, `Sound`, `Joystick`, a mensagem e `Ok`):
 
 ```sh
 python3 -I tools/build_resource_pack_1990.py \
@@ -165,13 +166,15 @@ Ele desenha a barra global, o título (`2101`), a cidade estática (Athens 100),
 o painel de texto e os quatro botões. O pack traz as três fontes bitmap 1990
 (`small`, `body`, `narrow`); a barra usa `body` com aceleradores vermelhos e a
 cidade usa `body`/`small`, medidos por `src/core/bitmap_font_1990.gd`. O shell
-também abre o roster/Hall pelo menu Acme, o dropdown Dossiers (10 vilões) e o
-desfecho/página do próximo caso. Os saves usam `SaveStore` com
+também abre o roster/Hall pelo menu Acme, o dropdown Dossiers (10 vilões), o
+Options (Sound alterna o check e o áudio 1990; Joystick mostra a caixa do
+original) e o desfecho/página do próximo caso. Os saves usam `SaveStore` com
 `variant = "1990"` (arquivos `carmen-1990-*`), separados do 1986.
 
 Snapshot headless (estados: `title`, `sign_on`, `yesno`, `assignment`, `city`,
 `see`, `query`, `witness`, `suspect`, `witness_capture`, `travel`, `warrant`,
-`warrant_result`, `acme`, `roster`, `hall`, `dossiers`, `dossier_card`, `outcome`):
+`warrant_result`, `acme`, `roster`, `hall`, `dossiers`, `dossier_card`,
+`options`, `options_sound_off`, `options_joystick`, `outcome`):
 
 ```sh
 xvfb-run -a godot --path godot --script res://tests/snapshot_1990.gd \
@@ -237,6 +240,12 @@ Só as cues com call site confirmado tocam no pack 1990
 (`key_beep`, `suspect_fled`, `failure` e o grupo `henchman`); as demais ficam
 mudas em vez de receber um gatilho inventado. Detalhes, hashes e endereços em
 `reference/audio/README.md`.
+
+No shell 1990 (`main_1990`), o `SoundBoard` é criado com `setup_1990()` e o
+menu Options > Sound liga/desliga a reprodução, como o check do original. O
+estado vale para a sessão (não há persistência em `ACME.DAT`/`DESKTOPD.CFG`) e
+o board continua mudo até a primeira interação. O caminho 1986 não foi
+alterado.
 
 ### Pack 1992 (opcional)
 

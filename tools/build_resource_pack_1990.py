@@ -209,6 +209,19 @@ ABOUT_STRING_OFFSETS = {
     "next_case_prompt": 0x1BCCD,
 }
 
+# Options menu (G6). The menu block at 0x1B1F1 encodes each item as
+# "/<letter><scancode><label>" (and "!<glyph>" for the check prefix); these
+# offsets point at the visible labels, so the pack never carries the control
+# bytes. 0x1B237 is "/J$Joystick", hence the label starts at 0x1B23A. The
+# joystick message box text and its "Ok" button live at 0x1AA6D/0x1AA5E.
+OPTIONS_STRING_OFFSETS = {
+    "options": 0x1B224,
+    "sound": 0x1B231,
+    "joystick": 0x1B23A,
+    "joystick_error": 0x1AA6D,
+    "ok": 0x1AA5E,
+}
+
 UI_STRING_OFFSETS = {
     "headquarters": 0x1B106,
     # Menu/roster/Hall texts of the 1990 EXE. The roster title and columns are
@@ -318,6 +331,25 @@ def read_computer_strings(image: Path) -> dict[str, str]:
         if end < 0:
             raise SystemExit(f"unterminated computer string: {key}")
         strings[key] = data[offset:end].decode("ascii").rstrip("\r")
+    return strings
+
+
+def read_options_strings(image: Path) -> dict[str, str]:
+    """Read the Options dropdown labels and the joystick message box (G6).
+
+    The labels are plain ASCII/NUL in the unpacked EXE. The menu control bytes
+    before them (accelerator scancode and the 0x80 check prefix) are not part
+    of the visible text and are skipped by pointing at the label itself.
+    """
+    data = image.read_bytes()
+    strings: dict[str, str] = {}
+    for key, offset in OPTIONS_STRING_OFFSETS.items():
+        if offset <= 0 or offset >= len(data):
+            raise SystemExit(f"options string offset outside the image: {key}")
+        end = data.find(b"\x00", offset)
+        if end < 0:
+            raise SystemExit(f"unterminated options string: {key}")
+        strings[key] = data[offset:end].decode("ascii").strip("\r ")
     return strings
 
 
@@ -659,6 +691,12 @@ def build(source: Path, image: Path, out: Path) -> int:
             "utf-8"
         ),
     )
+    options_strings = read_options_strings(image)
+    files["options_strings.json"] = write_bytes(
+        out / "options_strings.json",
+        json.dumps(options_strings, ensure_ascii=False, indent=1,
+                   sort_keys=True).encode("utf-8"),
+    )
     clue_string_count = (
         len(clue_strings["at_previous_city"])
         + len(clue_strings["at_suspect_city"])
@@ -750,6 +788,7 @@ def build(source: Path, image: Path, out: Path) -> int:
         "clue_strings": "clue_strings.json",
         "computer_strings": "computer_strings.json",
         "dossier_strings": "dossier_strings.json",
+        "options_strings": "options_strings.json",
         "counts": {
             "cities": len(cities),
             "screens": len(screens),
@@ -762,6 +801,7 @@ def build(source: Path, image: Path, out: Path) -> int:
             "computer_strings": len(computer_strings),
             "dossiers": len(dossier_strings["records"]),
             "dossier_strings": dossier_string_count,
+            "options_strings": len(options_strings),
         },
         "files": files,
     }
@@ -775,7 +815,8 @@ def build(source: Path, image: Path, out: Path) -> int:
           f"about_strings={len(about_strings)} "
           f"computer_strings={len(computer_strings)} "
           f"dossiers={len(dossier_strings['records'])} "
-          f"dossier_strings={dossier_string_count}")
+          f"dossier_strings={dossier_string_count} "
+          f"options_strings={len(options_strings)}")
     return 0
 
 

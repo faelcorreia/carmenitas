@@ -21,6 +21,11 @@ extends Control
 ## DOS; o app volta ao menu inicial). O texto do About/New vem de
 ## `about_strings.json`, não das strings 1986.
 ##
+## O item 14 fechou G6: Options > Sound alterna o check (glifo 0x80 da fonte
+## `body`) e a reprodução do áudio 1990 pelo `SoundBoard`; Joystick abre a caixa
+## "Joystick improperly centered or not present." com o botão Ok. O texto vem
+## de `options_strings.json`, e o estado não é persistido (probe35/probe37).
+##
 ## O item 10 acrescentou o splash (recurso 2001) e a intro (BMPs CARMEN01–05
 ## como sprites andando). A intro começa com `start_intro()` — chamada pelo
 ## `main_1990` — e não pelo `setup()`, para os testes e snapshots existentes
@@ -36,6 +41,7 @@ const ResourcePackScript = preload("res://src/assets/resource_pack.gd")
 const BitmapFont1990Script = preload("res://src/core/bitmap_font_1990.gd")
 const FlowScript = preload("res://src/core/game_flow.gd")
 const SaveStoreScript = preload("res://src/core/save_store.gd")
+const SoundBoardScript = preload("res://src/app/sound_board.gd")
 
 const SCREEN_SIZE: Vector2i = Vector2i(320, 200)
 const WHITE: Color = Color(0.988, 0.988, 0.988)
@@ -287,6 +293,35 @@ const MENU_RECTS: Dictionary = {
 }
 const MENU_ITEM_STEP: int = 11
 const MENU_TEXT_INSET: int = 10
+## A barra e o interior dos dropdowns são brancos puros na captura
+## (`probe35/01_title_options`), não o `WHITE` 252 das molduras de painel.
+const MENU_SURFACE: Color = Color(1.0, 1.0, 1.0)
+
+## Options (G6), medido em `probe35`/`probe36`/`probe37`. O item Sound mostra
+## o glifo 0x80 da fonte `body` (o mesmo `✓` embutido na string do EXE) quando
+## ligado; o Joystick abre uma caixa de mensagem fixa em todas as telas,
+## `(79,49)-(240,95)`, com duas linhas em `x=84` (topos 54/64) e o botão Ok
+## `(180,78)-(235,90)` (sombra cinza 2 px à direita/1 abaixo, como o Yes/No).
+## O texto e o rótulo "Ok" vêm do EXE (`options_strings.json`).
+const CHECK_GLYPH: int = 0x80
+const OPTIONS_MENU_ID: String = "options"
+const OPTIONS_SOUND_FALLBACK: String = "Sound"
+const OPTIONS_JOYSTICK_FALLBACK: String = "Joystick"
+const OPTIONS_LABEL_FALLBACK: String = "Options"
+const JOYSTICK_ERROR_FALLBACK: String = (
+	"Joystick improperly centered or not present."
+)
+const JOYSTICK_OK_FALLBACK: String = "Ok"
+const JOYSTICK_DIALOG_FRAME: Rect2 = Rect2(79, 49, 162, 47)
+const JOYSTICK_DIALOG_PANEL: Rect2 = Rect2(80, 50, 160, 45)
+## O interior da caixa é branco puro `(255,255,255)`, não o `WHITE` 252 das
+## molduras de painel (`probe35/14_sign_on_joystick_0`).
+const JOYSTICK_PANEL_COLOR: Color = Color(1.0, 1.0, 1.0)
+const JOYSTICK_TEXT_X: int = 84
+const JOYSTICK_TEXT_FIRST_TOP: int = 54
+const JOYSTICK_TEXT_STEP: int = 10
+const JOYSTICK_TEXT_WIDTH: int = 156
+const JOYSTICK_OK_RECT: Rect2 = Rect2(180, 78, 56, 13)
 
 ## About Carmen... (G5), medido em `probe27/02_about_*` e `probe34`: caixa
 ## branca modal com moldura preta de 1 px `(59,39)-(260,94)`; interior
@@ -469,6 +504,14 @@ var menu_open: String = ""
 ## Foco do dropdown (índice do item). Separado do foco dos 4 botões da cidade
 ## (`focus_index`), que continua começando em `?` (índice 2) como no item 20.
 var menu_index: int = -1
+## Options > Sound: o estado provado é o check do menu (ligado por padrão em
+## cada lançamento; não há persistência em `ACME.DAT`/`DESKTOPD.CFG`, provado
+## por `probe35`/`probe37`). O `SoundBoard` 1990 é o dono da reprodução; o
+## shell só sincroniza o flag. `joystick_dialog` é a caixa modal de mensagem
+## aberta por Options > Joystick (`probe35`).
+var sound: SoundBoardScript = null
+var sound_enabled: bool = true
+var joystick_dialog: bool = false
 ## Diálogo modal aberto pelo menu Game: `""`, `about`. O New usa o próprio
 ## `flow.screen == NEXT_CASE` (mesma tela do fim do caso). O Save é silencioso,
 ## como no original, e o Quit pede a volta ao menu inicial.
@@ -511,6 +554,7 @@ var _small_font: BitmapFont1990Script = null
 var _narrow_font: BitmapFont1990Script = null
 var _strings: Dictionary = {}
 var _about_strings: Dictionary = {}
+var _options_strings: Dictionary = {}
 var _paper_lines: Array = []
 var _assignment_appended: int = 0
 var _touch_mode: bool = false
@@ -542,6 +586,10 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_touch_mode = false
 	_dossier_open = false
 	_dossier_index = 0
+	# O original começa cada lançamento com o som ligado (check presente em
+	# `probe35/01_title_options`); o estado não vai para disco (probe37).
+	sound_enabled = true
+	joystick_dialog = false
 	_splash_texture = null
 	_intro_textures = {}
 	_intro_elapsed = 0.0
@@ -563,6 +611,8 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 		_strings = pack.get_strings()
 	if pack.has_about_strings():
 		_about_strings = pack.get_about_strings()
+	if pack.has_options_strings():
+		_options_strings = pack.get_options_strings()
 	if pack.has_computer_strings():
 		_computer_strings = pack.get_computer_strings()
 	if not _start_flow():
@@ -867,8 +917,55 @@ func get_menu_index() -> int:
 	return menu_index
 
 
+## Itens do dropdown aberto (o Options lê `options_strings.json`).
+func get_menu_items() -> Array:
+	return _menu_items(menu_open)
+
+
 func get_saves() -> SaveStoreScript:
 	return saves
+
+
+## O `main_1990` é o dono do `SoundBoard` 1990 (o `setup()` da cena não cria
+## áudio, para os testes/snapshots continuarem mudos e determinísticos).
+## `set_sound_board` só sincroniza o estado provado do menu com o board.
+func set_sound_board(board: SoundBoardScript) -> void:
+	sound = board
+	# Não desbloqueia o áudio no boot: o board começa mudo e a primeira
+	# interação (ou o toggle) o libera. Só o estado desligado é aplicado já.
+	if sound != null and not sound_enabled:
+		sound.set_enabled(false)
+
+
+## Estado de Options > Sound como o check do menu (ligado por padrão).
+func get_sound_enabled() -> bool:
+	return sound_enabled
+
+
+## Alterna a reprodução do áudio 1990 pelo `SoundBoard`. O original não grava
+## a opção em disco: o estado vale só para a sessão (probe35/probe37).
+func toggle_sound() -> bool:
+	sound_enabled = not sound_enabled
+	if sound != null:
+		sound.set_enabled(sound_enabled)
+	last_action = &"sound_on" if sound_enabled else &"sound_off"
+	queue_redraw()
+	return sound_enabled
+
+
+func has_joystick_dialog() -> bool:
+	return joystick_dialog
+
+
+func get_joystick_message() -> String:
+	return _options_string("joystick_error")
+
+
+## Rótulo do EXE usado pelo menu Options (`options`, `sound`, `joystick`) ou
+## pela caixa do Joystick (`joystick_error`, `ok`). Packs antigos sem
+## `options_strings.json` mantêm o mesmo texto em inglês como fallback.
+func get_options_string(key: String) -> String:
+	return _options_string(key)
 
 
 ## About Carmen... (G5): diálogo aberto, página de crédito corrente e as linhas
@@ -1104,12 +1201,24 @@ func get_button_label(index: int) -> String:
 # -- entrada ---------------------------------------------------------------
 
 func handle_key(event: InputEventKey) -> void:
+	_notify_audio_interaction()
 	var key: int = int(event.keycode)
 	if key == KEY_NONE:
 		key = int(event.physical_keycode)
 	# Splash/intro: qualquer tecla (inclusive Esc) pula para o título.
 	if state == State.SPLASH or state == State.INTRO:
 		skip_intro()
+		return
+	# Caixa do Joystick (`probe35`/`probe36`): modal. Fecha com Return (botão
+	# padrão), Esc e o acelerador O (o "Ok" vermelho); Space não fecha.
+	if joystick_dialog:
+		if (
+			key == KEY_ENTER
+			or key == KEY_KP_ENTER
+			or key == KEY_ESCAPE
+			or key == KEY_O
+		):
+			_close_joystick_dialog()
 		return
 	# About Carmen...: fecha com Return ou Esc (probe34); a tela de trás não
 	# muda. As outras teclas não têm efeito provado e são ignoradas.
@@ -1299,12 +1408,18 @@ func _handle_city_key(key: int) -> void:
 
 
 func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
+	_notify_audio_interaction()
 	if not Rect2(Vector2.ZERO, Vector2(SCREEN_SIZE)).has_point(local):
 		return
 	# Clique/toque durante o splash/intro pula para o título; o menu só abre
 	# depois que a intro terminou.
 	if state == State.SPLASH or state == State.INTRO:
 		skip_intro()
+		return
+	# Caixa do Joystick: modal; só o botão Ok fecha (`probe37/04_after_click`).
+	if joystick_dialog:
+		if JOYSTICK_OK_RECT.has_point(local):
+			_close_joystick_dialog()
 		return
 	# About: o original fecha por tecla; no toque o port fecha com qualquer
 	# clique na tela do diálogo (adaptação de entrada, `[unk]` no original).
@@ -1325,7 +1440,7 @@ func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
 	for index: int in range(MENU_X.size()):
 		var label_width: int = 40
 		if _body_font != null:
-			label_width = _body_font.measure_line(MENU_LABELS[index]) + 4
+			label_width = _body_font.measure_line(_menu_label(index)) + 4
 		var label_rect: Rect2 = Rect2(MENU_X[index] - 2, 0, label_width, 11)
 		if label_rect.has_point(local):
 			_open_menu(MENU_IDS[index])
@@ -1745,6 +1860,10 @@ func _open_menu(menu_id: String) -> void:
 
 
 func _menu_items(menu_id: String) -> Array:
+	# Options (G6): Sound e Joystick vêm de `options_strings.json`; packs
+	# antigos usam o mesmo texto do EXE como fallback.
+	if menu_id == OPTIONS_MENU_ID:
+		return [_options_string("sound"), _options_string("joystick")]
 	# O Dossiers é dado do programa: a tabela `suspects` é a fonte dos 10 nomes.
 	# A lista capturada fica como referência/fallback quando o fluxo ainda não
 	# existe (título ou pack sem programa).
@@ -1785,6 +1904,14 @@ func _choose_menu_item(index: int) -> void:
 			3:
 				if _quit_game():
 					opened = "quit"
+	elif menu_open == OPTIONS_MENU_ID:
+		# Sound alterna o check e a reprodução 1990; Joystick abre a caixa de
+		# mensagem do original (o DOSBox não tem joystick: `probe35`).
+		if index == 0:
+			opened = "sound_on" if toggle_sound() else "sound_off"
+		elif index == 1:
+			joystick_dialog = true
+			opened = "joystick_dialog"
 	elif state == State.CITY and flow != null:
 		if menu_open == "acme":
 			if index == 0 and flow.open_roster():
@@ -1828,6 +1955,25 @@ func _close_about() -> void:
 	_about_elapsed = 0.0
 	last_action = &"about_close"
 	queue_redraw()
+
+
+func _close_joystick_dialog() -> void:
+	if not joystick_dialog:
+		return
+	joystick_dialog = false
+	last_action = &"joystick_close"
+	queue_redraw()
+
+
+## Primeira interação libera o áudio (política de autoplay do Web). Se o som
+## está desligado pelo menu, o board é liberado já mudo.
+func _notify_audio_interaction() -> void:
+	if sound == null:
+		return
+	if sound_enabled:
+		sound.notify_interaction()
+	else:
+		sound.set_enabled(false)
 
 
 ## Game > New: mostra a pergunta do próximo caso no mesmo estado do fim do
@@ -2111,6 +2257,8 @@ func _draw() -> void:
 		_draw_about()
 	if menu_open != "":
 		_draw_menu()
+	if joystick_dialog:
+		_draw_joystick_dialog()
 
 
 ## Splash (§3.1): o logo 2001 (245x142) em `(36,35)`, fundo preto abaixo da
@@ -2314,6 +2462,32 @@ func _draw_dialog_button(rect: Rect2, label: String, with_shadow: bool = false) 
 		)
 	else:
 		_draw_text(label, Vector2(x, y + 7.0), 7, DIALOG_RED)
+
+
+## Caixa de mensagem de Options > Joystick (G6), identica nas telas de título,
+## sign-on e cidade (`probe35`): moldura preta 1 px `(79,49)-(240,95)`, interior
+## branco, texto `body` em `x=84` (topos 53/63) e o botão Ok `(180,78)` com a
+## sombra do Yes/No. O texto e o "Ok" vêm do EXE (`options_strings.json`).
+func _draw_joystick_dialog() -> void:
+	draw_rect(JOYSTICK_DIALOG_FRAME, BLACK, true)
+	draw_rect(JOYSTICK_DIALOG_PANEL, JOYSTICK_PANEL_COLOR, true)
+	var message: String = _options_string("joystick_error")
+	if _body_font != null and not message.is_empty():
+		var lines: PackedStringArray = _body_font.wrap_text(
+			message, JOYSTICK_TEXT_WIDTH
+		)
+		for index: int in range(mini(lines.size(), 3)):
+			_body_font.draw_text(
+				self,
+				Vector2(
+					float(JOYSTICK_TEXT_X),
+					float(JOYSTICK_TEXT_FIRST_TOP + index * JOYSTICK_TEXT_STEP)
+				),
+				lines[index],
+				BLACK
+			)
+	var label: String = _options_string("ok")
+	_draw_dialog_button(JOYSTICK_OK_RECT, label if not label.is_empty() else "Ok", true)
 
 
 func _sign_on_lines() -> Array:
@@ -3238,16 +3412,26 @@ func _draw_page_text(raw: String, x: int, top: int, max_width: int) -> void:
 
 
 func _draw_menu_bar() -> void:
-	draw_rect(Rect2(0, 0, 320, 11), WHITE, true)
+	draw_rect(Rect2(0, 0, 320, 11), MENU_SURFACE, true)
 	draw_rect(Rect2(0, 11, 320, 1), BLACK, true)
 	for index: int in range(MENU_LABELS.size()):
 		# O item 22 habilita Dossiers; a barra sempre teve os quatro rótulos.
 		_draw_menu_label(
-			MENU_LABELS[index],
+			_menu_label(index),
 			MENU_X[index],
 			true,
 			menu_open == MENU_IDS[index]
 		)
+
+
+## Rótulo da barra. Options vem de `options_strings.json` (G6); os demais
+## continuam os rótulos fixos do shell.
+func _menu_label(index: int) -> String:
+	if index < 0 or index >= MENU_LABELS.size():
+		return ""
+	if MENU_IDS[index] == OPTIONS_MENU_ID:
+		return _options_string("options")
+	return MENU_LABELS[index]
 
 
 func _draw_menu_label(text: String, x: int, enabled: bool, active: bool) -> void:
@@ -3283,7 +3467,7 @@ func _draw_menu() -> void:
 	var inner: Rect2 = Rect2(
 		rect.position + Vector2(1, 1), rect.size - Vector2(2, 2)
 	)
-	draw_rect(inner, WHITE, true)
+	draw_rect(inner, MENU_SURFACE, true)
 	var items: Array = _menu_items(menu_open)
 	var accent: bool = menu_open != "dossiers"
 	for index: int in range(items.size()):
@@ -3294,8 +3478,22 @@ func _draw_menu() -> void:
 			float(MENU_ITEM_STEP)
 		)
 		var focused: bool = index == menu_index
+		var row_color: Color = WHITE if focused else BLACK
 		if focused:
 			draw_rect(row, BLACK, true)
+		# Options > Sound: o check 0x80 aparece só com o som ligado (probe35).
+		if (
+			menu_open == OPTIONS_MENU_ID
+			and index == 0
+			and sound_enabled
+			and _body_font != null
+		):
+			_body_font.draw_text(
+				self,
+				Vector2(rect.position.x + 2, row.position.y + 1),
+				String.chr(CHECK_GLYPH),
+				row_color
+			)
 		_draw_menu_item(
 			str(items[index]),
 			rect.position.x + float(MENU_TEXT_INSET),
@@ -3328,11 +3526,15 @@ func _draw_menu_item(
 	var first: String = text.substr(0, 1)
 	var rest: String = text.substr(1)
 	_body_font.draw_text(self, Vector2(x, float(top)), first, accent_color)
-	_body_font.draw_text(self, Vector2(x + 1.0, float(top)), first, accent_color)
+	# A captura (`probe35/01_title_options`) mostra o acelerador com 8 px de
+	# sublinhado, começando 1 px à esquerda do glifo (o `step` do `body` é 7).
 	var step: int = _body_font.advance_of_char(first)
-	draw_rect(Rect2(x, float(top + 8), float(maxi(step - 1, 1)), 1.0), accent_color, true)
+	draw_rect(
+		Rect2(x - 1.0, float(top + 8), float(step + 1), 1.0),
+		accent_color,
+		true
+	)
 	_body_font.draw_text(self, Vector2(x + float(step), float(top)), rest, color)
-	_body_font.draw_text(self, Vector2(x + float(step) + 1.0, float(top)), rest, color)
 
 
 func _draw_text(text: String, position: Vector2, font_size: int, color: Color) -> void:
@@ -3505,6 +3707,26 @@ func _touch_label_at(key_rect: Rect2) -> String:
 
 func _string(key: String) -> String:
 	return str(_strings.get(key, ""))
+
+
+## Texto do Options/Joystick. O pack 1990 traz `options_strings.json`; quando
+## ele falta (pack antigo), o shell usa o mesmo texto do EXE como fallback.
+func _options_string(key: String) -> String:
+	var value: String = str(_options_strings.get(key, ""))
+	if not value.is_empty():
+		return value
+	match key:
+		"options":
+			return OPTIONS_LABEL_FALLBACK
+		"sound":
+			return OPTIONS_SOUND_FALLBACK
+		"joystick":
+			return OPTIONS_JOYSTICK_FALLBACK
+		"joystick_error":
+			return JOYSTICK_ERROR_FALLBACK
+		"ok":
+			return JOYSTICK_OK_FALLBACK
+	return ""
 
 
 func _about_string(key: String) -> String:
