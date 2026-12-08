@@ -502,9 +502,12 @@ destinos), `probe12/03_return` (Oslo, 3 destinos) e `probe13/02_down_6`
 - Só a cidade atual e os destinos recebem marcador/rótulo; as outras 26
   cidades **não** são desenhadas por cima do mapa nas capturas
   (`probe9/03_depart`, `probe12/03_return`, BMP `CARMEN10`). `[live]`
-- Escolher um destino anima o voo, avança o relógio pelas horas da tabela de
-  viagem (`[dec]` `FUN_1000_0e3c` lê a tabela em `DS:0x1cdc`) e volta à
-  cidade; o cabeçalho mostra a nova cidade, a descrição e o horário.
+- Escolher um destino anima o voo, avança o relógio pelas horas da fórmula
+  1990 (`[dec]` `FUN_0000_ecc2`, `0xecc2`): `min((|dx|+|dy|+1)/40 + 2, 7)`,
+  com divisão inteira sobre as coordenadas `map` de origem e destino, e volta à
+  cidade; o cabeçalho mostra a nova cidade, a descrição e o horário. A tabela
+  em `DS:0x1cdc` lida por `FUN_1000_0e3c` (`0x10e3c`) é de **limiares de rank**
+  (`[0,1,5,12,20,30]`), não de horas de viagem.
 - Navegação `[live]`: `Up`/`Down` movem o foco (com volta), `Return` confirma,
   clique na linha confirma (§4.1), `Esc` volta à cidade.
 - O tamanho do mapa e a posição são idênticos aos do BMP `CARMEN10`; usar 1003
@@ -896,7 +899,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 | --- | --- |
 | Caso | `case_engine.gd`: modelo de cidade/suspeito/tesouro, descrição, 3 pistas, esconderijo, suspeito fugindo (`move_suspect`), timeout. O **sorteio** não é o do 1986: a ordem provada do 1990 é cidade -> tesouro -> suspeito com LCG de 32 bits (§5.2 e G14). |
 | Pistas | modelo `clues[] {category, location, text}` e a substituição de pronomes. O 1990 acrescenta a 4ª forma (objeto) — o decodificador já expande `0x80..0x83`. |
-| Viagem | `travel_graph.gd` (até 4 vizinhos, sem repetir cidades a ≤4 saltos) e a tabela de horas. |
+| Viagem | `travel_graph.gd` (até 4 vizinhos, sem repetir cidades a ≤4 saltos) e a fórmula de horas própria do 1990 (mín. 2, máx. 7). |
 | Relógio | `game_clock.gd`: segunda 9h → domingo 17h, avanço por ação/viagem. |
 | Mandado | `compute_warrant` e a eliminação por 5 atributos (SEX, HOBBY, HAIR, FEATURE, VEHICLE/AUTO). |
 | Desfecho | composição das páginas e estágios arrest/chase/jail, roster/Hall no fim. |

@@ -1700,6 +1700,33 @@ func _test_ui_1990_travel(pack: ResourcePack1990Script) -> void:
 	var connections: Array = flow.get_connections()
 	_check(connections.size() > 0, "1990 travel has destinations from the flow")
 
+	# Fórmula 1990 provada em FUN_0000_ecc2 (0xecc2): o bloco `map` da cidade
+	# origem/destino vira `city.map_a/map_b` no CaseEngine, e as horas são
+	# min((|dx|+|dy|+1)/40 + 2, 7).
+	var origin_city: Dictionary = pack.find_city(int(origin_stem))
+	var origin_map: Dictionary = {}
+	if typeof(origin_city.get("map", {})) == TYPE_DICTIONARY:
+		origin_map = origin_city.get("map", {}) as Dictionary
+	_check(not origin_map.is_empty(), "1990 travel reads the origin map point")
+	var hours_match: bool = true
+	var hours_in_range: bool = true
+	for connection_value: Variant in connections:
+		var connection: Dictionary = connection_value as Dictionary
+		var target_city: Dictionary = pack.find_city(int(str(connection.get("stem", ""))))
+		var target_map: Dictionary = {}
+		if typeof(target_city.get("map", {})) == TYPE_DICTIONARY:
+			target_map = target_city.get("map", {}) as Dictionary
+		var delta: int = absi(int(target_map.get("x", 0)) - int(origin_map.get("x", 0)))
+		delta += absi(int(target_map.get("y", 0)) - int(origin_map.get("y", 0)))
+		var expected: int = mini((delta + 1) / 40 + 2, 7)
+		var hours: int = int(connection.get("hours", -1))
+		if hours != expected:
+			hours_match = false
+		if hours < 2 or hours > 7:
+			hours_in_range = false
+	_check(hours_match, "1990 travel hours follow min((delta+1)/40+2, 7)")
+	_check(hours_in_range, "1990 travel hours stay within 2..7")
+
 	# Geometria medida em probe9/03_depart (3 destinos) e BMP CARMEN10 (4).
 	_check(
 		GameScreen1990Script.TRAVEL_BOX_TOP == 28
@@ -4050,6 +4077,26 @@ func _test_f6_case_engine() -> void:
 	_check(replay != null and replay.snapshot() == snapshot, "same seed replays the same initial state")
 	var other: EngineScript = _f6_engine(1987, 1, 0, "athens")
 	_check(other != null and other.snapshot() != snapshot, "a different seed diverges")
+
+	# A fórmula 1986 continua intacta: |dx|+|dy| sobre 50, mais 3 horas (0x106ef).
+	var classic_origin: Dictionary = _f6_city_map.get("athens", {}) as Dictionary
+	var classic_geo: Dictionary = classic_origin.get("city", {}) as Dictionary
+	var classic_hours_ok: bool = true
+	for neighbor_value: Variant in initial.get_neighbors():
+		var neighbor_index: int = int(neighbor_value)
+		var neighbor_city: Dictionary = _f6_city_map.get(
+			initial.get_city_stem(neighbor_index), {}
+		) as Dictionary
+		var neighbor_geo: Dictionary = neighbor_city.get("city", {}) as Dictionary
+		var classic_delta: int = absi(
+			int(neighbor_geo.get("map_a", 0)) - int(classic_geo.get("map_a", 0))
+		)
+		classic_delta += absi(
+			int(neighbor_geo.get("map_b", 0)) - int(classic_geo.get("map_b", 0))
+		)
+		if initial.get_travel_hours(neighbor_index) != classic_delta / 50 + 3:
+			classic_hours_ok = false
+	_check(classic_hours_ok, "1986 travel hours keep |dx|+|dy| over 50 plus 3")
 
 	_f6_set_warrant(initial, 1)
 	var warrant: Dictionary = initial.compute_warrant()

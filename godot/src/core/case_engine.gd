@@ -269,7 +269,8 @@ func get_neighbors() -> Array:
 	return adjacency[city_index]
 
 
-## Custo em horas do voo (0x106ef): |dx|+|dy| sobre 50, mais 3 horas.
+## Custo em horas do voo. 1986 (`0x106ef`): `|dx|+|dy|` sobre 50, mais 3.
+## 1990 (`FUN_0000_ecc2`, `0xecc2`): `(|dx|+|dy|+1)/40 + 2`, limitado a 7.
 func get_travel_hours(destination: int) -> int:
 	if not get_neighbors().has(destination):
 		return 0
@@ -277,6 +278,8 @@ func get_travel_hours(destination: int) -> int:
 	var target: Dictionary = _city_geo(destination)
 	var delta: int = absi(int(target.get("map_a", 0)) - int(origin.get("map_a", 0)))
 	delta += absi(int(target.get("map_b", 0)) - int(origin.get("map_b", 0)))
+	if case_style == "1990":
+		return mini((delta + 1) / 40 + 2, 7)
 	return delta / 50 + 3
 
 
@@ -413,11 +416,7 @@ func travel_to(destination: int) -> bool:
 	var neighbors: Array = get_neighbors()
 	if not neighbors.has(destination):
 		return false
-	var origin: Dictionary = _city_geo(city_index)
-	var target: Dictionary = _city_geo(destination)
-	var delta: int = absi(int(target.get("map_a", 0)) - int(origin.get("map_a", 0)))
-	delta += absi(int(target.get("map_b", 0)) - int(origin.get("map_b", 0)))
-	var hours: int = delta / 50 + 3
+	var hours: int = get_travel_hours(destination)
 	city_index = destination
 	# Durante a viagem o original desliga a pausa noturna (flag 0x14 = 0).
 	_advance_hours(hours, false)

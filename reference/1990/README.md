@@ -384,6 +384,16 @@ dos dumps; `F31E` (posicionamento de linhas no mapa 300x107) não rejeitou
 nenhuma aresta nesses seeds. `TravelGraphScript.build_1990` implementa esse
 algoritmo; se um dia um seed divergir, o primeiro suspeito é `F31E`.
 
+**Horas de viagem (provadas e implementadas).** `FUN_0000_ecc2` (`0xecc2`)
+calcula `horas = min((|dx|+|dy|+1)/40 + 2, 7)`, com divisão inteira, a partir
+das coordenadas `map.x`/`map.y` de origem e destino; o voo atualiza o relógio
+uma hora por segmento (`FUN_1000_3ac6(1,0)`) e fecha com o total. O
+`CaseEngine` liga essa fórmula quando `case_style == "1990"` e mantém
+`(|dx|+|dy|)/50 + 3` no 1986. A tabela em `DS:0x1cdc` que `FUN_1000_0e3c`
+(`0x10e3c`) percorre é de **limiares de rank** (`[0,1,5,12,20,30]`), não de
+horas de viagem; a premissa antiga de uma tabela de horas em `0x1cdc` estava
+errada.
+
 **Pista da testemunha (provada e implementada).** Em `FUN_1000_2B42`
 (`0x12B42`), para cada uma das três pistas:
 1. `rng(3)` em `0x12DC0` escolhe o deslocamento; a categoria é

@@ -816,7 +816,9 @@ static func convert_clue_tokens(text: String) -> String:
 ## Traduz uma cidade do pack 1990 para o dicionário que o `CaseEngine` 1986
 ## consome (`items`, `descriptions`, `available_clue_categories` e `clues`).
 ## `categories` e `clues` estão na mesma ordem no pack; cada categoria vira uma
-## chave de texto em `clues`, como no JSON de cidade 1986.
+## chave de texto em `clues`, como no JSON de cidade 1986. O bloco `city` com
+## `map_a`/`map_b` vem de `map.x`/`map.y`: é a coordenada usada pela fórmula de
+## horas de viagem 1990 (`FUN_0000_ecc2`).
 static func case_city_data(city: Dictionary) -> Dictionary:
 	var categories: Array = []
 	var raw_categories: Variant = city.get("categories", [])
@@ -835,7 +837,15 @@ static func case_city_data(city: Dictionary) -> Dictionary:
 			for phrase: Variant in raw_phrases as Array:
 				phrases.append(convert_clue_tokens(str(phrase)))
 		clue_table[str(int(categories[index]))] = phrases
+	var map_point: Dictionary = {}
+	var raw_map: Variant = city.get("map", {})
+	if typeof(raw_map) == TYPE_DICTIONARY:
+		map_point = raw_map as Dictionary
 	return {
+		"city": {
+			"map_a": int(map_point.get("x", 0)),
+			"map_b": int(map_point.get("y", 0)),
+		},
 		"items": _array_copy(city.get("items", [])),
 		"descriptions": _array_copy(city.get("descriptions", [])),
 		"available_clue_categories": categories,
