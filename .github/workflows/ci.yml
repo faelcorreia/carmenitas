@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_RELEASE: 4.7.2-stable
+
+jobs:
+  godot-tests:
+    name: godot-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q godot.zip
+          godot_bin="Godot_v${GODOT_RELEASE}_linux.x86_64"
+          chmod +x "${godot_bin}"
+          sudo mv "${godot_bin}" /usr/local/bin/godot
+          godot --version
+
+      - name: Run Godot tests
+        run: godot --headless --path godot --script res://tests/run_tests.gd
+
+  python-tests:
+    name: python-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Pillow
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check pillow
+          echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
+
+      - name: Run Python tests
+        run: |
+          python3 --version
+          python3 -c "import PIL; print('Pillow', PIL.__version__)"
+          python3 -I -m unittest discover -s tests -p 'test_*.py' -v
+
+  repo-guards:
+    name: repo-guards
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check README state
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BASE_REF}" ]; then
+            git fetch --no-tags origin \
+              "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}"
+            python3 -I tools/check_readme_state.py --base "origin/${BASE_REF}"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            python3 -I tools/check_readme_state.py --base HEAD~1
+          else
+            echo "Commit inicial: sem HEAD~1; checando apenas a presenca da secao."
+            python3 -I tools/check_readme_state.py
+          fi
+
+      - name: Check no game assets
+        run: python3 -I tools/check_no_assets.py

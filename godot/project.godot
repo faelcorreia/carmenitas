@@ -5,10 +5,14 @@ config_version=5
 
 [application]
 
-config/name="Carmen Sandiego Remake"
-config/description="F3 scaffold: deterministic core and 320x200 placeholder screen."
-run/main_scene="res://src/app/main.tscn"
+config/name="Carmenitas"
+config/description="Carmenitas: menu inicial estilo DOS e ports das versoes 1986, 1990 e 1992."
+run/main_scene="res://src/app/boot_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
+
+[autoload]
+
+AppController="*res://src/app/app_controller.gd"
 
 [carmen]
 

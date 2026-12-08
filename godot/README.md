@@ -1,27 +1,28 @@
 # Godot — port jogável
 
-Port do caso clássico de 1986 em Godot 4.7.2: núcleo determinístico
-(`RefCounted`), telas CGA 320×200 com a geometria do original, saves locais e
-áudio opcional dos packs 1990/1992, carregados a partir do pacote que o usuário
-gera com a própria cópia do jogo. O repositório não contém assets, textos ou
-binários do jogo original; sem o pacote, o app mostra uma tela placeholder de
-formas e cores próprias.
+Port dos jogos de detetive de Carmen Sandiego em Godot 4.7.2. O app abre no menu
+inicial estilo DOS e carrega uma das três versões conforme os dados disponíveis:
+o clássico de 1986, o enhanced de 1990 ou o futuro deluxe de 1992. O núcleo é
+determinístico (`RefCounted`), as telas usam CGA 320×200 com a geometria do
+original, os saves são locais e o áudio vem dos packs opcionais. O repositório
+não contém assets, textos ou binários do jogo original; sem o pacote, o menu
+explica como colocar a pasta `data/` e o jogo não inventa dados.
 
 ## Requisitos
 
 - Godot 4.7.2 (validado com `4.7.2.stable.arch_linux.ed1daf0bf`).
-- Templates de export Web 4.7.2 em
+- Templates de export Web, Linux e Windows 4.7.2 em
   `~/.local/share/godot/export_templates/4.7.2.stable/`.
 
 ## Estrutura
 
 ```
 godot/
-├── project.godot          # main scene, inputs, warnings-as-errors
-├── export_presets.cfg     # preset "Web" (sem threads)
+├── project.godot          # menu inicial, autoload AppController, warnings-as-errors
+├── export_presets.cfg     # presets "Web", "Linux" e "Windows Desktop"
 ├── src/core/              # RefCounted puro: RNG, relógio, caso, fluxo, saves, áudio
-├── src/app/               # SubViewport 320×200, tela do jogo, entrada, som
-├── src/assets/            # loader opcional do pacote gerado (ResourcePack)
+├── src/app/               # menu, SubViewport 320×200, tela do jogo, entrada, som
+├── src/assets/            # loaders opcionais dos pacotes gerados
 ├── assets/generated/      # pacote 1986 (ignorado pelo git; opcional)
 ├── assets/generated-1990/ # pacote 1990 (ignorado pelo git; opcional)
 └── tests/run_tests.gd     # runner headless com exit code
@@ -29,7 +30,10 @@ godot/
 
 O núcleo (`src/core/`) não usa `Node`, não lê tempo real e recebe a seed
 explicitamente. O app usa um `SubViewport` fixo de 320×200 exibido por um
-`TextureRect` com filtro nearest, escala inteira e letterbox centralizado.
+`TextureRect` com filtro nearest, escala inteira e letterbox centralizado. O
+menu inicial (`src/app/boot_menu.tscn`) desenha a tela DOS com uma fonte bitmap
+5×7 própria, sem asset externo. `src/app/app_paths.gd` resolve os dados e
+`src/app/app_controller.gd` (autoload) trata as hotkeys globais.
 
 ## Rodar
 
@@ -39,22 +43,35 @@ Da raiz do repositório:
 godot --path godot
 ```
 
-A janela abre em 1152×648. Redimensionar (ou girar no celular) recalcula a
-escala inteira e centraliza a tela 320×200. No desktop o mouse não emula
-toque (`input_devices/pointing/emulate_touch_from_mouse=false`); o clique é
-tratado como mouse e navega o jogo normalmente. O teclado gráfico adaptado do
+O app abre no menu inicial em 1152×648. Redimensionar (ou girar no celular)
+recalcula a escala inteira e centraliza a tela 320×200. No desktop o mouse não
+emula toque (`input_devices/pointing/emulate_touch_from_mouse=false`); o clique
+é tratado como mouse e navega o jogo normalmente. O teclado gráfico adaptado do
 sign-on só aparece após um toque real em tela sensível.
 
-Com o pacote de recursos gerado (seção abaixo), o app abre no jogo; sem ele,
-mostra a tela placeholder, que responde a tecla ou toque.
+### Menu inicial
 
-Controles no jogo: qualquer tecla avança o título; no sign-on, digite o nome,
-Backspace corrige e Enter confirma. Na cidade, ↑/↓ (ou W/S) movem o menu,
-Enter/Espaço confirmam, 1–4 escolhem a opção direta e Esc fecha as telas.
-Ctrl+S alterna o som. No título, `F2` (ou o toque no canto inferior direito,
-em 300–319 × 179–199) abre a tela de opções; `Enter`/`1`/`2` ou o toque nas
-linhas alternam a randomização e `F2`/`Esc` fecham. No toque, o teclado
-gráfico aparece ao tocar a tela do sign-on.
+O menu é a primeira tela e lista as três versões: `1986 CLASSIC`, `1990
+ENHANCED` e `1992 DELUXE`. Uma versão só fica habilitada quando o pack dela
+existe; 1992 permanece `EM DESENVOLVIMENTO` desabilitado. Sem nenhum pack, o
+menu mostra o aviso para colocar a pasta `data/` ao lado do executável e
+continua exibindo as instruções de teclado.
+
+No menu, ↑/↓ ou W/S navegam (pulando versões desabilitadas), Enter/Espaço
+confirmam e 1/2/3 escolhem a versão diretamente. Esc sai do jogo. As hotkeys
+globais aparecem instruídas no rodapé do menu, e **não** existe HUD nem dica
+permanente sobre a tela do jogo.
+
+| Tecla | Ação |
+| --- | --- |
+| F11 ou Alt+Enter | Alterna a tela cheia em qualquer tela. |
+| Ctrl+Q | Sai do jogo imediatamente. |
+| F10 | Volta ao menu inicial (sem efeito se já estiver nele). |
+| Esc | Sai quando o menu está ativo; no jogo, mantém o comportamento atual. |
+
+No jogo, as setas ou W/S também navegam pelas opções de tela, Enter/Espaço
+confirmam e Esc fecha a tela atual. Ctrl+S alterna o som. O título, o sign-on, a
+cidade e as telas clássicas seguem os controles do original.
 
 ## Testar
 
@@ -65,7 +82,28 @@ godot --headless --path godot --script res://tests/run_tests.gd
 O runner imprime `PASS`/`FAIL` por verificação e termina com `RESULT: N passed,
 M failed`. Exit code `0` quando tudo passa e `1` quando alguma verificação
 falha. Cobre determinismo do RNG, relógio lógico, tipos do caso, escala
-inteira (desktop, celular retrato/paisagem) e smoke de carregamento da cena.
+inteira (desktop, celular retrato/paisagem), resolução dos dados, hotkeys,
+navegação do menu e smoke de carregamento das cenas.
+
+## Dados externos (`data/`)
+
+A release é um binário único por plataforma e não embute dados do jogo. O app
+procura primeiro o pack ao lado do executável:
+
+```
+data/
+├── 1986/manifest.json
+├── 1990/manifest.json
+└── 1992/manifest.json   # quando existir um modo 1992 jogável
+```
+
+`src/app/app_paths.gd` concentra a resolução. Se
+`<pasta do executável>/data/<versão>/manifest.json` existir, ele é usado; caso
+contrário, o app cai no pack de desenvolvimento em `res://assets/generated`
+(1986) ou `res://assets/generated-1990` (1990). No editor e no export Web o
+caminho `res://` é sempre o usado, porque não há uma pasta de executável nativa
+ao lado. O layout e os comandos de geração estão em `data/README.md` na raiz do
+repositório.
 
 ## Pacote de recursos (opcional)
 
@@ -377,6 +415,21 @@ essa pasta fica dentro do projeto, um export seguinte tende a incluí-la no PCK.
 Prefira o comando com `../build`.
 
 `build/` é ignorado pelo `.gitignore`. Nenhum build é publicado.
+
+## Exportar desktop
+
+Os presets `Linux` e `Windows Desktop` geram um binário único por plataforma,
+com `binary_format/embed_pck=true` e arquitetura `x86_64`. Eles excluem
+`assets/generated*` e `data/` do PCK: a release não carrega dados do jogo. O
+usuário coloca a pasta `data/` ao lado do executável.
+
+```sh
+mkdir -p build/linux build/windows
+godot --headless --path godot --export-release "Linux" \
+  ../build/linux/Carmenitas.x86_64
+godot --headless --path godot --export-release "Windows Desktop" \
+  ../build/windows/Carmenitas.exe
+```
 
 ### Templates Web
 

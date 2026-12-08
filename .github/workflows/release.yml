@@ -1,0 +1,133 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag da release, com prefixo v (ex.: v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GODOT_RELEASE: 4.7.2-stable
+  GODOT_TEMPLATE_VERSION: 4.7.2.stable
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            tag="${INPUT_VERSION}"
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
+          case "${tag}" in
+            v*) ;;
+            *)
+              echo "::error::A versao da release deve comecar com v (ex.: v0.1.0)."
+              exit 1
+              ;;
+          esac
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install Godot and export templates
+        run: |
+          set -euo pipefail
+
+          curl -fsSL --retry 3 -o godot.zip \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q godot.zip
+          godot_bin="Godot_v${GODOT_RELEASE}_linux.x86_64"
+          chmod +x "${godot_bin}"
+          sudo mv "${godot_bin}" /usr/local/bin/godot
+          godot --version
+
+          curl -fsSL --retry 3 -o templates.tpz \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_export_templates.tpz"
+          rm -rf /tmp/godot-templates
+          unzip -q templates.tpz -d /tmp/godot-templates
+
+          template_dir="${HOME}/.local/share/godot/export_templates/${GODOT_TEMPLATE_VERSION}"
+          mkdir -p "${template_dir}"
+          cp -a /tmp/godot-templates/templates/. "${template_dir}/"
+
+          test -s "${template_dir}/linux_release.x86_64"
+          test -s "${template_dir}/windows_release_x86_64.exe"
+
+      - name: Check no game assets
+        run: python3 -I tools/check_no_assets.py
+
+      - name: Install Pillow
+        run: |
+          set -euo pipefail
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check pillow
+          echo "${GITHUB_WORKSPACE}/.venv/bin" >> "${GITHUB_PATH}"
+
+      - name: Run Python tests
+        run: |
+          python3 --version
+          python3 -c "import PIL; print('Pillow', PIL.__version__)"
+          python3 -I -m unittest discover -s tests -p 'test_*.py' -v
+
+      - name: Run Godot tests
+        run: godot --headless --path godot --script res://tests/run_tests.gd
+
+      - name: Export single-binary release
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: python3 -I tools/export_release.py --out dist --godot godot --version "${TAG}"
+
+      - name: Verify release artifacts
+        run: |
+          set -euo pipefail
+          test -s dist/carmenitas-linux-x86_64
+          test -s dist/carmenitas-windows-x86_64.exe
+          if [ -e dist/carmenitas-linux-x86_64.pck ] || [ -e dist/carmenitas-windows-x86_64.exe.pck ]; then
+            echo "::error::Foi gerado um .pck ao lado do binario; a release exige PCK embutido."
+            exit 1
+          fi
+          test "$(find dist -maxdepth 1 -type f | wc -l)" -eq 2
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          files=(
+            dist/carmenitas-linux-x86_64
+            dist/carmenitas-windows-x86_64.exe
+          )
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${files[@]}" --clobber
+            gh release edit "${TAG}" --title "${TAG}"
+          else
+            gh release create "${TAG}" "${files[@]}" \
+              --title "${TAG}" \
+              --target "${GITHUB_SHA}" \
+              --generate-notes
+          fi

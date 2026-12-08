@@ -5,6 +5,7 @@ extends Control
 ## desktop resizes and mobile viewports (including rotation) via size_changed.
 
 const ScreenScalerScript = preload("res://src/app/screen_scaler.gd")
+const AppPathsScript = preload("res://src/app/app_paths.gd")
 const ResourcePackScript = preload("res://src/assets/resource_pack.gd")
 const BASE_SIZE: Vector2i = Vector2i(320, 200)
 
@@ -26,11 +27,12 @@ func _ready() -> void:
 
 
 func _load_game() -> void:
-	if not ResourcePackScript.pack_exists():
+	var pack_path: String = AppPathsScript.pack_path(AppPathsScript.VERSION_1986)
+	if pack_path.is_empty() or not ResourcePackScript.pack_exists(pack_path):
 		_game_screen.visible = false
 		return
 	_pack = ResourcePackScript.new()
-	if not _pack.load_pack():
+	if not _pack.load_pack(pack_path):
 		_game_screen.visible = false
 		for message: String in _pack.errors:
 			push_warning("pacote de recursos: %s" % message)

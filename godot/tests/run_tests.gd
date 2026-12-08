@@ -29,6 +29,12 @@ const SoundBoardScript = preload("res://src/app/sound_board.gd")
 const AudioPack1990Script = preload("res://src/core/audio_pack_1990.gd")
 const AudioPack1992Script = preload("res://src/core/audio_pack_1992.gd")
 const SaveStoreScript = preload("res://src/core/save_store.gd")
+const AppPathsScript = preload("res://src/app/app_paths.gd")
+const AppControllerScript = preload("res://src/app/app_controller.gd")
+const DosFontScript = preload("res://src/app/dos_font.gd")
+const BootMenuScript = preload("res://src/app/boot_menu.gd")
+const BOOT_MENU_SCENE: PackedScene = preload("res://src/app/boot_menu.tscn")
+const MAIN_1990_SCENE: PackedScene = preload("res://src/app/main_1990.tscn")
 
 var _passed: int = 0
 var _failed: int = 0
@@ -51,6 +57,11 @@ func _run_tests() -> void:
 	_test_case_types()
 	_test_screen_scaler()
 	_test_scene_smoke()
+	_test_app_paths()
+	_test_app_controller_hotkeys()
+	_test_boot_menu()
+	_test_boot_scene()
+	_test_no_gameplay_hud()
 	_test_resource_pack()
 	_test_resource_pack_1990()
 	_test_ui_1990()
@@ -5477,3 +5488,438 @@ func _test_f26_warrant_layout() -> void:
 			and not warrant_source.contains("_draw_city_header"),
 		"F26: tela do mandado sem '---', sem '>', sem moldura cinza e sem caixa de mensagem"
 	)
+
+
+func _test_app_paths() -> void:
+	_section("app_paths")
+
+	var root: String = OS.get_user_data_dir().path_join("app_paths_tests")
+	if DirAccess.dir_exists_absolute(root):
+		_remove_dir_recursive(root)
+	DirAccess.make_dir_recursive_absolute(root)
+	var exe_dir: String = root.path_join("release")
+	DirAccess.make_dir_recursive_absolute(exe_dir)
+
+	_check(
+		AppPathsScript.external_pack_path(exe_dir, "1986")
+			== exe_dir.path_join("data").path_join("1986"),
+		"external pack path is <exe>/data/<version>"
+	)
+	_check(
+		AppPathsScript.external_pack_path("", "1986").is_empty(),
+		"external pack path is empty without an executable folder"
+	)
+	_check(
+		AppPathsScript.dev_pack_path("1986") == "res://assets/generated",
+		"1986 development pack is res://assets/generated"
+	)
+	_check(
+		AppPathsScript.dev_pack_path("1990") == "res://assets/generated-1990",
+		"1990 development pack is res://assets/generated-1990"
+	)
+	_check(
+		AppPathsScript.dev_pack_path("1992") == "res://assets/generated-1992",
+		"1992 development pack is res://assets/generated-1992"
+	)
+	_check(
+		AppPathsScript.dev_pack_path("1999").is_empty(),
+		"unknown versions have no bundled pack path"
+	)
+
+	_check(
+		not AppPathsScript.pack_exists_for(exe_dir, "1992", false),
+		"missing external manifest with no bundled pack is not a pack"
+	)
+	_check(
+		AppPathsScript.pack_exists_for(exe_dir, "1986", false)
+			== FileAccess.file_exists("res://assets/generated/manifest.json"),
+		"missing external data falls back to the bundled pack existence"
+	)
+	_check(
+		AppPathsScript.pack_path_for(exe_dir, "1986", false) == "res://assets/generated",
+		"without external data the dev fallback is used"
+	)
+
+	var external_1986: String = exe_dir.path_join("data").path_join("1986")
+	_write_manifest(external_1986)
+	_check(
+		AppPathsScript.pack_exists_for(exe_dir, "1986", false),
+		"external manifest is detected"
+	)
+	_check(
+		AppPathsScript.pack_path_for(exe_dir, "1986", false) == external_1986,
+		"external data wins over the dev fallback"
+	)
+
+	var partial_1992: String = exe_dir.path_join("data").path_join("1992")
+	DirAccess.make_dir_recursive_absolute(partial_1992)
+	_check(
+		not AppPathsScript.pack_exists_for(exe_dir, "1992", false),
+		"directory without manifest.json is not a pack"
+	)
+	_check(
+		AppPathsScript.pack_path_for(exe_dir, "1992", false)
+			== "res://assets/generated-1992",
+		"directory without manifest.json falls back to the dev pack"
+	)
+
+	var external_1992: String = partial_1992
+	_write_manifest(external_1992)
+	_check(
+		AppPathsScript.pack_path_for(exe_dir, "1992", false) == external_1992,
+		"1992 also resolves external data when present"
+	)
+
+	_check(
+		AppPathsScript.pack_path_for(exe_dir, "1986", true) == "res://assets/generated",
+		"editor/web builds always use the bundled 1986 pack"
+	)
+	_check(
+		AppPathsScript.pack_exists_for(exe_dir, "1986", true)
+			== FileAccess.file_exists("res://assets/generated/manifest.json"),
+		"editor/web pack existence follows the bundled path"
+	)
+	_check(
+		AppPathsScript.pack_path("1986")
+			== AppPathsScript.pack_path_for(
+				AppPathsScript.executable_directory(),
+				"1986",
+				AppPathsScript.is_bundled_environment()
+			),
+		"high-level 1986 resolution delegates to the pure function"
+	)
+	_check(
+		AppPathsScript.pack_exists("1986")
+			== AppPathsScript.pack_exists_for(
+				AppPathsScript.executable_directory(),
+				"1986",
+				AppPathsScript.is_bundled_environment()
+			),
+		"high-level 1986 existence delegates to the pure function"
+	)
+
+	_remove_dir_recursive(root)
+
+
+func _test_app_controller_hotkeys() -> void:
+	_section("app_controller")
+
+	_check(
+		AppControllerScript.action_for_key(KEY_F11, false, false, false)
+			== AppControllerScript.ACTION_TOGGLE_FULLSCREEN,
+		"F11 toggles fullscreen"
+	)
+	_check(
+		AppControllerScript.action_for_key(KEY_ENTER, false, true, false)
+			== AppControllerScript.ACTION_TOGGLE_FULLSCREEN,
+		"Alt+Enter toggles fullscreen"
+	)
+	_check(
+		AppControllerScript.action_for_key(KEY_KP_ENTER, false, true, false)
+			== AppControllerScript.ACTION_TOGGLE_FULLSCREEN,
+		"Alt+keypad Enter toggles fullscreen"
+	)
+	_check(
+		AppControllerScript.action_for_key(KEY_Q, true, false, false)
+			== AppControllerScript.ACTION_QUIT,
+		"Ctrl+Q quits"
+	)
+	_check(
+		AppControllerScript.action_for_key(KEY_Q, false, false, false)
+			== AppControllerScript.ACTION_NONE,
+		"plain Q is not a global hotkey"
+	)
+	_check(
+		AppControllerScript.action_for_key(KEY_F10, false, false, false)
+			== AppControllerScript.ACTION_BACK_TO_MENU,
+		"F10 returns to the boot menu"
+	)
+	_check(
+		AppControllerScript.action_for_key(KEY_ESCAPE, false, false, true)
+			== AppControllerScript.ACTION_MENU_BACK,
+		"Esc exits from the boot menu"
+	)
+	_check(
+		AppControllerScript.action_for_key(KEY_ESCAPE, false, false, false)
+			== AppControllerScript.ACTION_NONE,
+		"Esc keeps the game's own behavior outside the menu"
+	)
+	_check(
+		AppControllerScript.action_for_key(KEY_F11, true, true, true)
+			== AppControllerScript.ACTION_TOGGLE_FULLSCREEN,
+		"F11 wins even with modifiers held"
+	)
+
+	var event: InputEventKey = InputEventKey.new()
+	event.pressed = false
+	event.keycode = KEY_F11
+	_check(
+		AppControllerScript.action_for_event(event, false) == AppControllerScript.ACTION_NONE,
+		"release never fires a hotkey"
+	)
+	event.pressed = true
+	event.echo = true
+	_check(
+		AppControllerScript.action_for_event(event, false) == AppControllerScript.ACTION_NONE,
+		"key echo never fires a hotkey"
+	)
+	event.echo = false
+	_check(
+		AppControllerScript.action_for_event(event, false)
+			== AppControllerScript.ACTION_TOGGLE_FULLSCREEN,
+		"pressed F11 event fires"
+	)
+	event.keycode = KEY_NONE
+	event.physical_keycode = KEY_F10
+	_check(
+		AppControllerScript.action_for_event(event, false)
+			== AppControllerScript.ACTION_BACK_TO_MENU,
+		"physical keycode is used when keycode is empty"
+	)
+	event.physical_keycode = KEY_ESCAPE
+	_check(
+		AppControllerScript.action_for_event(event, true)
+			== AppControllerScript.ACTION_MENU_BACK,
+		"physical Esc is mapped in the menu"
+	)
+
+
+func _test_boot_menu() -> void:
+	_section("boot_menu")
+
+	var menu: Control = BootMenuScript.new()
+	menu.call("set_pack_availability", {"1986": true, "1990": true, "1992": true})
+	_check(int(menu.call("entry_count")) == 3, "menu lists three versions")
+	_check(str(menu.call("selected_version")) == "1986", "1986 starts selected")
+	_check(bool(menu.call("entry_enabled", 0)), "1986 is enabled by its pack")
+	_check(bool(menu.call("entry_enabled", 1)), "1990 is enabled by its pack")
+	_check(not bool(menu.call("entry_enabled", 2)), "1992 is always disabled")
+	_check(
+		str(menu.call("entry_version", 0)) == "1986"
+			and str(menu.call("entry_version", 1)) == "1990"
+			and str(menu.call("entry_version", 2)) == "1992",
+		"menu versions are 1986, 1990 and 1992"
+	)
+
+	menu.call("move_selection", 1)
+	_check(str(menu.call("selected_version")) == "1990", "down moves to 1990")
+	menu.call("move_selection", 1)
+	_check(
+		str(menu.call("selected_version")) == "1986",
+		"down skips disabled 1992 and wraps to 1986"
+	)
+	menu.call("move_selection", -1)
+	_check(str(menu.call("selected_version")) == "1990", "up wraps back to 1990")
+
+	_check(
+		str(menu.call("choose_index", 0)) == "res://src/app/main.tscn",
+		"option 1 loads the 1986 scene"
+	)
+	_check(
+		str(menu.call("choose_index", 1)) == "res://src/app/main_1990.tscn",
+		"option 2 loads the 1990 scene"
+	)
+	_check(
+		str(menu.call("choose_index", 2)).is_empty(),
+		"option 3 cannot start the disabled 1992"
+	)
+
+	menu.call("choose_index", 0)
+	var down: InputEventKey = InputEventKey.new()
+	down.pressed = true
+	down.keycode = KEY_DOWN
+	_check(bool(menu.call("handle_key_event", down)), "Down is consumed by the menu")
+	_check(str(menu.call("selected_version")) == "1990", "Down key selects 1990")
+
+	var s_key: InputEventKey = InputEventKey.new()
+	s_key.pressed = true
+	s_key.keycode = KEY_S
+	_check(bool(menu.call("handle_key_event", s_key)), "S is consumed by the menu")
+	_check(str(menu.call("selected_version")) == "1986", "S wraps to 1986")
+
+	var up: InputEventKey = InputEventKey.new()
+	up.pressed = true
+	up.keycode = KEY_UP
+	_check(bool(menu.call("handle_key_event", up)), "Up is consumed by the menu")
+	_check(str(menu.call("selected_version")) == "1990", "Up key selects 1990")
+
+	var w_key: InputEventKey = InputEventKey.new()
+	w_key.pressed = true
+	w_key.keycode = KEY_W
+	_check(bool(menu.call("handle_key_event", w_key)), "W is consumed by the menu")
+	_check(str(menu.call("selected_version")) == "1986", "W wraps to 1986")
+
+	var echo: InputEventKey = InputEventKey.new()
+	echo.pressed = true
+	echo.echo = true
+	echo.keycode = KEY_DOWN
+	_check(not bool(menu.call("handle_key_event", echo)), "echo is ignored by the menu")
+
+	var release: InputEventKey = InputEventKey.new()
+	release.pressed = false
+	release.keycode = KEY_DOWN
+	_check(not bool(menu.call("handle_key_event", release)), "release is ignored by the menu")
+
+	var ctrl_shortcut: InputEventKey = InputEventKey.new()
+	ctrl_shortcut.pressed = true
+	ctrl_shortcut.ctrl_pressed = true
+	ctrl_shortcut.keycode = KEY_S
+	_check(
+		not bool(menu.call("handle_key_event", ctrl_shortcut)),
+		"Ctrl shortcuts do not become menu navigation"
+	)
+
+	menu.call("set_pack_availability", {"1986": false, "1990": false, "1992": false})
+	_check(not bool(menu.call("has_any_pack")), "no pack means no available version")
+	_check(str(menu.call("selected_version")) == "1986", "1986 stays the default row")
+	_check(str(menu.call("confirm")).is_empty(), "confirm does nothing without packs")
+	_check(str(menu.call("choose_index", 0)).is_empty(), "disabled 1986 cannot start")
+	_check(str(menu.call("choose_index", 1)).is_empty(), "disabled 1990 cannot start")
+
+	menu.call("set_pack_availability", {"1986": false, "1990": true, "1992": false})
+	_check(
+		str(menu.call("selected_version")) == "1990",
+		"selection jumps to the only enabled version"
+	)
+	_check(
+		str(menu.call("confirm")) == "res://src/app/main_1990.tscn",
+		"confirm returns the enabled version's scene"
+	)
+
+	_check(DosFontScript.measure_text("") == 0, "DOS font measures empty text as zero")
+	_check(DosFontScript.measure_text("A") == 5, "DOS font A is five pixels wide")
+	_check(DosFontScript.measure_text("AB") == 11, "DOS font adds the one-pixel gap")
+	_check(DosFontScript.cells_for("A").size() == 7, "DOS font A has seven rows")
+	_check(DosFontScript.cells_for("?").size() == 7, "DOS font has the question mark")
+	_check(DosFontScript.cells_for("~").size() == 7, "unknown DOS font glyph is blank")
+
+	var instructions: PackedStringArray = menu.call("hotkey_instructions")
+	var joined: String = "\n".join(instructions)
+	_check(instructions.size() == 2, "menu exposes two hotkey instruction lines")
+	_check(joined.contains("F11"), "menu instructions mention F11")
+	_check(joined.contains("ALT+ENTER"), "menu instructions mention Alt+Enter")
+	_check(joined.contains("CTRL+Q"), "menu instructions mention Ctrl+Q")
+	_check(joined.contains("F10"), "menu instructions mention F10")
+	_check(joined.contains("ESC"), "menu instructions mention Esc")
+	_check(joined.contains("ENTER ESCOLHER"), "menu instructions mention Enter to choose")
+	_check(joined.contains("1 2 3"), "menu instructions highlight the 1/2/3 shortcuts")
+
+	menu.call("set_pack_availability", {"1986": false, "1990": false, "1992": false})
+	var no_pack_instructions: PackedStringArray = menu.call("hotkey_instructions")
+	_check(
+		no_pack_instructions.size() == 2 and no_pack_instructions[0].contains("F11"),
+		"hotkey instructions stay visible without any pack"
+	)
+
+	menu.free()
+
+
+func _test_boot_scene() -> void:
+	_section("boot_scene")
+
+	var main_scene_setting: String = str(
+		ProjectSettings.get_setting("application/run/main_scene", "")
+	)
+	_check(
+		main_scene_setting == "res://src/app/boot_menu.tscn",
+		"project main scene is the boot menu"
+	)
+	_check(
+		ResourceLoader.exists(main_scene_setting),
+		"boot menu main scene resource exists"
+	)
+
+	var boot: Node = BOOT_MENU_SCENE.instantiate()
+	_check(boot != null, "boot menu scene instantiates")
+	if boot == null:
+		return
+	boot.call("set_pack_availability", {"1986": true, "1990": true, "1992": false})
+	root.add_child(boot)
+	_check(boot.is_in_group(&"boot_menu"), "boot menu joins the boot_menu group")
+	_check(str(boot.call("selected_version")) == "1986", "boot scene starts on 1986")
+	_check(boot.get_viewport() != null, "boot menu attaches to the viewport")
+	root.remove_child(boot)
+	boot.free()
+
+	var main_1990: Node = MAIN_1990_SCENE.instantiate()
+	_check(main_1990 != null, "1990 scene instantiates")
+	if main_1990 == null:
+		return
+	root.add_child(main_1990)
+	var viewport: SubViewport = main_1990.get_node_or_null("GameViewport") as SubViewport
+	_check(viewport != null, "1990 scene keeps its SubViewport")
+	if viewport != null:
+		_check(viewport.size == Vector2i(320, 200), "1990 SubViewport stays 320x200")
+	root.remove_child(main_1990)
+	main_1990.free()
+
+
+## Global hotkeys are advertised only in the boot menu; the running game must
+## not carry a permanent HUD or overlay with that information.
+func _test_no_gameplay_hud() -> void:
+	_section("gameplay_hud")
+
+	var main: Node = MAIN_SCENE.instantiate()
+	_check(main != null, "1986 scene instantiates for the HUD check")
+	if main == null:
+		return
+	root.add_child(main)
+	_check(
+		root.get_tree().get_nodes_in_group("hotkey_hud").is_empty(),
+		"1986 gameplay has no hotkey HUD group"
+	)
+	_check(_find_hud_node(main).is_empty(), "1986 gameplay has no HUD node")
+	root.remove_child(main)
+	main.free()
+
+	var main_1990: Node = MAIN_1990_SCENE.instantiate()
+	_check(main_1990 != null, "1990 scene instantiates for the HUD check")
+	if main_1990 == null:
+		return
+	root.add_child(main_1990)
+	_check(
+		root.get_tree().get_nodes_in_group("hotkey_hud").is_empty(),
+		"1990 gameplay has no hotkey HUD group"
+	)
+	_check(_find_hud_node(main_1990).is_empty(), "1990 gameplay has no HUD node")
+	root.remove_child(main_1990)
+	main_1990.free()
+
+
+func _find_hud_node(node: Node) -> String:
+	var lowered: String = str(node.name).to_lower()
+	if lowered.contains("hotkey") or lowered.begins_with("hud") or lowered.contains("_hud"):
+		return str(node.name)
+	for child: Node in node.get_children():
+		var found: String = _find_hud_node(child)
+		if not found.is_empty():
+			return found
+	return ""
+
+
+func _write_manifest(pack_dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(pack_dir)
+	var file: FileAccess = FileAccess.open(
+		pack_dir.path_join("manifest.json"), FileAccess.WRITE
+	)
+	if file == null:
+		return
+	file.store_string("{}")
+	file.close()
+
+
+func _remove_dir_recursive(path: String) -> void:
+	var dir: DirAccess = DirAccess.open(path)
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var entry: String = dir.get_next()
+	while not entry.is_empty():
+		var full: String = path.path_join(entry)
+		if dir.current_is_dir():
+			_remove_dir_recursive(full)
+		else:
+			DirAccess.remove_absolute(full)
+		entry = dir.get_next()
+	dir.list_dir_end()
+	DirAccess.remove_absolute(path)

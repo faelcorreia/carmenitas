@@ -1,4 +1,4 @@
-# Plano — remake web de Carmen Sandiego
+# Plano: Carmenitas
 
 > Documento interno de trabalho. O código-fonte decompilado, os dados e a arte
 > extraídos do jogo original são apenas referência de pesquisa e não devem ser
@@ -11,6 +11,22 @@
    gráficos CGA, áudio) antes de qualquer reinvenção.
 2. **Depois: adaptações incrementais.** Cada melhoria entra atrás de uma opção
    e não pode quebrar o modo clássico nem o que já funcionava.
+
+## Decisão do revamp
+
+- O menu inicial com as três versões (1986, 1990 e 1992) é a base do produto.
+  Ele é estilo DOS, preto e vermelho, e abre antes de qualquer modo de jogo.
+- O 1992 fica indisponível no menu até existir um modo jogável e fiel.
+- A pesquisa de hot swap (`docs/hot-swap.md`) concluiu que o hot swap fiel entre
+  as três versões é inviável: o modelo de caso é comum, mas RNG, viagem,
+  tabelas de pista e conteúdo divergem, e o 1992 não tem lógica de caso provada.
+  Prevalece o menu inicial escolhendo uma das três versões. Entre 1986 e 1990 só
+  caberia um modo comparativo com perdas declaradas, fora do escopo.
+- A release é produzida pelo CI do GitHub e leva apenas o binário por
+  plataforma. A pasta `data/` (1986, 1990, 1992) fica ao lado do executável e é
+  gerada pelo usuário com a própria cópia dos arquivos originais.
+- Nenhum asset, binário, código decompilado ou captura dos jogos é publicado.
+  A documentação e a marca usam apenas a logo original do projeto.
 
 ## Ordem decidida pelo usuário (02/11/2026)
 

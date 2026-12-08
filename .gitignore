@@ -36,6 +36,13 @@
 !/godot/assets/generated-1990/**/
 !/godot/assets/generated-1990/README.md
 
+# --- Backlog local e sessões (não versionados) -----------------------------
+/backlog/
+
+# --- Dados gerados pelo usuário ao lado do release -------------------------
+/data/*
+!/data/README.md
+
 # --- Builds, caches e saídas ----------------------------------------------
 build/
 godot/.godot/

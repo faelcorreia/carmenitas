@@ -1,0 +1,25 @@
+# Aviso legal
+
+Carmenitas é um projeto educativo e sem fins lucrativos, independente e não
+afiliado aos titulares de "Carmen Sandiego". O projeto não é patrocinado,
+autorizado nem endossado por eles.
+
+A marca "Carmen Sandiego", os personagens, os nomes, as imagens, os sons, os
+textos e os demais assets dos jogos originais pertencem aos seus respectivos
+titulares. Nada neste repositório concede licença sobre esses bens.
+
+Este repositório não contém e não distribui:
+
+- assets originais de imagem, som, texto ou dados dos jogos;
+- binários dos jogos originais;
+- código decompilado dos jogos originais;
+- capturas de tela ou gravações dos jogos originais.
+
+O código original do Carmenitas é licenciado sob a MIT License, conforme o
+arquivo `LICENSE`. Essa licença cobre apenas o código escrito para o projeto e
+não se estende a assets, marcas ou obras de terceiros.
+
+Para usar o jogo, o usuário precisa da própria cópia legal dos arquivos DOS e
+deve gerar a pasta `data/` localmente com as ferramentas do repositório. A
+release publicada contém apenas o binário e nunca inclui assets ou dados
+derivados dos jogos originais.

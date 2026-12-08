@@ -1,10 +1,11 @@
 extends Control
 
 ## Standalone app shell for the Enhanced 1990 slice. It mirrors `main.gd` but
-## loads `ResourcePack1990` and the new `GameScreen1990`. The 1986 scene remains
-## the project's main scene; this one is run explicitly until the hot swap.
+## loads `ResourcePack1990` and the new `GameScreen1990`. The boot menu starts
+## it from `boot_menu.tscn`; the 1986 scene remains `main.tscn`.
 
 const ScreenScalerScript = preload("res://src/app/screen_scaler.gd")
+const AppPathsScript = preload("res://src/app/app_paths.gd")
 const ResourcePack1990Script = preload("res://src/assets/resource_pack_1990.gd")
 const BASE_SIZE: Vector2i = Vector2i(320, 200)
 
@@ -26,11 +27,12 @@ func _ready() -> void:
 
 
 func _load_game() -> void:
-	if not ResourcePack1990Script.pack_exists():
+	var pack_path: String = AppPathsScript.pack_path(AppPathsScript.VERSION_1990)
+	if pack_path.is_empty() or not ResourcePack1990Script.pack_exists(pack_path):
 		_game_screen.visible = false
 		return
 	_pack = ResourcePack1990Script.new()
-	if not _pack.load_pack():
+	if not _pack.load_pack(pack_path):
 		_game_screen.visible = false
 		for message: String in _pack.errors:
 			push_warning("pacote 1990: %s" % message)

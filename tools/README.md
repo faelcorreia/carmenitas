@@ -270,3 +270,42 @@ importação do editor. O runner headless
 (`godot --headless --path godot --script res://tests/run_tests.gd`) exercita o
 pacote quando `godot/assets/generated/` existe e imprime `SKIP` quando não
 existe; os testes do núcleo continuam passando sem o pacote.
+
+## Guardas e release
+
+Três scripts de repositório rodam no CI e também localmente:
+
+```sh
+python3 -I tools/check_readme_state.py --base origin/main
+python3 -I tools/check_readme_state.py --staged
+python3 -I tools/check_no_assets.py
+python3 -I tools/export_release.py --out dist --godot godot --version v0.1.0
+```
+
+- `check_readme_state.py`: exige que o `README.md` tenha a seção
+  `## Estado atual` e que o arquivo apareça no diff (staged ou contra uma
+  referência). É o guarda da regra de atualizar o estado a cada avanço.
+- `check_no_assets.py`: lê `git ls-files` e recusa extensões de binário/asset
+  do jogo, arquivos fora da allowlist em `assets/originals/` e
+  `assets/extracted/` (só `README.md` e `manifest.json`), conteúdo em
+  `godot/assets/generated*/` (só `README.md`) e em `data/` (só o README do
+  formato). A logo em `docs/brand/` é permitida.
+- `export_release.py`: confere os templates de exportação, roda os exports
+  `Linux` e `Windows Desktop` com PCK embutido, recusa `.pck` separado e
+  imprime caminho, tamanho e SHA-256 dos dois binários. Detalhes do fluxo em
+  `docs/release.md`.
+
+Testes: `python3 -I tests/test_check_readme_state.py`,
+`python3 -I tests/test_check_no_assets.py` e `python3 -I tests/test_make_logo.py`.
+
+## Marca
+
+`make_logo.py` gera a marca original do projeto em `docs/brand/logo.svg` e, se
+`rsvg-convert` estiver instalado, `docs/brand/logo.png`. A arte é desenhada em
+código (tipografia de pixels e lupa), sem asset dos jogos:
+
+```sh
+python3 -I tools/make_logo.py
+```
+
+Use `--out-dir` para outro destino e `--no-render` para gravar só o SVG.
