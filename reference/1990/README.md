@@ -384,10 +384,13 @@ dos dumps; `F31E` (posicionamento de linhas no mapa 300x107) não rejeitou
 nenhuma aresta nesses seeds. `TravelGraphScript.build_1990` implementa esse
 algoritmo; se um dia um seed divergir, o primeiro suspeito é `F31E`.
 
-**Pista da testemunha (draws provados; falta o mapeamento das tabelas).** Em
-`FUN_1000_2B42` (`0x12B42`), para cada uma das três pistas:
+**Pista da testemunha (provada e implementada).** Em `FUN_1000_2B42`
+(`0x12B42`), para cada uma das três pistas:
 1. `rng(3)` em `0x12DC0` escolhe o deslocamento; a categoria é
-   `pista*4 + rng + 1` (grupos 1-3, 5-7, 9-11; 4/8/12 não aparecem);
+   `pista*4 + rng + 1` (grupos 1-3, 5-7, 9-11; 4/8/12 não aparecem). A
+   categoria precisa existir **nas duas** listas (`piVar1` = cidade do
+   suspeito, `piVar2` = cidade atual); se não existir, o original **repete o
+   `rng(3)`** até achar (laço externo de `0x12B42`);
 2. se a cidade atual é a do suspeito: `rng(at_suspect_count-1)+1`
    (`0x12D5C`); se é a anterior: `rng(7)+1` para o prefixo (`0x12BCA`) e
    `rng(city_phrase_count-1)+1` para a frase (`0x12C24`); senão **não há
@@ -398,16 +401,14 @@ algoritmo; se um dia um seed divergir, o primeiro suspeito é `F31E`.
 4. por último `rng(2)` em `0x12DA0` escolhe a variante do papel; o índice
    1-based é `categoria*3 - rng(2)`.
 
-O port **ainda não liga** essa ordem: a categoria sorteada precisa existir
-na lista da cidade do suspeito **e** na da cidade atual (`piVar1`/`piVar2` em
-`0x12B42`), e a varredura para quando uma das listas acaba. Isso pode gerar
-**duas** pistas (ex.: Sydney com a categoria 11, ausente no registro +10),
-enquanto a UI 1990 atual assume três locais/clues. Ligar a ordem exige tratar
-esse caso na investigação (item 18/21), não só trocar os draws. O resto da
-tabela (36 papéis, templates por cidade) já está no pack; falta provar a
-semântica do caso com 2 pistas. **Evidência que fecha:** captura de uma
-investigação 1990 com a categoria sorteada ausente e a resposta do original
-ao terceiro local, mais o teste de `piVar1`/`piVar2`.
+O `CaseEngine` liga essa ordem quando `case_style == "1990"`; o retry da
+categoria consome os draws extras como o original. O laço do original não tem
+contador de tentativas; o port usa uma trava de 256 (segurança contra a
+categoria que não existe nas duas listas) e registra o caso como `[unk]`.
+Com os dados do pack, o único par sem interseção em um grupo é Bamako (102) x
+Montreal (114) no grupo 5-7, e a falha cai no slot do meio: o resultado real é
+**1 pista**, não 2. Não há par real de 2 pistas neste pack; a UI e o fluxo
+foram ajustados para 1..3 e testados com uma lista sintética de 2.
 
 **Relógio e movimento (provados).** `FUN_1000_3AC6` (`0x13AC6`) avança a hora
 `0x19EA` e o dia `0x19E8`, **sem RNG**; a pausa noturna é `hora < 8` ou
@@ -415,9 +416,20 @@ ao terceiro local, mais o teste de `piVar1`/`piVar2`.
 (`0x13BA5/0x13BAC`). O 1986 usa `hora >= 22` ou `< 7` e domingo 17h. O
 movimento do suspeito em `0xEA0E` faz `rng(neighbors-1)` e **repete o draw**
 enquanto cai na cidade anterior (`0xEA28..0xEA4E`), diferente do 1986, que
-avança o anel sem novo draw. O mandado (`0xE001`) usa `rng(4)`/`rng(0xF)`
-apenas no laço de animação quando não há match; o draw condicional ainda
-precisa de traço.
+avança o anel sem novo draw. Na primeira investigação na cidade do suspeito
+(`0x1312F`), o original sorteia o esconderijo com `rng(2)+1` e guarda em
+`0x265A`; o port faz o mesmo em `investigate` com `hideout_location`. Em um
+caso com menos de 3 pistas, o local sorteado pode não estar na lista exibida;
+esse caso continua `[unk]`.
+
+**Mandado (parcial, `[unk]`).** `FUN_0000_E001` (`0xE001`) varre os 10
+suspeitos e, **em todo COMPUTE**, imprime "Wait..." (`0x1793`) e entra no laço
+de animação que consome `rng(4)` (`0xE09A`) e `rng(0xF)` (`0xE0AE`) por
+quadro até uma tecla (`FUN_0000_5C47`). Não é um draw condicionado ao
+"nenhum match": é o tempo que o jogador deixa a animação rodar. O número de
+quadros (e de draws) depende de tempo real/tecla, então o núcleo
+determinístico não consome esses draws; o port mantém o COMPUTE sem eles e o
+ponto fica `[unk]` até existir uma regra de animação determinística.
 
 **Como os dumps foram obtidos (debugger do DOSBox).** O `dosbox` do pacote
 não traz a tabela de comandos do debugger; foi compilado um 0.74-3 com
@@ -437,10 +449,10 @@ segmento de dados no dump é `DS=0x1B11` (carga `0x1A2` + `0x196F`); a lista
 `build/1990/ui/dbg/run1` e `run2` (ignorados). O `MEMDUMP.BIN` do run1/run2
 tem 65535 bytes (`ffff`); para 64 KiB exatos, usar `10000`.
 
-**Decisão.** O caminho 1990 já usa o **LCG32**, a **lista alfabética**, o
-**grafo de `0xFBF6`** e a ordem **cidade -> tesouro -> suspeito**; o
-movimento repete o draw na cidade anterior e a pausa noturna é `<8`/`>=23`.
-O caminho 1986 permanece no LCG16 e na ordem antiga. `[unk]` restante: a
-ordem da pista (a interseção de categorias pode dar 2 pistas e a UI assume
-3), o efeito exato de `0xF31E` em seeds não amostrados e os draws
-condicionais do mandado (`0xE001`).
+**Decisão.** O caminho 1990 usa o **LCG32**, a **lista alfabética**, o
+**grafo de `0xFBF6`**, a ordem **cidade -> tesouro -> suspeito**, a **ordem
+da pista** (categoria/fonte/atributo/papel, com retry), o movimento com
+redraw e a pausa noturna `<8`/`>=23`; o 1986 permanece no LCG16 e na ordem
+antiga. `[unk]` restante: a trava de 256 do retry (o original não tem
+contador), o efeito exato de `0xF31E` em seeds não amostrados e os draws do
+mandado, que dependem do tempo da animação "Wait..." (`0xE001`).

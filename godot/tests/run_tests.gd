@@ -1218,7 +1218,22 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 	if flow.engine == null:
 		screen.free()
 		return
-	_check(flow.get_clue_count() == 3, "1990 seeded city has three clues")
+	var seeded_clues: int = flow.get_clue_count()
+	_check(
+		seeded_clues >= 1 and seeded_clues <= 3,
+		"1990 seeded city exposes 1..3 clues"
+	)
+	if seeded_clues == 3:
+		_check(
+			[flow.get_clue_category(0), flow.get_clue_category(1), flow.get_clue_category(2)]
+				== [2, 6, 9]
+				and [
+					flow.get_clue_role_index(0),
+					flow.get_clue_role_index(1),
+					flow.get_clue_role_index(2)
+				] == [0, 2, 1],
+			"1990 seeded clue/role draw vector (port determinism)"
+		)
 	_check(
 		flow.get_clue_location(0) != "" and flow.get_clue_category(0) > 0,
 		"1990 clues expose a location and a category"
@@ -1272,7 +1287,8 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 	_press_screen(screen, KEY_ENTER)
 	_check(not flow.connections_visible, "1990 second activation hides the list")
 
-	# Investigate: popup com três locais, Esc fecha, Return e clique confirmam.
+	# Investigate: popup com os locais disponiveis (1..3), Esc fecha, Return e
+	# clique confirmam. A interseccao de categorias do original pode gerar 2.
 	_press_screen(screen, KEY_RIGHT)
 	_press_screen(screen, KEY_RIGHT)
 	_check(screen.get_focus_index() == 2, "1990 focus reaches the Investigate button")
@@ -1288,9 +1304,9 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 
 	_press_screen(screen, KEY_ENTER)
 	_check(flow.screen == FlowScript.Screen.MAP, "1990 Investigate reopens")
-	screen.handle_touch(Vector2(160, 152), false)
+	screen.handle_touch(Vector2(160, 140), false)
 	_check(flow.screen == FlowScript.Screen.CITY_MENU, "1990 clicking a location investigates")
-	_check(flow.map_index == 1, "1990 click selects the second location")
+	_check(flow.map_index == 0, "1990 click selects the first location")
 	_check(screen.get_city_panel() == "witness", "1990 investigation shows a witness")
 	_check(
 		screen.get_map_result_kind() == "suspicious"
@@ -1299,7 +1315,7 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 	)
 	_check(screen.get_last_action() == &"query_location", "1990 location confirms the action")
 	_check(flow.map_message != "", "1990 investigation leaves the witness text")
-	var clue_text: String = flow.get_clue_text(1)
+	var clue_text: String = flow.get_clue_text(0)
 	_check(
 		clue_text != "" and not clue_text.contains("@"),
 		"1990 witness text resolves the converted clue tokens"
@@ -1315,21 +1331,31 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 	)
 	_press_screen(screen, KEY_SPACE)
 
-	_press_screen(screen, KEY_ENTER)
-	screen.handle_touch(Vector2(218, 100), false)
-	_check(
-		flow.map_index == 2 and screen.get_city_panel() == "witness",
-		"1990 clicking the third location icon investigates it"
-	)
-	_press_screen(screen, KEY_SPACE)
+	if seeded_clues >= 2:
+		_press_screen(screen, KEY_ENTER)
+		screen.handle_touch(Vector2(160, 152), false)
+		_check(
+			flow.map_index == 1 and screen.get_city_panel() == "witness",
+			"1990 clicking the second location investigates it"
+		)
+		_press_screen(screen, KEY_SPACE)
+	if seeded_clues >= 3:
+		_press_screen(screen, KEY_ENTER)
+		screen.handle_touch(Vector2(218, 100), false)
+		_check(
+			flow.map_index == 2 and screen.get_city_panel() == "witness",
+			"1990 clicking the third location icon investigates it"
+		)
+		_press_screen(screen, KEY_SPACE)
 
 	# Suspeito visto: o caminho real é entrar na cidade do suspeito (item 21).
 	# Aqui o motor é posicionado nela para provar o desenho do corpo 1400.
 	_press_screen(screen, KEY_ENTER)
 	flow.engine.city_index = flow.engine.suspect_city_index
 	flow.engine.previous_suspect_city_index = -1
-	flow.engine.hideout_location = 0
+	flow.engine.hideout_location = 1
 	flow.engine.moves_used = flow.engine.move_budget
+	_press_screen(screen, KEY_DOWN)
 	_press_screen(screen, KEY_ENTER)
 	_check(
 		screen.get_city_panel() == "suspect"
@@ -1337,6 +1363,35 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 		"1990 suspect sighting shows the 1400 body"
 	)
 	_press_screen(screen, KEY_SPACE)
+
+	# 0x1312F: a primeira investigacao na cidade do suspeito sorteia o
+	# esconderijo com rng(2)+1. O estado do RNG tem de avancar.
+	var hideout_state: int = flow.engine.rng.get_state()
+	flow.engine.hideout_location = 0
+	flow.engine.outcome = EngineScript.Outcome.NONE
+	flow.engine.finished = false
+	flow.engine.investigate(1)
+	_check(
+		flow.engine.hideout_location >= 1
+			and flow.engine.hideout_location <= 3
+			and flow.engine.rng.get_state() != hideout_state,
+		"1990 hideout is drawn on the first suspect-city investigation"
+	)
+
+	# UI/fluxo com 2 pistas: lista sintetica (o pack real so tem 1 no unico
+	# par sem interseccao). O mapa navega e faz wrap pelo tamanho real.
+	var saved_clues: Array = flow.engine.clues.duplicate(true)
+	if saved_clues.size() >= 2:
+		flow.engine.clues = [saved_clues[0], saved_clues[1]]
+		flow.map_index = 0
+		flow.map_move(1)
+		var second: bool = flow.map_index == 1 and flow.get_clue_count() == 2
+		flow.map_move(1)
+		_check(
+			second and flow.map_index == 0,
+			"1990 map navigates and wraps with two clues"
+		)
+		flow.engine.clues = saved_clues
 
 	_test_ui_1990_city_data(pack)
 	_test_ui_1990_witness_text(pack)
@@ -1472,19 +1527,25 @@ func _test_ui_1990_fine(pack: ResourcePack1990Script) -> void:
 		flow.screen == FlowScript.Screen.MAP and flow.map_index == 0,
 		"1990 Investigate starts on the first location"
 	)
+	var clue_count: int = flow.get_clue_count()
 	_press_screen(screen, KEY_DOWN)
-	_check(flow.map_index == 1, "1990 popup Down moves to the second location")
-	_press_screen(screen, KEY_DOWN)
-	_check(flow.map_index == 2, "1990 popup Down moves to the third location")
-	_press_screen(screen, KEY_DOWN)
+	_check(
+		flow.map_index == (1 % clue_count),
+		"1990 popup Down moves to the next location"
+	)
+	for _step: int in range(clue_count - 1):
+		_press_screen(screen, KEY_DOWN)
 	_check(flow.map_index == 0, "1990 popup Down wraps to the first location")
 	_press_screen(screen, KEY_UP)
-	_check(flow.map_index == 2, "1990 popup Up wraps to the third location")
-	_press_screen(screen, KEY_UP)
-	_press_screen(screen, KEY_UP)
+	_check(
+		flow.map_index == clue_count - 1,
+		"1990 popup Up wraps to the last location"
+	)
+	for _step: int in range(clue_count - 1):
+		_press_screen(screen, KEY_UP)
 	_check(flow.map_index == 0, "1990 popup Up reaches the first location")
 	_press_screen(screen, KEY_UP)
-	_check(flow.map_index == 2, "1990 popup Up wraps again")
+	_check(flow.map_index == clue_count - 1, "1990 popup Up wraps again")
 	_press_screen(screen, KEY_ENTER)
 	_check(
 		screen.get_city_panel() == "witness"
@@ -2218,13 +2279,17 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 
 	# Desfecho: persegue o suspeito, investiga o esconderijo e avança as páginas
 	# até a pergunta do próximo caso; N volta ao título sem travar.
-	_check(_f6_flow_chase(flow), "1990 outcome test reaches the suspect city")
+	_check(_f6_flow_chase_1990(flow), "1990 outcome test reaches the suspect city")
 	_check(flow.city_menu_activate(2) == "map", "1990 outcome test opens the locations")
-	flow.map_index = flow.engine.hideout_location - 1
 	# O caso só termina em SUCCESS com mandado pelo suspeito certo; o teste
 	# emite o mandado direto no motor (o caminho do CRIME já tem teste próprio).
 	flow.engine.warrant_suspect_index = flow.engine.suspect_index
-	flow.map_confirm()
+	for location: int in range(1, flow.get_clue_count() + 1):
+		flow.city_menu_activate(2)
+		flow.map_index = location - 1
+		flow.map_confirm()
+		if flow.engine.finished:
+			break
 	_check(
 		flow.screen == FlowScript.Screen.OUTCOME
 			and flow.engine.outcome == EngineScript.Outcome.SUCCESS,
@@ -3098,14 +3163,47 @@ func _test_ui_1990_city_data(pack: ResourcePack1990Script) -> void:
 		):
 			all_three = false
 			break
-		if engine.clues.size() != 3:
+		if engine.clues.size() < 1 or engine.clues.size() > 3:
+			print("DEBUG clues city=", index, " stem=", engine.get_city_stem(), " n=", engine.clues.size(), " suspect_city=", engine.suspect_city_index, " current=", engine.city_index)
 			all_three = false
 			break
 		if engine.get_clue_display_text(0).contains("@"):
 			all_resolved = false
 			break
-	_check(all_three, "1990 case data yields three clues for every pack city")
+	_check(all_three, "1990 case data yields 1..3 clues for every pack city")
 	_check(all_resolved, "1990 clue tokens resolve against the 1986 engine")
+
+	# Unico par do pack sem categoria comum: Bamako (102) e Montreal (114)
+	# no grupo 5-7. Como a falta cai no slot do meio, o original entrega so a
+	# primeira pista; nao existe par real de 2 pistas neste pack. O fluxo e a
+	# UI sao exercitados com 1 e com uma lista sintetica de 2 abaixo.
+	var bamako_index: int = -1
+	var montreal_index: int = -1
+	for index: int in range(engine_cities.size()):
+		var stem: String = str((engine_cities[index] as Dictionary).get("stem", ""))
+		if stem == "102":
+			bamako_index = index
+		elif stem == "114":
+			montreal_index = index
+	var one_clue: EngineScript = EngineScript.new()
+	var one_ok: bool = (
+		bamako_index >= 0
+		and montreal_index >= 0
+		and one_clue.start(
+			2, "102", 1, engine_cities, case_map, program, "TESTER", 0, 1
+		)
+	)
+	if one_ok:
+		one_clue.city_index = bamako_index
+		one_clue.suspect_city_index = montreal_index
+		one_clue.previous_suspect_city_index = -1
+		one_clue._generate_clues()
+	_check(
+		one_ok
+			and one_clue.clues.size() == 1
+			and int((one_clue.clues[0] as Dictionary).get("category", 0)) in [1, 2, 3],
+		"1990 category intersection can stop at one clue"
+	)
 
 
 ## Fala 1990: a composição é prefixo + sujeito + frase do país + ponto, e o
@@ -3888,6 +3986,36 @@ func _f6_flow_chase(flow: FlowScript) -> bool:
 		if not flow.travel_confirm():
 			return false
 	return engine.city_index == engine.suspect_city_index and engine.hideout_location > 0
+
+
+## Variante 1990: nao ha prova de um `hideout_location` separado; o teste
+## para na cidade do suspeito e marca o local 1 para exercitar o desfecho.
+func _f6_flow_chase_1990(flow: FlowScript) -> bool:
+	var engine: EngineScript = flow.engine
+	var guard: int = 0
+	while guard < 40 and not engine.finished:
+		guard += 1
+		if engine.city_index == engine.suspect_city_index:
+			return true
+		if flow.screen != FlowScript.Screen.CITY_MENU:
+			flow.close_screen()
+		if flow.city_menu_activate(1) != "travel":
+			return false
+		var path: Array[int] = _f6_bfs(engine.adjacency, engine.city_index, engine.suspect_city_index)
+		if path.size() < 2:
+			return false
+		var target_stem: String = engine.get_city_stem(path[1])
+		var entries: Array = flow.get_travel_entries()
+		var found: int = -1
+		for index: int in range(entries.size()):
+			if str((entries[index] as Dictionary).get("stem", "")) == target_stem:
+				found = index
+		if found < 0:
+			return false
+		flow.travel_index = found
+		if not flow.travel_confirm():
+			return false
+	return engine.city_index == engine.suspect_city_index
 
 
 func _test_f6_case_engine() -> void:

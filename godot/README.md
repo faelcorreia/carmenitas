@@ -185,8 +185,9 @@ nome digitado tem um caso salvo, o sign-on pergunta a retomada no papel
 (`probe43`): Yes restaura o caso e apaga o save, No apaga e segue o caso novo.
 O caso 1990
 usa o LCG de 32 bits (`src/core/lcg32_1990.gd`), o grafo de viagem de
-`TravelGraphScript.build_1990` e a ordem cidade→tesouro→suspeito; os vetores
-vêm dos dumps do debugger do DOSBox e estão em `tests/run_tests.gd`
+`TravelGraphScript.build_1990`, a ordem cidade→tesouro→suspeito e a ordem
+completa da pista (categoria/fonte/atributo/papel); os vetores do caso vêm
+dos dumps do debugger do DOSBox e estão em `tests/run_tests.gd`
 (`reference/1990/README.md` §5.11/§5.12).
 
 Snapshot headless (estados: `splash`, `intro_thief`, `intro_cops`,
