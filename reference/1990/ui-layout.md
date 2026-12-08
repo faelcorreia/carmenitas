@@ -470,18 +470,38 @@ abriu o roster).
 
 ### 3.11 Hall of Fame
 
-`[dat]` 3001 (258×150): campo azul com duas colunas e a faixa "HALL OF FAME"
-no topo (o texto faz parte do bitmap); `[unk]` geometria final de uma captura
-populada (G2).
+`[live]` `probe16/04_hall.png`, Hall populado com `Ben`, `zygy`, `Hana` e
+`Hannah` no `ACME.DAT` (o `probe14/05_hall` é o roster, apesar do nome).
 
-- O painel 3001 é desenhado centrado em `(31,25)-(288,174)`; a área azul útil
-  fica entre as colunas, com topo local `y≈48`. O port desenha os nomes em duas
-  colunas nas posições absolutas `x=71` e `x=149`, topo `73`, passo 11.
-- "The Hall of Fame is empty." quando vazio (string do EXE em `0x1B464`), e o
-  rodapé "Press any key or button to continue." do sign-on embaixo.
-- O título "Hall of Fame" (`0x1B286`) está na faixa do recurso; não é desenhado
-  por cima.
-- Falta captura com nomes para fechar colunas, cores e rodapé (§7, G2).
+- O painel visível é **250×150** em `(35,30)-(284,179)`. O recurso 3001 tem
+  258×150, mas o original desenha só as primeiras 250 colunas: a coluna
+  dourada da direita aparece **truncada** em `x=284`. Não há retângulo preto
+  de fundo; a tela do jogo continua visível em volta do modal.
+- Barra de título acima do painel: moldura branca de 1 px em
+  `(35,18)-(284,28)`, barra azul `(36,19)-(283,27)`, plaqueta branca
+  `(123,19)-(196,27)` e "Hall of Fame" preto em `body` com topo `y=19`,
+  centrado em `x=160`. Separador preto em `y=29`.
+- Nomes: fonte `small` (5 px), por isso as minúsculas do save aparecem em
+  maiúsculas, cor amarela `UI_YELLOW` `(255,255,85)`. Duas colunas centradas
+  em `x=114` e `x=214`; primeira linha com topo `y=76` e passo vertical **6**.
+  O `x` de cada nome é `centro - largura/2` com divisão inteira (Ben
+  `106..120`, zygy `203..224`, Hana `104..123`, Hannah `198..228`).
+- Ordem de leitura por **coluna**: índice 0 na esquerda/linha 0, 1 na
+  direita/linha 0, 2 na esquerda/linha 1, 3 na direita/linha 1. A captura
+  mostra BEN/HANA à esquerda e ZYGY/HANNAH à direita.
+- Rodapé: botão **Cancel** `(185,163)-(280,175)` (96×13), moldura preta e
+  fundo amarelo; "Cancel" preto em `body` no topo `y=165` e a tecla "ESC"
+  amarela com contorno preto. O rodapé "Press any key…" do sign-on **não**
+  aparece no Hall. A regra interna que posiciona o grupo rótulo+tecla e a
+  métrica exata do keycap são `[unk]`; o port reusa o botão do roster.
+- Fechamento: **só Esc** (`probe17/02_after_esc`) ou **clique no Cancel**
+  (`probe18/08_after_cancel_click`). Return, Space, letras e clique no painel
+  não fecham (`probe16/06_after_x`, `probe18/02_after_return`,
+  `probe18/04_after_space`, `probe18/06_after_art_click`).
+- Vazio: "The Hall of Fame is empty." (`0x1B464`); a posição/fonte exata é
+  `[unk]` (sem captura do Hall vazio) e o port mantém `body` branco em
+  `(160,95)`. O título "HALL OF FAME" dourado faz parte do bitmap 3001; a
+  barra azul com "Hall of Fame" é desenhada por cima.
 
 ### 3.12 Dossiers (vilões)
 
@@ -727,7 +747,7 @@ falta, com o roteiro de DOSBox:
 | Id | Lacuna | Como capturar |
 | --- | --- | --- |
 | G1 | Fontes (corpo e cabeçalho) e a barra | **Fechado para as fontes:** três fontes proporcionais no EXE em `0x18150` (`small`), `0x184F5` (`body`) e `0x18AEC` (`narrow`); formato e prova em `reference/1990/fonts.md`, extração em `tools/decode_1990.py` e `fonts.json` no pack. `body` reproduz barra, cabeçalho e corpo pixel a pixel; `small` a legenda da testemunha e `narrow` o roster. Os ids 10–12 são texto Huffman; 100–101/200–229 seguem sem classificação e não são a fonte. |
-| G2 | Hall da Fama 1990 | **Parcial:** o modal foi implementado com o 3001 centrado `(31,25)-(288,174)`, duas colunas em `x=71/149` e a mensagem de vazio do EXE. Falta captura com `ACME.DAT`/save contendo nomes para fechar colunas, cores e rodapé. |
+| G2 | Hall da Fama 1990 | **Fechado para o Hall populado:** `probe16/04_hall.png` mede o 3001 recortado em `(35,30)-(284,179)` (250×150; o original corta as 8 colunas da direita), a barra de título `(36,19)-(283,27)` com plaqueta branca `(123,19)-(196,27)`, os nomes na fonte `small` amarela, duas colunas centradas em `x=114/214`, topo `76`, passo `6`, ordem por coluna, e o botão Cancel `(185,163)-(280,175)`. Fecha só com Esc ou clique no Cancel; Return, Space e clique no painel não fecham. Restam `[unk]` o **Hall vazio** (a string `0x1B464` está fechada, mas não há captura para a posição/fonte da mensagem; o port usa `body` branco em `(160,95)`) e a regra interna do grupo Cancel/ESC (o port reusa o botão do roster). |
 | G3 | Desfechos | **Parcial:** o port desenha as páginas do `GameFlow`, usa a arte 1630 (JAIL) quando há prisão e chega à pergunta do próximo caso sem travar. Falta capturar: perseguição, prisão sem mandado, suspeito errado, tempo esgotado, sucesso, Carmen presa, Hall, "next case" e a geometria das páginas. |
 | G4 | Dossiê de vilão | **Parcial:** o dropdown foi medido e os 10 nomes/ordem estão fechados; o card usa uma moldura conservadora, retrato `1301..1310` e os cinco atributos do programa 1986 como ponte. Falta `Alt+D` → clicar em cada um e capturar o card (rótulos "Occupation/Hair Color/Other" e posição dos campos). |
 | G5 | About Carmen / New / Save / Quit | `Alt+G` → cada item; capturar diálogos (Save pergunta o slot `GAME%d.SA`). |

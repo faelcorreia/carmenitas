@@ -307,26 +307,38 @@ const ROSTER_SCROLL_TRACK: Rect2 = Rect2(290, 51, 15, 111)
 const ROSTER_SCROLL_THUMB: Rect2 = Rect2(290, 66, 15, 89)
 const ROSTER_DELETE_RECT: Rect2 = Rect2(110, 167, 96, 13)
 const ROSTER_CANCEL_RECT: Rect2 = Rect2(210, 167, 96, 13)
-const ROSTER_BUTTON_LABEL_TOP: int = 169
 const ROSTER_DELETE_LABEL: String = "Delete"
 const ROSTER_DELETE_KEY: String = "CTRL-D"
 const ROSTER_CANCEL_LABEL: String = "Cancel"
 const ROSTER_CANCEL_KEY: String = "ESC"
-const ROSTER_BUTTON_KEY_GAP: int = 3
+## Gap entre o rótulo e o nome da tecla nos botões dos modais (roster/Hall).
+const MODAL_BUTTON_KEY_GAP: int = 3
 
-## Hall (`ui-layout.md` §3.11). Sem captura no 1990: a moldura 3001 (258x150)
-## é centrada em `(31,25)`, como medido no recurso; os nomes seguem o modelo de
-## duas colunas do 1986 e a mensagem de vazio vem do EXE. A geometria fina é
-## `[unk]` (G2) e está registrada no BACKLOG.
-const HALL_FRAME: Rect2 = Rect2(31, 25, 258, 150)
-## Área azul entre as colunas do 3001: local x=40/118, topo local y=48
-## (absoluto `71/149` e `73`). Duas colunas como no 1986.
-const HALL_LEFT_X: int = 71
-const HALL_RIGHT_X: int = 149
-const HALL_ROW_FIRST_TOP: int = 73
-const HALL_ROW_STEP: int = 11
+## Hall (`ui-layout.md` §3.11), medido em `probe16/04_hall.png`. O modal
+## visível é 250x150: o recurso 3001 (258x150) é desenhado em `(35,30)` com as
+## 8 colunas da direita cortadas pelo original (a coluna direita aparece
+## truncada). O título fica numa barra azul com moldura branca e plaqueta
+## branca acima do recurso; o botão Cancel ocupa o canto inferior direito.
+const HALL_FRAME: Rect2 = Rect2(35, 30, 250, 150)
+const HALL_SOURCE_SIZE: Vector2 = Vector2(250, 150)
+const HALL_TITLE_BORDER: Rect2 = Rect2(35, 18, 250, 11)
+const HALL_TITLE_BAR: Rect2 = Rect2(36, 19, 248, 9)
+const HALL_TITLE_TOP: int = 19
+const HALL_TITLE_CENTER_X: float = 160.0
+const HALL_TITLE_PLAQUE_PAD: int = 2
+const HALL_SEPARATOR: Rect2 = Rect2(35, 29, 250, 1)
+## Nomes em duas colunas com o topo da caixa em `y=76` e passo 6 (fonte
+## `small`, 5 px). A coluna é `index % 2`; a linha é `index / 2`.
+const HALL_LEFT_CENTER_X: int = 114
+const HALL_RIGHT_CENTER_X: int = 214
+const HALL_ROW_FIRST_TOP: int = 76
+const HALL_ROW_STEP: int = 6
+## `[unk]`: sem captura do Hall vazio; a string do EXE é `0x1B464`.
 const HALL_EMPTY_CENTER_X: float = 160.0
 const HALL_EMPTY_TOP: int = 95
+const HALL_CANCEL_RECT: Rect2 = Rect2(185, 163, 96, 13)
+const HALL_CANCEL_LABEL: String = "Cancel"
+const HALL_CANCEL_KEY: String = "ESC"
 
 ## Dossiê (`ui-layout.md` §3.12). O dropdown é `[live]`; o card não foi
 ## capturado (G4), então usa a mesma moldura modal do roster e uma coluna de
@@ -950,14 +962,16 @@ func handle_key(event: InputEventKey) -> void:
 			_choose_menu_item(menu_index)
 			return
 		return
-	# Roster/Hall são modais que esperam qualquer tecla (0x28A8 no 1986); o
-	# 1990 não tem captura de navegação interna, então qualquer tecla fecha.
+	# Modais da cidade. O Hall 1990 fecha só com Esc (probe17/02); Return,
+	# Space e letras não fecham (probe16/06, probe18). O roster mantém o
+	# fechamento por qualquer tecla até a captura da navegação interna (G7).
 	if state == State.CITY and flow != null:
 		if flow.roster_open:
 			_close_roster()
 			return
 		if flow.hall_of_fame_open:
-			_close_hall()
+			if key == KEY_ESCAPE:
+				_close_hall()
 			return
 		if _dossier_open:
 			if key == KEY_ESCAPE:
@@ -1130,7 +1144,9 @@ func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
 			# capturado); o clique no botão fica sem efeito até a captura.
 			return
 		if flow.hall_of_fame_open:
-			_close_hall()
+			# Só o botão Cancel fecha; clique no painel não fecha (probe18).
+			if HALL_CANCEL_RECT.has_point(local):
+				_close_hall()
 			return
 		if _dossier_open:
 			# O card fecha por Esc; o clique não tem alvo capturado.
@@ -2533,8 +2549,8 @@ func _draw_roster() -> void:
 		_draw_narrow_right(str(record.get("rank", "")), ROSTER_RANK_RIGHT_X, top, color)
 		_draw_narrow_right(str(int(record.get("cases", 0))), ROSTER_CASES_RIGHT_X, top, color)
 	_draw_roster_scrollbar()
-	_draw_roster_button(ROSTER_DELETE_RECT, ROSTER_DELETE_LABEL, ROSTER_DELETE_KEY)
-	_draw_roster_button(ROSTER_CANCEL_RECT, ROSTER_CANCEL_LABEL, ROSTER_CANCEL_KEY)
+	_draw_modal_button(ROSTER_DELETE_RECT, ROSTER_DELETE_LABEL, ROSTER_DELETE_KEY)
+	_draw_modal_button(ROSTER_CANCEL_RECT, ROSTER_CANCEL_LABEL, ROSTER_CANCEL_KEY)
 
 
 func _draw_roster_scrollbar() -> void:
@@ -2552,29 +2568,39 @@ func _draw_roster_scrollbar() -> void:
 	)
 
 
-func _draw_roster_button(rect: Rect2, label: String, key_label: String) -> void:
+## Botão dos modais (roster e Hall): moldura preta de 1 px, fundo amarelo,
+## rótulo em `body` preto no topo `y+2` e o nome da tecla em `small` amarelo
+## com contorno preto. Medido em `probe14/05_hall.png` (roster) e
+## `probe16/04_hall.png` (Cancel do Hall).
+func _draw_modal_button(rect: Rect2, label: String, key_label: String) -> void:
+	var label_top: int = int(rect.position.y) + 2
 	draw_rect(rect, BLACK, true)
 	draw_rect(Rect2(rect.position + Vector2(1, 1), rect.size - Vector2(2, 2)), UI_YELLOW, true)
 	var label_width: int = _body_font.measure_line(label) if _body_font != null else 0
 	var key_width: int = _small_font.measure_line(key_label) if _small_font != null else 0
-	var group_width: int = label_width + ROSTER_BUTTON_KEY_GAP + key_width
+	var group_width: int = label_width + MODAL_BUTTON_KEY_GAP + key_width
 	var x: float = rect.position.x + (rect.size.x - float(group_width)) * 0.5
-	_body_font_top(label, Vector2(x, float(ROSTER_BUTTON_LABEL_TOP)), BLACK)
+	_body_font_top(label, Vector2(x, float(label_top)), BLACK)
 	# O nome da tecla é amarelo com contorno preto, como na captura.
 	_draw_small_outlined(
 		key_label,
-		Vector2(x + float(label_width + ROSTER_BUTTON_KEY_GAP), float(ROSTER_BUTTON_LABEL_TOP)),
+		Vector2(x + float(label_width + MODAL_BUTTON_KEY_GAP), float(label_top)),
 		UI_YELLOW
 	)
 
 
-## Hall da Fama (§3.11): moldura 3001 centrada, nomes em duas colunas e a
-## mensagem de vazio do EXE. Sem captura 1990 (G2), a posição das colunas segue
-## o modelo do 1986 dentro da área azul da moldura.
+## Hall da Fama (§3.11), medido em `probe16/04_hall.png`: o 3001 aparece em
+## `(35,30)` recortado em 250 px (o original corta as 8 colunas da direita), a
+## barra de título fica acima do recurso e os nomes usam a fonte `small`
+## (minúsculas saem como maiúsculas). O fundo do jogo continua visível em volta
+## do modal, sem retângulo preto de fundo.
 func _draw_hall() -> void:
-	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
+	_draw_hall_title()
+	draw_rect(HALL_SEPARATOR, BLACK, true)
 	if _hall_texture != null:
-		draw_texture_rect(_hall_texture, HALL_FRAME, false)
+		draw_texture_rect_region(
+			_hall_texture, HALL_FRAME, Rect2(Vector2.ZERO, HALL_SOURCE_SIZE)
+		)
 	else:
 		draw_rect(HALL_FRAME, UI_BLUE, true)
 	var names: PackedStringArray = (
@@ -2584,11 +2610,44 @@ func _draw_hall() -> void:
 		_center_body_line_color(_string("hall_empty"), HALL_EMPTY_CENTER_X, HALL_EMPTY_TOP, WHITE)
 	else:
 		for index: int in range(names.size()):
-			var column_x: int = HALL_LEFT_X if index % 2 == 0 else HALL_RIGHT_X
-			var row_top: int = HALL_ROW_FIRST_TOP + (index / 2) * HALL_ROW_STEP
-			_body_font_top(names[index], Vector2(float(column_x), float(row_top)), WHITE)
-	_center_narrow_line(_string("footer_continue_line1"), 160.0, OUTCOME_FOOTER_TOP)
-	_center_narrow_line(_string("footer_continue_line2"), 160.0, OUTCOME_FOOTER_TOP + 10)
+			_draw_small_top(
+				names[index], get_hall_name_position(index, names[index]), UI_YELLOW
+			)
+	_draw_modal_button(HALL_CANCEL_RECT, HALL_CANCEL_LABEL, HALL_CANCEL_KEY)
+
+
+## Barra de título do Hall: moldura branca de 1 px em volta da barra azul, com
+## plaqueta branca atrás do título preto em `body` (captura probe16).
+func _draw_hall_title() -> void:
+	draw_rect(HALL_TITLE_BORDER, WHITE, true)
+	draw_rect(HALL_TITLE_BAR, UI_BLUE, true)
+	var title: String = _string("hall_title")
+	var measured: int = _body_font.measure_line(title) if _body_font != null else 0
+	var plaque_width: int = measured + HALL_TITLE_PLAQUE_PAD * 2
+	draw_rect(
+		Rect2(
+			round(HALL_TITLE_CENTER_X - float(plaque_width) * 0.5),
+			HALL_TITLE_BAR.position.y,
+			float(plaque_width),
+			HALL_TITLE_BAR.size.y
+		),
+		WHITE,
+		true
+	)
+	_center_body_line_color(title, HALL_TITLE_CENTER_X, HALL_TITLE_TOP, BLACK)
+
+
+## Topo da caixa do nome `index` no Hall, em coordenadas da tela. A ordem é por
+## coluna: 0 na esquerda/linha 0, 1 na direita/linha 0, 2 na esquerda/linha 1,
+## como na captura (Ben, zygy, Hana, Hannah). O `x` centraliza pela largura da
+## fonte `small` com divisão inteira, reproduzindo os pixels medidos.
+func get_hall_name_position(index: int, name: String) -> Vector2:
+	var center_x: int = HALL_LEFT_CENTER_X if index % 2 == 0 else HALL_RIGHT_CENTER_X
+	var measured: int = name.length() * 5
+	if _small_font != null:
+		measured = _small_font.measure_line(name)
+	var top: int = HALL_ROW_FIRST_TOP + (index / 2) * HALL_ROW_STEP
+	return Vector2(float(center_x - measured / 2), float(top))
 
 
 ## Dossiê (§3.12): dropdown `[live]`, card sem captura (G4). O retrato é

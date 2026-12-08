@@ -1338,6 +1338,18 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 			and GameScreen1990Script.ROSTER_CANCEL_RECT == Rect2(210, 167, 96, 13),
 		"1990 roster Delete/Cancel buttons match the capture"
 	)
+	# Hall populado (probe16/04_hall.png): o 3001 é recortado em 250 px e os
+	# nomes usam a fonte small, com colunas centradas em 114/214 e passo 6.
+	_check(
+		GameScreen1990Script.HALL_FRAME == Rect2(35, 30, 250, 150)
+			and GameScreen1990Script.HALL_TITLE_BAR == Rect2(36, 19, 248, 9)
+			and GameScreen1990Script.HALL_LEFT_CENTER_X == 114
+			and GameScreen1990Script.HALL_RIGHT_CENTER_X == 214
+			and GameScreen1990Script.HALL_ROW_FIRST_TOP == 76
+			and GameScreen1990Script.HALL_ROW_STEP == 6
+			and GameScreen1990Script.HALL_CANCEL_RECT == Rect2(185, 163, 96, 13),
+		"1990 Hall matches the captured modal geometry (probe16)"
+	)
 	_check(
 		GameScreen1990Script.MENU_RECTS.get("dossiers", Rect2()) == Rect2(126, 11, 113, 112)
 			and GameScreen1990Script.DOSSIER_NAMES.size() == 10,
@@ -1386,7 +1398,7 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 	)
 	_check(not flow.roster_open, "1990 clicking Cancel closes the roster")
 
-	# Hall: abre pelo segundo item e fecha com qualquer tecla.
+	# Hall: abre pelo segundo item e fecha só com Esc ou clique no Cancel.
 	screen.handle_key(alt_a)
 	_press_screen(screen, KEY_DOWN)
 	_press_screen(screen, KEY_DOWN)
@@ -1394,17 +1406,43 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 	_check(flow.hall_of_fame_open, "1990 Acme -> Hall of Fame opens the Hall")
 	_check(screen.get_last_action() == &"hall", "1990 Hall registers the action")
 	_check(flow.get_hall_of_fame_lines().is_empty(), "1990 Hall starts empty")
-	flow.hall_of_fame.append({"name": "ACE", "solved": 4})
+	# Hall populado da captura: Ben, zygy, Hana e Hannah, na ordem por coluna
+	# (0 esquerda/linha 0, 1 direita/linha 0, 2 esquerda/linha 1, …). A fonte
+	# small desenha as minúsculas como maiúsculas e centraliza com divisão
+	# inteira, o que fixa os x medidos (106/203 e 104/198).
+	flow.hall_of_fame = [
+		{"name": "Ben", "solved": 0},
+		{"name": "zygy", "solved": 1},
+		{"name": "Hana", "solved": 2},
+		{"name": "Hannah", "solved": 3},
+	]
 	_check(
-		flow.get_hall_of_fame_lines().size() == 1
-			and flow.get_hall_of_fame_lines()[0] == "ACE",
-		"1990 Hall reads the flow entries"
+		flow.get_hall_of_fame_lines() == PackedStringArray(["Ben", "zygy", "Hana", "Hannah"]),
+		"1990 Hall reads the populated entries in order"
 	)
+	_check(
+		screen.get_hall_name_position(0, "Ben") == Vector2(106, 76)
+			and screen.get_hall_name_position(1, "zygy") == Vector2(203, 76)
+			and screen.get_hall_name_position(2, "Hana") == Vector2(104, 82)
+			and screen.get_hall_name_position(3, "Hannah") == Vector2(198, 82),
+		"1990 Hall names use the captured columns, rows and small-font metrics"
+	)
+	# O Hall 1990 não fecha com qualquer tecla: Space, Return e clique no
+	# painel são ignorados (probe16/06, probe17/02, probe18).
 	_press_screen(screen, KEY_SPACE)
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.hall_of_fame_open, "1990 Space/Return do not close the Hall")
+	screen.handle_touch(Vector2(160, 100), false)
+	_check(flow.hall_of_fame_open, "1990 clicking the Hall panel does not close it")
+	_press_screen(screen, KEY_ESCAPE)
 	_check(
 		not flow.hall_of_fame_open and screen.get_last_action() == &"hall_close",
-		"1990 any key closes the Hall"
+		"1990 Esc closes the Hall"
 	)
+	# Reabre e fecha pelo botão Cancel (probe18/08).
+	flow.open_hall_of_fame()
+	screen.handle_touch(GameScreen1990Script.HALL_CANCEL_RECT.get_center(), false)
+	_check(not flow.hall_of_fame_open, "1990 clicking Cancel closes the Hall")
 
 	# Dossiers: dropdown com os 10 nomes e card do primeiro/último vilão.
 	var alt_d: InputEventKey = InputEventKey.new()

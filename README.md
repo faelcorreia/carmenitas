@@ -50,7 +50,7 @@ técnicos ficam em `reference/` e `docs/rea-workflow.md`.
 | Versão 1992 (deluxe) | Ainda não é um modo de jogo; aparece no menu como indisponível. |
 | Menu inicial | Implementado: menu DOS 320x200 em preto e vermelho, com as três versões. As hotkeys aparecem no rodapé e o 1992 fica indisponível. |
 | Dados externos | Os packs ficam em `data/1986/` e `data/1990/` ao lado do executável. O modo de desenvolvimento usa `godot/assets/generated*` como fallback. |
-| Testes Godot | 1200 passed, 0 failed no runner headless. A contagem muda conforme o projeto evolui. |
+| Testes Godot | 1205 passed, 0 failed no runner headless. A contagem muda conforme o projeto evolui. |
 | Testes Python | 91 OK nos testes das ferramentas. A contagem muda conforme o projeto evolui. |
 | Release | CI pronto em `.github/workflows/release.yml` para Linux e Windows em binário único; a primeira release depende de uma tag `v*`. |
 | Hot swap | Pesquisa concluída em [docs/hot-swap.md](docs/hot-swap.md): o hot swap fiel entre as três versões é inviável. O menu inicial é a escolha. |

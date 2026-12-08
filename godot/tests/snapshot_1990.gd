@@ -182,11 +182,15 @@ func _render() -> void:
 		_press(game_screen, KEY_DOWN)
 		_press(game_screen, KEY_ENTER)
 	if state == "hall":
+		# Mesmos quatro nomes da captura probe16/04_hall.png, em ordem por
+		# coluna; a fonte small converte as minúsculas em maiúsculas.
 		var flow_hall: Object = game_screen.call("get_flow")
-		var names: Array = []
-		for index: int in range(8):
-			names.append({"name": "ACE %d" % (index + 1), "solved": 6})
-		flow_hall.set("hall_of_fame", names)
+		flow_hall.set("hall_of_fame", [
+			{"name": "Ben", "solved": 0},
+			{"name": "zygy", "solved": 1},
+			{"name": "Hana", "solved": 2},
+			{"name": "Hannah", "solved": 3},
+		])
 		_press_alt(game_screen, KEY_A)
 		_press(game_screen, KEY_DOWN)
 		_press(game_screen, KEY_DOWN)
