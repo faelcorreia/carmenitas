@@ -6,10 +6,11 @@
 e o 1990 compartilham o modelo de caso, mas não o RNG, a viagem, as tabelas de
 pista e boa parte do conteúdo. O 1990 já é um modo jogável de ponta a ponta,
 com LCG32, grafo, pistas e conteúdo próprios, mas ainda tem lacunas de
-fidelidade (tabela de horas de viagem, animação de perseguição, artes e draws
-do mandado). O 1992 não é modo de jogo e usa outra geração de dados, sem lógica
-de caso provada. A variante **(b)** só se sustenta como modo comparativo com
-perdas declaradas entre 1986 e 1990, em ponto estável. A recomendação continua
+fidelidade (geometria/tempo da perseguição, 1631/1632, 2002/2004 e a regra
+dos draws do mandado). O 1992 não é
+modo de jogo e usa outra geração de dados, sem lógica de caso provada. A
+variante **(b)** só se sustenta como modo comparativo com perdas declaradas
+entre 1986 e 1990, em ponto estável. A recomendação continua
 sendo o **menu inicial** escolhendo uma das três versões.
 
 ## Tabela comparativa
@@ -20,13 +21,13 @@ não foi analisado ou não foi provado.
 
 | Aspecto | 1986 (CGA) | 1990 (VGA enhanced) | 1992 (deluxe) |
 |---|---|---|---|
-| Estado lógico do caso | 30 cidades, 10 suspeitos, 5 atributos de mandado, 3 pistas + esconderijo, relógio, grafo de viagem, RNG LCG16. **Provado** (`reference/f11-vectors.md`, `godot/src/core/`). | Mesmo modelo de cidade/suspeito/mandado/pistas/relógio/grafo. RNG próprio de 32 bits, tabela de horas própria, tabelas de pista próprias. **Modelo e maioria das regras provados; restam viagem, perseguição e artes.** | Sem lógica de caso decompilada. Os dados estão em outra família (`COUNTRY.DAT`, `DANGER.DAT`, `ENDS.DAT`, `HENCH.DAT`). **Lacuna.** |
+| Estado lógico do caso | 30 cidades, 10 suspeitos, 5 atributos de mandado, 3 pistas + esconderijo, relógio, grafo de viagem, RNG LCG16. **Provado** (`reference/f11-vectors.md`, `godot/src/core/`). | Mesmo modelo de cidade/suspeito/mandado/pistas/relógio/grafo. RNG próprio de 32 bits, fórmula de horas de viagem própria (provada em `FUN_0000_ecc2`), tabelas de pista próprias. **Modelo e maioria das regras provados; restam perseguição e artes.** | Sem lógica de caso decompilada. Os dados estão em outra família (`COUNTRY.DAT`, `DANGER.DAT`, `ENDS.DAT`, `HENCH.DAT`). **Lacuna.** |
 | Dados de conteúdo | 30 `.CIT` (455 registros) + `CARMEN.DAT` (73 registros) + `DETECTIV.DAT`/`HALLFAME.DAT`; cerca de 232 KB nos arquivos principais. | `CITIES.DAT` (486 registros) + `CARMEN.DAT` (180 registros) + 21 BMPs + 135 recursos de UI; cerca de 835 KB nos arquivos principais. | 10 DATs agrupados, 2.576 registros, registro de 11 bytes; `CARMEN.DAT` tem 10 grupos e `COUNTRY.DAT` tem 4 grupos (três de 46 registros e um de 228); cerca de 5,6 MB nos principais arquivos. **Estrutura provada; semântica em grande parte lacuna.** |
 | UI | CGA 320×200, telas desenhadas no jogo, atalhos Ctrl (roster/Hall) e menu da cidade. | VGA 320×200, barra de menu global, três fontes proporcionais, sign-on no papel, quatro botões, SEE no cabeçalho, popup de investigar, computador in-place. | VGA, mas sem modo jogável e sem layout documentado. **Lacuna.** |
 | Áudio | PC speaker, 9 cues + 6 entradas em grupos aleatórios. | MIDI (12 SMFs) + digital (17 chunks), 29 cues. | 5 DATs de áudio, 376 cues (`digi`, `ibm`, `midi`, `mt32`). **Formato provado; mapeamento de eventos parcial.** |
 | RNG | LCG16: `state = ror16((state + 0x9248), 3)`, retorno de 16 bits. **Provado** (`deterministic_rng.gd`, F11). | LCG de 32 bits com `0x343FD`/`0x269EC3`, a mesma família do `rand()` do MSVC. **Provado** por decompilação e por dois dumps do debugger do DOSBox; implementado em `lcg32_1990.gd`. | A mesma sequência de instruções do LCG de 32 bits aparece na imagem; **inferência forte** de que usa a mesma família do 1990. Sem prova funcional. |
 | Formato do container | Header de 6 bytes, trailer com `u16 count` + registros de 8 bytes; um `.CIT` por cidade. | Mesmo header/trailer, registros de 8 bytes; um `CITIES.DAT` com as 30 cidades. | Header de 6 bytes, trailer agrupado com tags de 4 bytes, registros de 11 bytes; 10 containers. |
-| Situação no port | Jogável de ponta a ponta; é a referência. | Jogável de ponta a ponta; LCG32, grafo, pistas, movimento, relógio e conteúdo 1990 próprios. Ainda usa a fórmula de horas de viagem do 1986 e tem animação de perseguição/artes e draws do mandado em `[unk]`. | Só pack de áudio opcional; não é modo de jogo. |
+| Situação no port | Jogável de ponta a ponta; é a referência. | Jogável de ponta a ponta; LCG32, grafo, pistas, movimento, relógio, conteúdo e fórmula de horas de viagem 1990 próprios. Tem a geometria/tempo da perseguição, 1631/1632, 2002/2004 e a regra dos draws do mandado em `[unk]`. | Só pack de áudio opcional; não é modo de jogo. |
 
 ## Evidências
 
@@ -46,7 +47,7 @@ descompactada.
 | `godot/src/core/save_store.gd` | O save tem `variant` (`1986`/`1990`) e `SCHEMA_VERSION`; a validação recusa variante diferente. O esquema do caso é o mesmo. |
 | `godot/src/app/main.gd` e `main_1990.gd` | Duas cascas separadas; cada uma cria o próprio `GameFlow` e carrega o próprio pack. |
 | `godot/src/app/game_screen_1990.gd` | `_load_program_source()` e `_build_program_data()` confirmam que o 1990 ainda usa o `program.json` de 1986 para suspeitos, ranks e textos de apoio. `_start_flow()` chama `flow.start(SESSION_SEED, cities)` no modo clássico. |
-| `godot/src/assets/resource_pack_1990.gd` | `case_city_data()` devolve `items`, `descriptions`, `available_clue_categories` e `clues`, mas não devolve o bloco `city` com `map_a`/`map_b`. |
+| `godot/src/assets/resource_pack_1990.gd` | `case_city_data()` devolve `items`, `descriptions`, `available_clue_categories`, `clues` e o bloco `city` com `map_a`/`map_b` lidos de `map.x`/`map.y`; a fórmula de horas 1990 usa esse ponto. |
 | `godot/project.godot` e `godot/src/app/boot_menu.gd` | A cena principal é o menu (`res://src/app/boot_menu.tscn`); `main.tscn` e `main_1990.tscn` são as cascas por versão. O menu já existe no working tree e mantém o 1992 desabilitado até existir modo. |
 
 ### Referência de engenharia reversa
@@ -57,7 +58,7 @@ descompactada.
 | `reference/audio/README.md` (seção 1990) | O RNG do 1990 é o LCG de 32 bits `0x343FD`/`0x269EC3`; o áudio é MIDI + digital. |
 | `reference/1990/README.md` §1 | O 1990 é o mesmo jogo com UI VGA: 133 strings iguais ao 1986, 30 cidades na mesma ordem e `CITIES.DAT` como merge dos 30 `.CIT` (ids `cidade*100 + registro`). |
 | `reference/1990/README.md` §2 | O texto do 1990 foi reescrito e ganhou a 4.ª forma de pronome (`0x80..0x83`); o 1986 tinha três formas. |
-| `reference/1990/ui-layout.md` §3.9 | A viagem do 1990 lê uma tabela de horas em `DS:0x1cdc` (`FUN_1000_0e3c`), não a fórmula Manhattan/50+3 do 1986. |
+| `reference/1990/ui-layout.md` §3.9 | A viagem do 1990 usa `min((|dx|+|dy|+1)/40 + 2, 7)` (`FUN_0000_ecc2`), não a fórmula Manhattan/50+3 do 1986. A tabela em `DS:0x1cdc` (`FUN_1000_0e3c`) é de limiares de rank, não de horas. |
 | `reference/1990/ui-layout.md` §5.1 e §5.2 | O que reusar do núcleo 1986 e o que é específico do 1990 (layout, barra, sign-on no papel, SEE no cabeçalho, computador in-place, fontes, dossiers). |
 | `reference/diffs-1986-1990.md` §6.1, §6.3, §7, §8 e §10 | Tamanhos, containers, gráficos, áudio e inventário do 1992. A §11 declara explicitamente que as diferenças de conteúdo entre as versões não foram afirmadas. |
 
@@ -138,11 +139,12 @@ principal do hot swap: não há conversão entre os estados de 16 e 32 bits.
 ### Viagem
 
 O 1986 calcula horas por `|dx| + |dy|` sobre 50, mais 3. Os vetores dourados
-da F11 confirmam a rota. O 1990 tem grafo próprio (`FBF6`) e lê uma tabela de
-horas em `DS:0x1cdc`; **a tabela ainda não foi extraída**, então o port 1990
-continua usando a fórmula de horas do 1986. É a principal lacuna de viagem e
-um item de backlog próprio. A topologia do grafo 1990 já está implementada e
-validada por dois dumps do debugger.
+da F11 confirmam a rota. O 1990 tem grafo próprio (`FBF6`) e fórmula própria
+(`FUN_0000_ecc2`): `min((|dx|+|dy|+1)/40 + 2, 7)`, com divisão inteira. A
+fórmula foi provada por decompilação e implementada; a tabela em `DS:0x1cdc`
+que `FUN_1000_0e3c` percorre é de limiares de rank, não de horas de viagem. A
+topologia do grafo 1990 já está implementada e validada por dois dumps do
+debugger.
 
 ### Conteúdo
 
@@ -259,8 +261,8 @@ pequeno e um pack por versão.
 **Riscos de fidelidade:**
 
 1. **Nivelar por baixo.** A solução mais barata é fazer o 1990 usar o RNG, a
-   tabela de viagem e as tabelas de pista do 1986 — que é exatamente a ponte
-   atual. Isso mantém o hot swap fácil e torna o 1990 infiel.
+   fórmula de viagem e as tabelas de pista do 1986 — uma ponte que manteria o
+   hot swap fácil e tornaria o 1990 infiel.
 2. **Texto de origem no destino.** Carregar `city_description` e `clues[].text`
    no save faz o destino mostrar texto da outra versão. É visível e contraria a
    fidelidade de conteúdo.
@@ -277,11 +279,12 @@ pequeno e um pack por versão.
 **O que precisaria ser provado antes:**
 
 - **Provado e implementado:** LCG32, semente (`INT 1A`), lista de cidades,
-  grafo `FBF6`, ordem cidade→tesouro→suspeito, tabela de atributos 12×5,
-  ordem da pista, esconderijo, movimento com redraw e pausa noturna.
-- **Ainda falta no 1990:** a tabela de horas de viagem (`DS:0x1cdc`), a
-  animação de perseguição (1500, 1601–1606, 1620–1629), as artes 1631/1632,
-  os recursos 2002–2005 e os draws do mandado na animação "Wait...".
+  grafo `FBF6`, fórmula de horas de viagem (`FUN_0000_ecc2`), ordem
+  cidade→tesouro→suspeito, tabela de atributos 12×5, ordem da pista,
+  esconderijo, movimento com redraw e pausa noturna.
+- **Ainda falta no 1990:** a geometria/tempo da perseguição (1500 e 1601–1629
+  têm uso provado), as artes 1631/1632, 2002/2004 e a regra dos draws do
+  mandado (mínimo 2 por COMPUTE; depende do som 217/driver).
 - **Hot swap:** mapeamento de itens/descrições entre as versões (ou regra
   declarada para itens sem correspondência), mapeamento de categorias nas 5
   cidades que mudaram e teste de ida e volta `1986 → 1990 → 1986`.
@@ -309,8 +312,8 @@ do produto — “se o conteúdo ou a estrutura forem diferentes a ponto de queb
 a fidelidade, fica o menu inicial” — é atingido: 40/90 itens, 0/30 descrições,
 5/30 listas de categoria e um RNG diferente são incompatibilidade suficiente.
 O 1990 já é jogável de ponta a ponta, mas ainda não está 100% fiel: a
-aprovação do usuário fica para depois de fechar as lacunas de viagem,
-perseguição e artes.
+aprovação do usuário fica para depois de fechar as lacunas de perseguição e
+artes.
 
 **(b) só como modo comparativo lossy.** É tecnicamente possível abrir o mesmo
 caso nas duas cascas, no hub da cidade, carregando os fatos por índice e
@@ -329,9 +332,9 @@ fidelidade.
 2. **Manter saves por variante** (`carmen-1986-*`, `carmen-1990-*`) e o F10
    para voltar ao menu. Não misturar perfil/caso entre variantes.
 3. **Fechar o 1990 a 100% antes do 1992.** Ordem decidida pelo usuário: a
-   tabela de horas de viagem, a animação de perseguição, as artes restantes e
-   os draws do mandado vêm antes de abrir o 1992. O 1990 só é aprovado depois
-   disso.
+   viagem, já provada e implementada, seguida da geometria/tempo da
+   perseguição, de 1631/1632 e 2002/2004, e da regra dos draws do mandado,
+   antes de abrir o 1992. O 1990 só é aprovado depois disso.
 4. **Não implementar hot swap nem `GameState` única** enquanto o 1990 não
    estiver 100% e o 1992 não existir como modo. A camada comum agora
    solidificaria perdas conhecidas como se fossem arquitetura.
@@ -350,7 +353,7 @@ fidelidade.
 ### Condições para reabrir o hot swap
 
 - O 1990 estiver 100% fiel e aprovado como modo individual, com RNG de 32
-  bits, tabela de viagem, tabela de atributos, pistas, artes e conteúdo
+  bits, fórmula de viagem, tabela de atributos, pistas, artes e conteúdo
   próprios provados.
 - Existir um `CaseState` separado de `VersionRuntime`, com teste de ida e volta
   e uma regra explícita para item/descrição/pista sem correspondência.
@@ -365,13 +368,16 @@ fidelidade.
 ## Lacunas e inferências
 
 - **1990:** o RNG, a lista de cidades, o grafo, a ordem do caso, a tabela de
-  atributos, a ordem da pista, o esconderijo, o movimento e o relógio estão
-  provados e implementados. Continuam `[unk]` a tabela de horas de viagem
-  (`DS:0x1cdc`), a animação de perseguição, as artes 1631/1632, os recursos
-  2002–2005, os draws do mandado e o efeito de `F31E` em seeds não amostrados.
-- **1990 no port:** a viagem ainda usa a fórmula de horas do 1986; o texto, o
-  item e as pistas já vêm das tabelas 1990. Não há mapeamento declarado de
-  itens/descrições entre as versões.
+  atributos, a ordem da pista, o esconderijo, o movimento, o relógio e a
+  fórmula de horas de viagem estão provados e implementados. Continuam `[unk]`
+  a geometria/tempo da perseguição, as artes 1631/1632, 2002/2004, a regra dos
+  draws do mandado e o efeito de `F31E` em seeds não amostrados (F31E pode
+  rejeitar arestas e alterar topologia/draws). A tabela em `DS:0x1cdc` é de
+  limiares de rank (`FUN_1000_0e3c`), não de viagem.
+- **1990 no port:** a viagem usa a fórmula 1990 provada
+  (`min((|dx|+|dy|+1)/40 + 2, 7)`); o texto, o item e as pistas já vêm das
+  tabelas 1990. Não há mapeamento declarado de itens/descrições entre as
+  versões.
 - **1992:** não há lógica de caso decompilada. A conclusão de que o RNG é a
   mesma família do 1990 é **inferência** pela sequência de instruções, não
   prova funcional. A semântica de `LLIV` (20 registros), `COUNTRY.DAT` (quatro

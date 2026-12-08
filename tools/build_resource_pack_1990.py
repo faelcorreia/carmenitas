@@ -348,7 +348,9 @@ UI_STRING_OFFSETS = {
 # values are the five rank starts plus the next threshold of Ace Detective:
 # Rookie 0, Sleuth 1, Private Eye 5, Investigator 12, Ace 20, next 30. This is
 # the 1990 progression; the 1986 per-case `rank_levels` table is different and
-# is not reused by the 1990 bridge.
+# is not reused by the 1990 bridge. DS:0x1CDC is rank only: the 1990 travel
+# hours come from `FUN_0000_ecc2` (`min((|dx|+|dy|+1)/40 + 2, 7)`), not this
+# table.
 RANK_THRESHOLDS_OFFSET = 0x1B3CC
 RANK_THRESHOLD_COUNT = 6
 
