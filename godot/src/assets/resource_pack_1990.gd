@@ -12,7 +12,8 @@ extends RefCounted
 ## EXE (`small`, `body` e `narrow`, ver `reference/1990/fonts.md`);
 ## `strings.json` traz os textos ASCII do sign-on/atribuição lidos do EXE;
 ## `computer_strings.json` traz os rótulos e as mensagens do CRIME; e
-## `clue_strings.json` as tabelas da testemunha.
+## `clue_strings.json` as tabelas da testemunha. `dossier_strings.json` traz os
+## dez registros de vilão e os rótulos do card (G4).
 ##
 ## Os PNGs são lidos como bytes e decodificados com `Image`, sem depender do
 ## pipeline de importação do editor.
@@ -29,6 +30,7 @@ const FONTS_PATH: String = "fonts.json"
 const STRINGS_PATH: String = "strings.json"
 const CLUE_STRINGS_PATH: String = "clue_strings.json"
 const COMPUTER_STRINGS_PATH: String = "computer_strings.json"
+const DOSSIER_STRINGS_PATH: String = "dossier_strings.json"
 
 var pack_path: String = ""
 var manifest: Dictionary = {}
@@ -45,6 +47,7 @@ var _fonts: Array = []
 var _strings: Dictionary = {}
 var _clue_strings: Dictionary = {}
 var _computer_strings: Dictionary = {}
+var _dossier_strings: Dictionary = {}
 var _texture_cache: Dictionary = {}
 
 
@@ -157,6 +160,16 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 			return false
 		_computer_strings = computer_value as Dictionary
 
+	# dossier_strings.json carries the ten villain records and the eight field
+	# labels read from the EXE (G4). Optional for older packs; the card falls
+	# back to the short menu name when it is missing.
+	if _files.has(DOSSIER_STRINGS_PATH):
+		var dossier_value: Variant = _read_json(DOSSIER_STRINGS_PATH)
+		if typeof(dossier_value) != TYPE_DICTIONARY:
+			_error("dossier_strings.json inválido")
+			return false
+		_dossier_strings = dossier_value as Dictionary
+
 	var counts_value: Variant = manifest.get("counts", null)
 	if typeof(counts_value) != TYPE_DICTIONARY:
 		_error("manifest.counts inválido")
@@ -180,6 +193,12 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 	if counts.has("computer_strings"):
 		if _computer_strings.size() != int(counts.get("computer_strings", -1)):
 			_error("contagem de computer strings não confere com o manifest")
+	if counts.has("dossiers"):
+		if _dossier_records().size() != int(counts.get("dossiers", -1)):
+			_error("contagem de dossiês não confere com o manifest")
+	if counts.has("dossier_strings"):
+		if _dossier_string_total() != int(counts.get("dossier_strings", -1)):
+			_error("contagem de dossier strings não confere com o manifest")
 	if _palettes.size() != _cities.size():
 		_error("contagem de paletas não confere com as cidades")
 
@@ -197,6 +216,8 @@ func get_counts() -> Dictionary:
 		"strings": _strings.size(),
 		"clue_strings": _clue_string_total(),
 		"computer_strings": _computer_strings.size(),
+		"dossiers": _dossier_records().size(),
+		"dossier_strings": _dossier_string_total(),
 	}
 
 
@@ -244,6 +265,70 @@ func get_computer_strings() -> Dictionary:
 
 func find_computer_string(key: String) -> String:
 	return str(_computer_strings.get(key, ""))
+
+
+## Dossiês dos 10 vilões (G4): registros e rótulos lidos do bloco ASCII do EXE
+## 1990. O caminho 1986 não lê este arquivo.
+func has_dossier_strings() -> bool:
+	return not _dossier_strings.is_empty()
+
+
+func get_dossier_strings() -> Dictionary:
+	return _dossier_strings
+
+
+func get_dossier_labels() -> Array:
+	var value: Variant = _dossier_strings.get("labels", [])
+	if typeof(value) != TYPE_ARRAY:
+		return []
+	return value as Array
+
+
+func get_dossier_menu_names() -> Array:
+	var value: Variant = _dossier_strings.get("menu_names", [])
+	if typeof(value) != TYPE_ARRAY:
+		return []
+	return value as Array
+
+
+func get_dossier_count() -> int:
+	return _dossier_records().size()
+
+
+## Registro do vilão `index` (0..9) com as oito chaves do EXE: `name`, `sex`,
+## `occupation`, `hobby`, `hair_color`, `auto`, `feature` e `other`.
+func get_dossier_record(index: int) -> Dictionary:
+	var records: Array = _dossier_records()
+	if index < 0 or index >= records.size():
+		return {}
+	var value: Variant = records[index]
+	if typeof(value) != TYPE_DICTIONARY:
+		return {}
+	return (value as Dictionary).duplicate(true)
+
+
+func get_dossier_menu_name(index: int) -> String:
+	var names: Array = get_dossier_menu_names()
+	if index < 0 or index >= names.size():
+		return ""
+	return str(names[index])
+
+
+func _dossier_records() -> Array:
+	var value: Variant = _dossier_strings.get("records", [])
+	if typeof(value) != TYPE_ARRAY:
+		return []
+	return value as Array
+
+
+func _dossier_string_total() -> int:
+	if _dossier_strings.is_empty():
+		return 0
+	var total: int = get_dossier_labels().size() + get_dossier_menu_names().size()
+	for value: Variant in _dossier_records():
+		if typeof(value) == TYPE_DICTIONARY:
+			total += (value as Dictionary).size()
+	return total
 
 
 func has_clue_strings() -> bool:

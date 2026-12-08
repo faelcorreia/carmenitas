@@ -87,6 +87,50 @@ class PureTest(unittest.TestCase):
                          ["60", "90", "f0", "90", "90"])
         self.assertEqual(parsed["glyphs"][0]["step"], 5)
 
+    def test_reads_synthetic_dossier_block(self) -> None:
+        # Bloco sintético no mesmo layout do EXE: rótulos em 0x1B00E, nomes
+        # curtos em 0x1B311, tabela de 10 offsets em 0x19D91 relativa a
+        # 0x196F0 e oito campos NUL por registro.
+        import struct
+        import tempfile
+        labels = ["Name", "Sex", "Occupation", "Hobby", "Hair Color",
+                  "Auto", "Feature", "Other"]
+        menu = ["Carmen Sandiego", "Merey LaRoc", "Dazzle Annie",
+                "Lady Agatha", "Len Bulk", "Scar Graynolt", "Nick Brunch",
+                "Fast Eddie B", "Ihor Ihorovich", "Katherine Drib"]
+        records = []
+        for index in range(10):
+            records.append([
+                "Villain %d" % index, "Female", "Occupation %d" % index,
+                "Hobby %d" % index, "Hair %d" % index, "Auto %d" % index,
+                "Feature %d" % index, "Other %d" % index,
+            ])
+        data = bytearray(0x1B400)
+        label_bytes = b"\x00".join(item.encode() for item in labels) + b"\x00"
+        data[0x1B00E:0x1B00E + len(label_bytes)] = label_bytes
+        menu_text = ["\t" + menu[0]] + menu[1:]
+        menu_bytes = b"\x00".join(item.encode() for item in menu_text) + b"\x00"
+        data[0x1B311:0x1B311 + len(menu_bytes)] = menu_bytes
+        offsets = []
+        for index, fields in enumerate(records):
+            relative = 0x6B5 + index * 0x100
+            offsets.append(relative)
+            payload = b"\x00".join(item.encode() for item in fields) + b"\x00"
+            start = 0x196F0 + relative
+            data[start:start + len(payload)] = payload
+        struct.pack_into("<10H", data, 0x19D91, *offsets)
+        handle = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
+        handle.write(data)
+        handle.close()
+        parsed = packer.read_dossier_strings(Path(handle.name))
+        self.assertEqual(parsed["labels"], labels)
+        self.assertEqual(parsed["menu_names"], menu)
+        self.assertEqual(parsed["field_count"], 8)
+        self.assertEqual(parsed["records"][0][packer.DOSSIER_RECORD_KEYS[0]],
+                         "Villain 0")
+        self.assertEqual(parsed["records"][9][packer.DOSSIER_RECORD_KEYS[7]],
+                         "Other 9")
+
 
 class IntegrationTest(unittest.TestCase):
     def _paths(self) -> tuple[Path, Path, Path]:
@@ -107,7 +151,8 @@ class IntegrationTest(unittest.TestCase):
             manifest["counts"],
             {"cities": 30, "screens": 21, "resources": 135,
              "locations": 12, "fonts": 3, "strings": 35,
-             "clue_strings": 100, "computer_strings": 13},
+             "clue_strings": 100, "computer_strings": 13,
+             "dossiers": 10, "dossier_strings": 98},
         )
         self.assertFalse(manifest["palette_pending"])
         cities = json.loads((first / "cities.json").read_text())
@@ -199,6 +244,42 @@ class IntegrationTest(unittest.TestCase):
             computer["issued"], "You now have a warrant to arrest %s."
         )
         self.assertEqual(computer["suspects"], "Suspects:")
+        dossier = json.loads((first / "dossier_strings.json").read_text())
+        self.assertEqual(
+            dossier["labels"],
+            ["Name", "Sex", "Occupation", "Hobby", "Hair Color", "Auto",
+             "Feature", "Other"],
+        )
+        self.assertEqual(len(dossier["menu_names"]), 10)
+        self.assertEqual(
+            (dossier["menu_names"][0], dossier["menu_names"][-1]),
+            ("Carmen Sandiego", "Katherine Drib"),
+        )
+        self.assertEqual(len(dossier["records"]), 10)
+        self.assertEqual(
+            dossier["records"][0],
+            {
+                "name": "Carmen Sandiego",
+                "sex": "Female",
+                "occupation":
+                    "Former spy for the Intelligence Service of Monaco",
+                "hobby": "Tennis",
+                "hair_color": "Reddish-brown",
+                "auto": "1939 Packard convertible",
+                "feature":
+                    "Never appears in public without her ruby necklace.",
+                "other": "Great fondness for tacos.",
+            },
+        )
+        self.assertEqual(
+            dossier["records"][6]["name"], "Nick Brunch"
+        )
+        self.assertEqual(
+            dossier["records"][9]["name"], 'Katherine "Boom-Boom" Drib'
+        )
+        self.assertEqual(
+            dossier["records"][9]["auto"], "Honcho-1250 motorcycle"
+        )
         resources = json.loads((first / "resources.json").read_text())
         self.assertEqual(len(resources), 135)
         self.assertEqual({item["group"] for item in resources}, set(packer.UI_GROUPS))

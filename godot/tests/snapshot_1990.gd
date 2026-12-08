@@ -199,7 +199,9 @@ func _render() -> void:
 		# Dropdown como em `probe14/06_menu_d` (nenhum item destacado).
 		_press_alt(game_screen, KEY_D)
 	if state == "dossier_card":
-		# Card sem captura no original (G4): primeiro vilão, retrato 1301.
+		# Primeiro vilão do pack 1990 (Carmen, retrato 1301). O caso/cidade do
+		# snapshot é sintético, mas o registro do card vem de
+		# `dossier_strings.json` (extração do EXE), não de dados inventados.
 		_press_alt(game_screen, KEY_D)
 		_press(game_screen, KEY_DOWN)
 		_press(game_screen, KEY_ENTER)

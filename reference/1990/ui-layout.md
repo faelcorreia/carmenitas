@@ -505,7 +505,8 @@ abriu o roster).
 
 ### 3.12 Dossiers (vilões)
 
-`[live]` `probe14/06_menu_d`.
+`[live]` `probe14/06_menu_d` (dropdown), `probe19/01..10_card` e
+`probe20/01..10_card` (os 10 cards).
 
 - Dropdown `(126,11)-(238,122)` (moldura preta 1 px; interior branco
   `(127,12)-(237,121)`), texto em `x=136`, primeiro topo `y=13`, passo 11.
@@ -513,16 +514,44 @@ abriu o roster).
   Carmen Sandiego, Merey LaRoc, Dazzle Annie, Lady Agatha, Len Bulk,
   Scar Graynolt, Nick Brunch, Fast Eddie B, Ihor Ihorovich, Katherine Drib.
   A ordem casa com `program.json.suspects`, então o port lê dali.
-- Selecionar um vilão abre o card do dossiê: retrato do grupo `1300`
-  (64×76; `1301..1310` na ordem do dropdown), nome e atributos. **A tela do
-  card não foi capturada** (§7, G4): o port usa uma moldura modal conservadora,
-  o nome do programa e os cinco atributos do mandado 1986 como ponte
-  documentada; a posição exata dos campos é `[unk]`.
-- O bloco ASCII do EXE tem rótulos de dossiê próprios — "Name" `0x1B00E`,
-  "Occupation" `0x1B017`, "Hobby" `0x1B022`, "Hair Color" `0x1B028`, "Auto"
-  `0x1B033`, "Feature" `0x1B038`, "Other" `0x1B040` — e registros por vilão a
-  partir de `0x19DA5`. A extração dos registros não entrou nesta fatia; fica
-  como caminho para fechar G4.
+- Selecionar um vilão abre o **card** (`[live]` medido pixel a pixel em
+  `probe19/01_card.png` e `probe20/01_card.png`, com os 10 em
+  `probe19/01..10_card.png`):
+  - Painel branco `(21,48)-(294,186)`, borda preta de 1 px
+    `(20,47)-(295,187)` e borda clara/escura B/W/B/W de 1 px em cada lado
+    direito e inferior (`x=296/297/298`, `y=188/189/190`). Não há retângulo
+    de fundo escuro: a cidade continua visível em volta.
+  - Aba do título com moldura preta `(166,36)-(275,47)` e interior branco
+    `(167,37)-(274,47)`, aberta para o painel; o **nome curto do dropdown**
+    em maiúsculas na fonte `small`, topo `y=41`, centrado em `x=221`
+    (`CARMEN SANDIEGO`, `KATHERINE DRIB`, …).
+  - Retrato `1301..1310` (64×76) em `(31,58)`, passe-partout branco de 2 px
+    `(29,56)-(96,135)`, moldura preta `(28,55)-(97,136)` e sombra preta
+    deslocada (2 px à direita, 1 px abaixo).
+  - Oito campos: `Name`, `Sex`, `Occupation`, `Hobby`, `Hair Color`, `Auto`,
+    `Feature`, `Other` (rótulos contíguos no EXE a partir de `0x1B00E`). Os
+    seis primeiros começam em `x=107`; `Feature` e `Other` em `x=31`. Topos
+    `58,70,82,106,118,130,142,166` e passo 10 dentro do bloco (o bloco de
+    duas linhas ocupa 24 px e não desloca o próximo campo). Rótulo em `body`
+    preto, valor em `narrow` preto; o valor começa depois de `rótulo + ": "`
+    e, quando quebra, volta para o `x` do campo. A quebra é antes de `x=294`;
+    os 10 cards confirmam a regra (Occupation/Feature/Other com 1 ou 2
+    linhas).
+  - O título usa o nome curto, mas o campo `Name` traz o nome completo do
+    registro (`Katherine "Boom-Boom" Drib`).
+  - Não há botão visível. **Qualquer tecla ou clique fecha o card**
+    (`probe21`: `x`, espaço, `Return`, `Esc`, `q`, `d` e cliques no centro,
+    no retrato, no título e no nome voltam à cidade). O clique num item do
+    dropdown não abriu o card na automação (`probe19/11`,
+    `probe20/13`): o menu fechou e voltou à cidade; só a seleção por teclado
+    (Down + Return) foi provada.
+- Registros do EXE: tabela de 10 offsets u16 em `0x19D91`, relativa ao
+  segmento de dados `DS=0x196F` (registro 0 = `0x196F0+0x06B5 = 0x19DA5`).
+  Cada registro tem 8 strings ASCII NUL-terminadas, sem tamanho fixo, na
+  ordem dos rótulos. O pack grava `dossier_strings.json` (rótulos, 10 nomes
+  curtos do dropdown e os 10 registros) e o loader expõe
+  `has_dossier_strings()`, `get_dossier_labels()`, `get_dossier_menu_names()`,
+  `get_dossier_count()`, `get_dossier_record(i)` e `get_dossier_menu_name(i)`.
 - Observação: **Dossiers não é o computador de mandados**; o mandado fica no
   botão CRIME da cidade. `[live]`
 
@@ -702,13 +731,18 @@ paleta.
   (`clue_strings.json`: 36 papéis em `0x1A5CA`, 8 prefixos em `0x1AAD6`, 12
   respostas genéricas em `0x1A798`, 4 falas da cidade do suspeito em `0x1AD0C`
   e 40 células de atributo) e os rótulos/mensagens do CRIME
-  (`computer_strings.json`, 13 strings em `0x1AE50`..`0x1AF1A`). O loader
+  (`computer_strings.json`, 13 strings em `0x1AE50`..`0x1AF1A`), além dos 10
+  registros de vilão e seus rótulos (`dossier_strings.json`: 8 rótulos em
+  `0x1B00E`, 10 nomes curtos em `0x1B311` e 10 registros de 8 campos a partir
+  de `0x19DA5`). O loader
   (`godot/src/assets/resource_pack_1990.gd`) expõe `resources.json` por
   `find_resource(id)`/`load_resource_texture(id)`, `locations.json` por
   `find_location(index)`, `fonts.json` por `find_font(name)`/`get_fonts()`,
-  `clue_strings.json` por `has_clue_strings()`/`get_clue_strings()` e
+  `clue_strings.json` por `has_clue_strings()`/`get_clue_strings()`,
   `computer_strings.json` por
-  `has_computer_strings()`/`get_computer_strings()`;
+  `has_computer_strings()`/`get_computer_strings()` e `dossier_strings.json`
+  por `has_dossier_strings()`/`get_dossier_labels()`/
+  `get_dossier_menu_names()`/`get_dossier_count()`/`get_dossier_record(i)`;
   `godot/src/core/bitmap_font_1990.gd` mede e quebra texto.
 
 ### 6.3 `CITIES.DAT` — o que cada tela lê
@@ -749,7 +783,7 @@ falta, com o roteiro de DOSBox:
 | G1 | Fontes (corpo e cabeçalho) e a barra | **Fechado para as fontes:** três fontes proporcionais no EXE em `0x18150` (`small`), `0x184F5` (`body`) e `0x18AEC` (`narrow`); formato e prova em `reference/1990/fonts.md`, extração em `tools/decode_1990.py` e `fonts.json` no pack. `body` reproduz barra, cabeçalho e corpo pixel a pixel; `small` a legenda da testemunha e `narrow` o roster. Os ids 10–12 são texto Huffman; 100–101/200–229 seguem sem classificação e não são a fonte. |
 | G2 | Hall da Fama 1990 | **Fechado para o Hall populado:** `probe16/04_hall.png` mede o 3001 recortado em `(35,30)-(284,179)` (250×150; o original corta as 8 colunas da direita), a barra de título `(36,19)-(283,27)` com plaqueta branca `(123,19)-(196,27)`, os nomes na fonte `small` amarela, duas colunas centradas em `x=114/214`, topo `76`, passo `6`, ordem por coluna, e o botão Cancel `(185,163)-(280,175)`. Fecha só com Esc ou clique no Cancel; Return, Space e clique no painel não fecham. Restam `[unk]` o **Hall vazio** (a string `0x1B464` está fechada, mas não há captura para a posição/fonte da mensagem; o port usa `body` branco em `(160,95)`) e a regra interna do grupo Cancel/ESC (o port reusa o botão do roster). |
 | G3 | Desfechos | **Parcial:** o port desenha as páginas do `GameFlow`, usa a arte 1630 (JAIL) quando há prisão e chega à pergunta do próximo caso sem travar. Falta capturar: perseguição, prisão sem mandado, suspeito errado, tempo esgotado, sucesso, Carmen presa, Hall, "next case" e a geometria das páginas. |
-| G4 | Dossiê de vilão | **Parcial:** o dropdown foi medido e os 10 nomes/ordem estão fechados; o card usa uma moldura conservadora, retrato `1301..1310` e os cinco atributos do programa 1986 como ponte. Falta `Alt+D` → clicar em cada um e capturar o card (rótulos "Occupation/Hair Color/Other" e posição dos campos). |
+| G4 | Dossiê de vilão | **Fechado para o card:** `probe19/01..10_card` e `probe20/01..10_card` medem o painel branco `(21,48)-(294,186)`, a borda B/W/B/W em `x=296..298`/`y=188..190`, a aba do título `(166,36)-(275,47)` com o nome curto em `small` (topo 41, centro 221), o retrato 1301..1310 em `(31,58)` com passe-partout de 2 px, os oito campos em `x=107` (seis primeiros) e `x=31` (Feature/Other), topos `58,70,82,106,118,130,142,166`, passo 10, rótulo `body`/valor `narrow` e quebra antes de `x=294`. Os registros saem da tabela de offsets em `0x19D91` (base `0x196F0`) e estão em `dossier_strings.json`. O fechamento é por qualquer tecla ou clique (`probe21`). Resta `[unk]` a seleção por **clique** num item do dropdown: a automação fechou o menu e voltou à cidade sem abrir o card; só Down+Return foi provado. |
 | G5 | About Carmen / New / Save / Quit | `Alt+G` → cada item; capturar diálogos (Save pergunta o slot `GAME%d.SA`). |
 | G6 | Options (Sound/Joystick) | `Alt+O` → cada item; capturar o diálogo e o estado das opções. |
 | G7 | Interação fina | **Parcial:** `probe14/09_down_*` prova `Down`/`Up` no computador (SEX→…→COMPUTE, sem parar na linha vazia) e `Return` num atributo troca o valor (`HAIR`→"brown"), sem fechar a tela; `probe9/03_depart`/`probe12/03_return` provam `Down`/`Up` e a lista de viagem. `Left/Right` no formulário **não** foi testado e não entra no port. Continuam abertos: clique na barra abre menu? setas em dropdown/popup? foco inicial dos 4 botões? Ctrl-F/Ctrl-L existem? Medir com cliques lentos e teclas. |
@@ -789,8 +823,9 @@ clique/tecla no título, esperar o papel (~14 s), digitar o nome, `Return`,
    resultado no papel é inferido do decompilado).
 6. **Roster, Hall, dossiers e desfechos**: modais e páginas; completar as
    lacunas G2/G3/G4 antes de fechar a arte. — **Feito no port (item 22) com
-   lacunas:** roster medido e modal, Hall com 3001/colunas/vazio, dropdown
-   Dossiers e card conservador, desfecho com 1630 e próximo caso. G2/G3/G4
+   lacunas:** roster medido e modal, Hall com 3001/colunas/vazio, dropdown e
+   card de dossiê medidos (G4 fechado para o card; `dossier_strings.json`) e
+   desfecho com 1630 e próximo caso. G3 e a seleção por clique no dropdown
    seguem abertos onde falta captura.
 7. **Saves**: `variant = "1990"` no `save_store` para não misturar com 1986;
    importar `GAME*.SA`/`ACME.DAT` só se for requisito. — **Feito:** o shell

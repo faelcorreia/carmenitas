@@ -11,8 +11,9 @@ UI image groups of CARMEN.DAT (1000, 1100, 1200, 1300, 1400, 1500, 1600,
 2000, 2100, 2200-2500 and 3000), each rendered with its own N00 palette, the
 three proportional bitmap fonts embedded in the unpacked EXE (fonts.json), the
 sign-on/assignment/roster/Hall UI strings read from the ASCII block of that
-image (strings.json), the witness/clue tables (clue_strings.json) and the CRIME
-screen labels and result messages (computer_strings.json).
+image (strings.json), the witness/clue tables (clue_strings.json), the CRIME
+screen labels and result messages (computer_strings.json) and the ten villain
+dossier records and labels (dossier_strings.json).
 
 Usage:
     python3 -I tools/build_resource_pack_1990.py \
@@ -135,6 +136,30 @@ CLUE_ATTRIBUTE_OFFSETS = {
     "food": [[0x19C90], [0x19CAA, 0x19CC8]],
 }
 
+# Dossier records of the 10 villains (G4). The EXE stores a table of ten u16
+# offsets at 0x19D91; the offsets are relative to the data segment base
+# 0x196F0 (the entry code sets DS=0x196F, see metadata.json), so record 0 is
+# 0x196F0+0x06B5 = 0x19DA5. Each record is eight NUL-terminated ASCII fields in
+# the label order below; fields have no fixed size. The eight labels are
+# contiguous at 0x1B00E ("Name\0Sex\0Occupation\0...\0Other") and the ten short
+# dropdown names are contiguous at 0x1B311 (the first entry starts with a tab).
+DOSSIER_TABLE_OFFSET = 0x19D91
+DOSSIER_DS_BASE = 0x196F0
+DOSSIER_LABEL_OFFSET = 0x1B00E
+DOSSIER_MENU_OFFSET = 0x1B311
+DOSSIER_COUNT = 10
+DOSSIER_FIELD_COUNT = 8
+DOSSIER_RECORD_KEYS = (
+    "name",
+    "sex",
+    "occupation",
+    "hobby",
+    "hair_color",
+    "auto",
+    "feature",
+    "other",
+)
+
 # Computer/warrant strings: the form labels, READY. and the result messages of
 # the CRIME screen. The block is plain ASCII terminated by NUL in the unpacked
 # image (`0x1AE50`..`0x1AF1A`, see `reference/1990/ui-layout.md` §3.8); the
@@ -256,6 +281,63 @@ def _read_nul_string(data: bytes, offset: int) -> str:
     if end < 0:
         raise SystemExit(f"unterminated clue string at {offset:#x}")
     return data[offset:end].decode("latin-1")
+
+
+def _read_sequential_strings(
+    data: bytes, offset: int, count: int
+) -> list[str]:
+    result: list[str] = []
+    position = offset
+    for _index in range(count):
+        value = _read_nul_string(data, position)
+        result.append(value)
+        position += len(value.encode("latin-1")) + 1
+    return result
+
+
+def read_dossier_strings(image: Path) -> dict:
+    """Read the 10 villain dossier records and their labels.
+
+    The record table at 0x19D91 holds ten u16 offsets relative to the DS base
+    0x196F0. Each record is eight NUL-terminated fields (no fixed width), in
+    the same order as the eight labels at 0x1B00E. The short names used by the
+    Dossiers dropdown and the card title are read from the contiguous block at
+    0x1B311; the first one carries a leading tab that the menu does not show.
+    """
+    data = image.read_bytes()
+    labels = _read_sequential_strings(
+        data, DOSSIER_LABEL_OFFSET, DOSSIER_FIELD_COUNT
+    )
+    if labels != ["Name", "Sex", "Occupation", "Hobby", "Hair Color",
+                   "Auto", "Feature", "Other"]:
+        raise SystemExit(f"unexpected dossier labels: {labels!r}")
+    menu_names = [
+        value.lstrip("\t ")
+        for value in _read_sequential_strings(
+            data, DOSSIER_MENU_OFFSET, DOSSIER_COUNT
+        )
+    ]
+    records: list[dict[str, str]] = []
+    table_end = DOSSIER_TABLE_OFFSET + DOSSIER_COUNT * 2
+    if table_end > len(data):
+        raise SystemExit("dossier record table outside the image")
+    for index in range(DOSSIER_COUNT):
+        relative = struct.unpack_from(
+            "<H", data, DOSSIER_TABLE_OFFSET + index * 2
+        )[0]
+        record: dict[str, str] = {}
+        position = DOSSIER_DS_BASE + relative
+        for key in DOSSIER_RECORD_KEYS:
+            value = _read_nul_string(data, position)
+            record[key] = value
+            position += len(value.encode("latin-1")) + 1
+        records.append(record)
+    return {
+        "labels": labels,
+        "menu_names": menu_names,
+        "records": records,
+        "field_count": DOSSIER_FIELD_COUNT,
+    }
 
 
 def _read_counted_strings(
@@ -516,6 +598,13 @@ def build(source: Path, image: Path, out: Path) -> int:
         json.dumps(computer_strings, ensure_ascii=False, indent=1,
                    sort_keys=True).encode("utf-8"),
     )
+    dossier_strings = read_dossier_strings(image)
+    files["dossier_strings.json"] = write_bytes(
+        out / "dossier_strings.json",
+        json.dumps(dossier_strings, ensure_ascii=False, indent=1).encode(
+            "utf-8"
+        ),
+    )
     clue_string_count = (
         len(clue_strings["at_previous_city"])
         + len(clue_strings["at_suspect_city"])
@@ -523,6 +612,11 @@ def build(source: Path, image: Path, out: Path) -> int:
         + sum(len(group) for group in clue_strings["roles"])
         + sum(len(value) for group in clue_strings["attribute_phrases"]
               for value in group)
+    )
+    dossier_string_count = (
+        len(dossier_strings["labels"])
+        + len(dossier_strings["menu_names"])
+        + sum(len(record) for record in dossier_strings["records"])
     )
 
     resources_records, resources_data = decoder.read_container(
@@ -600,6 +694,7 @@ def build(source: Path, image: Path, out: Path) -> int:
         "strings": "strings.json",
         "clue_strings": "clue_strings.json",
         "computer_strings": "computer_strings.json",
+        "dossier_strings": "dossier_strings.json",
         "counts": {
             "cities": len(cities),
             "screens": len(screens),
@@ -609,6 +704,8 @@ def build(source: Path, image: Path, out: Path) -> int:
             "strings": len(strings),
             "clue_strings": clue_string_count,
             "computer_strings": len(computer_strings),
+            "dossiers": len(dossier_strings["records"]),
+            "dossier_strings": dossier_string_count,
         },
         "files": files,
     }
@@ -619,7 +716,9 @@ def build(source: Path, image: Path, out: Path) -> int:
           f"palettes={len(palettes)} resources={len(resources)} "
           f"locations={len(locations)} fonts={len(fonts)} "
           f"strings={len(strings)} clue_strings={clue_string_count} "
-          f"computer_strings={len(computer_strings)}")
+          f"computer_strings={len(computer_strings)} "
+          f"dossiers={len(dossier_strings['records'])} "
+          f"dossier_strings={dossier_string_count}")
     return 0
 
 

@@ -340,18 +340,60 @@ const HALL_CANCEL_RECT: Rect2 = Rect2(185, 163, 96, 13)
 const HALL_CANCEL_LABEL: String = "Cancel"
 const HALL_CANCEL_KEY: String = "ESC"
 
-## Dossiê (`ui-layout.md` §3.12). O dropdown é `[live]`; o card não foi
-## capturado (G4), então usa a mesma moldura modal do roster e uma coluna de
-## atributos do programa 1986 como ponte documentada. O retrato é 1301..1310.
-const DOSSIER_FRAME: Rect2 = ROSTER_FRAME
-const DOSSIER_INNER: Rect2 = ROSTER_INNER
-const DOSSIER_TITLE_BAR: Rect2 = ROSTER_TITLE_BAR
-const DOSSIER_PORTRAIT: Rect2 = Rect2(20, 50, 64, 76)
-const DOSSIER_FIELD_X: int = 96
-const DOSSIER_VALUE_X: int = 160
-const DOSSIER_FIELD_TOP: int = 54
-const DOSSIER_FIELD_STEP: int = 11
+## Dossiê (`ui-layout.md` §3.12), medido em `probe19/01_card` e
+## `probe20/01_card` (Carmen, Merey, Dazzle, Lady, Len, Scar, Nick, Fast
+## Eddie, Ihor e Katherine). O card é modal sobre a cidade: painel branco
+## `(21,48)-(294,186)`, borda preta de 1 px `(20,47)-(295,187)` e uma borda
+## clara/escura de 1 px em cada lado direito e inferior (`x=296/297/298` e
+## `y=188/189/190`). O título fica numa aba `(166,36)-(275,47)` com o nome
+## curto em caixa alta na fonte `small`, centrado em `x=221`, topo `y=41`.
+## O retrato 1301..1310 (64x76) fica em `(31,58)`, com passe-partout branco de
+## 2 px `(29,56)-(96,135)`, moldura preta `(28,55)-(97,136)` e sombra preta
+## deslocada 2 px à direita/1 px abaixo.
+const DOSSIER_FRAME: Rect2 = Rect2(20, 47, 279, 144)
+const DOSSIER_PANEL: Rect2 = Rect2(21, 48, 274, 139)
+const DOSSIER_TITLE_TAB: Rect2 = Rect2(166, 36, 110, 12)
+const DOSSIER_TITLE_INNER: Rect2 = Rect2(167, 37, 108, 11)
+const DOSSIER_TITLE_CENTER_X: int = 221
+const DOSSIER_TITLE_TOP: int = 41
+const DOSSIER_PORTRAIT_FRAME: Rect2 = Rect2(28, 55, 70, 82)
+const DOSSIER_PORTRAIT_MATTE: Rect2 = Rect2(29, 56, 68, 80)
+const DOSSIER_PORTRAIT_SHADOW: Rect2 = Rect2(30, 57, 70, 81)
+const DOSSIER_PORTRAIT: Rect2 = Rect2(31, 58, 64, 76)
 const DOSSIER_PORTRAIT_FIRST_ID: int = 1301
+## Campos do card: os seis primeiros usam a coluna `x=107` (à direita do
+## retrato); Feature e Other começam em `x=31` e usam a largura toda. O topo
+## da caixa do rótulo (fonte `body`) e o passo de 10 px dentro do bloco foram
+## medidos; os topos são fixos mesmo quando o valor quebra em duas linhas. Os
+## valores usam a fonte `narrow` e quebram antes de `x=294` (oito colunas do
+## `body`/`narrow` foram conferidas contra os 10 cards).
+const DOSSIER_RIGHT_COLUMN_X: int = 107
+const DOSSIER_FULL_COLUMN_X: int = 31
+const DOSSIER_FULL_FIRST_FIELD: int = 6
+const DOSSIER_LABELS: Array[String] = [
+	"Name",
+	"Sex",
+	"Occupation",
+	"Hobby",
+	"Hair Color",
+	"Auto",
+	"Feature",
+	"Other",
+]
+## Chaves de `dossier_strings.json`, na ordem dos oito rótulos do EXE.
+const DOSSIER_RECORD_KEYS: Array[String] = [
+	"name",
+	"sex",
+	"occupation",
+	"hobby",
+	"hair_color",
+	"auto",
+	"feature",
+	"other",
+]
+const DOSSIER_FIELD_TOPS: Array[int] = [58, 70, 82, 106, 118, 130, 142, 166]
+const DOSSIER_LINE_STEP: int = 10
+const DOSSIER_WRAP_RIGHT: int = 294
 
 ## Desfecho (`ui-layout.md` §3.13, G3 aberto). Sem captura 1990: página cheia
 ## preta, arte 1630 (JAIL, 124x121) à esquerda quando há prisão e texto no
@@ -974,8 +1016,9 @@ func handle_key(event: InputEventKey) -> void:
 				_close_hall()
 			return
 		if _dossier_open:
-			if key == KEY_ESCAPE:
-				_close_dossier()
+			# O card do dossiê fecha com qualquer tecla (`probe21`: x, espaço,
+			# Return, Esc, q, d), não só com Esc.
+			_close_dossier()
 			return
 	match state:
 		State.TITLE:
@@ -1149,7 +1192,9 @@ func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
 				_close_hall()
 			return
 		if _dossier_open:
-			# O card fecha por Esc; o clique não tem alvo capturado.
+			# O card fecha com qualquer clique (`probe21`: centro, retrato,
+			# título e nome), não só com uma tecla.
+			_close_dossier()
 			return
 	match state:
 		State.TITLE:
@@ -2650,29 +2695,153 @@ func get_hall_name_position(index: int, name: String) -> Vector2:
 	return Vector2(float(center_x - measured / 2), float(top))
 
 
-## Dossiê (§3.12): dropdown `[live]`, card sem captura (G4). O retrato é
-## 1301..1310 e os cinco atributos vêm do programa 1986 (ponte documentada);
-## a moldura reaproveita a geometria medida do roster modal.
+## Dossiê (§3.12, G4): card medido em `probe19/01_card` e `probe20/01_card`.
+## O painel, a aba do título, o retrato e a posição/rótulo dos oito campos são
+## os pixels da captura; os valores vêm de `dossier_strings.json` (registros do
+## EXE 1990), não dos atributos do mandado 1986.
 func _draw_dossier() -> void:
+	# Painel branco com borda preta e a borda clara/escura do canto direito e
+	# inferior (o padrão medido é B/W/B/W: 295/296/297/298 e 187/188/189/190).
 	draw_rect(DOSSIER_FRAME, BLACK, true)
-	draw_rect(DOSSIER_INNER, WHITE, true)
-	draw_rect(DOSSIER_TITLE_BAR, UI_BLUE, true)
-	var name: String = get_dossier_name()
-	_center_body_line_color(name, ROSTER_TITLE_CENTER_X, ROSTER_TITLE_TOP, WHITE)
+	draw_rect(DOSSIER_PANEL, WHITE, true)
+	draw_rect(Rect2(296, 47, 1, 144), WHITE, true)
+	draw_rect(Rect2(297, 47, 1, 144), BLACK, true)
+	draw_rect(Rect2(298, 47, 1, 144), WHITE, true)
+	draw_rect(Rect2(20, 188, 279, 1), WHITE, true)
+	draw_rect(Rect2(20, 189, 279, 1), BLACK, true)
+	draw_rect(Rect2(20, 190, 279, 1), WHITE, true)
+	# Aba do título: moldura preta e interior branco, aberto para o painel.
+	draw_rect(DOSSIER_TITLE_TAB, BLACK, true)
+	draw_rect(DOSSIER_TITLE_INNER, WHITE, true)
+	var title: String = get_dossier_name().to_upper()
+	if _small_font != null and not title.is_empty():
+		var title_width: int = _small_font.measure_line(title)
+		_small_font.draw_text(
+			self,
+			Vector2(
+				float(DOSSIER_TITLE_CENTER_X - title_width / 2),
+				float(DOSSIER_TITLE_TOP)
+			),
+			title,
+			BLACK
+		)
+	# Retrato 1301..1310 com passe-partout branco de 2 px, moldura preta e
+	# sombra deslocada (a borda preta visível à direita tem 3 px no total).
+	draw_rect(DOSSIER_PORTRAIT_SHADOW, BLACK, true)
+	draw_rect(DOSSIER_PORTRAIT_FRAME, BLACK, true)
+	draw_rect(DOSSIER_PORTRAIT_MATTE, WHITE, true)
 	if _pack != null:
 		var portrait: Texture2D = _pack.load_resource_texture(get_dossier_portrait_id())
 		if portrait != null:
 			draw_texture_rect(portrait, DOSSIER_PORTRAIT, false)
-	if flow == null:
-		return
-	var record: Dictionary = flow.get_suspect_record(_dossier_index)
-	var attributes: Array = record.get("attributes", []) as Array
-	for field: int in range(mini(5, attributes.size())):
-		var top: int = DOSSIER_FIELD_TOP + field * DOSSIER_FIELD_STEP
-		var label: String = flow.get_warrant_field_label(field) + ":"
-		var value: String = flow.get_warrant_option(field, int(attributes[field]) - 1)
-		_body_font_top(label, Vector2(float(DOSSIER_FIELD_X), float(top)), BLACK)
-		_body_font_top(value, Vector2(float(DOSSIER_VALUE_X), float(top)), BLACK)
+	# Oito campos: rótulo em `body`, valor em `narrow`. O valor começa depois do
+	# rótulo e do espaço; quando quebra, a linha seguinte volta para o `x` do
+	# campo, como nas capturas de Occupation/Feature/Other.
+	var record: Dictionary = get_dossier_record()
+	for field: int in range(DOSSIER_LABELS.size()):
+		var label: String = DOSSIER_LABELS[field]
+		var top: int = dossier_field_top(field)
+		var x: int = dossier_field_x(field)
+		_body_font_top(label + ":", Vector2(float(x), float(top)), BLACK)
+		var value: String = str(record.get(DOSSIER_RECORD_KEYS[field], ""))
+		if value.is_empty():
+			continue
+		var value_x: int = x
+		if _body_font != null:
+			value_x = x + _body_font.measure_line(label + ": ")
+		var lines: PackedStringArray = _wrap_dossier_value(value, value_x, x)
+		for line_index: int in range(lines.size()):
+			var line_x: int = value_x if line_index == 0 else x
+			_narrow_font_top(
+				lines[line_index],
+				Vector2(
+					float(line_x),
+					float(top + line_index * DOSSIER_LINE_STEP)
+				),
+				BLACK
+			)
+
+
+## Coluna do campo `field` no card (0..5 à direita do retrato; 6 e 7 na
+## largura toda).
+static func dossier_field_x(field: int) -> int:
+	if field >= DOSSIER_FULL_FIRST_FIELD:
+		return DOSSIER_FULL_COLUMN_X
+	return DOSSIER_RIGHT_COLUMN_X
+
+
+## Topo da caixa do rótulo do campo `field` (medido nos 10 cards).
+static func dossier_field_top(field: int) -> int:
+	if field < 0 or field >= DOSSIER_FIELD_TOPS.size():
+		return 0
+	return DOSSIER_FIELD_TOPS[field]
+
+
+## Registro 1990 do vilão aberto, lido do pack. Vazio quando o pack é antigo
+## (sem `dossier_strings.json`); nesse caso o card desenha só o título/retrato.
+func get_dossier_record() -> Dictionary:
+	if _pack == null or not _pack.has_dossier_strings():
+		return {}
+	return _pack.get_dossier_record(_dossier_index)
+
+
+## Linhas do valor do campo `field` no card aberto, com a mesma quebra da
+## captura: a primeira linha começa depois do rótulo e as seguintes voltam para
+## o `x` do campo, quebrando antes de `DOSSIER_WRAP_RIGHT`.
+func get_dossier_value_lines(field: int) -> PackedStringArray:
+	if field < 0 or field >= DOSSIER_LABELS.size():
+		return PackedStringArray()
+	var record: Dictionary = get_dossier_record()
+	if record.is_empty():
+		return PackedStringArray()
+	var value: String = str(record.get(DOSSIER_RECORD_KEYS[field], ""))
+	var x: int = dossier_field_x(field)
+	var value_x: int = x
+	if _body_font != null:
+		value_x = x + _body_font.measure_line(DOSSIER_LABELS[field] + ": ")
+	return _wrap_dossier_value(value, value_x, x)
+
+
+## Quebra gulosa do valor do dossiê. A largura da primeira linha é
+## `DOSSIER_WRAP_RIGHT - value_x`; a das seguintes é `DOSSIER_WRAP_RIGHT - x`.
+## Espaços repetidos (Nick Brunch tem dois) são preservados como no resto do
+## `bitmap_font_1990.gd`.
+func _wrap_dossier_value(
+	value: String, value_x: int, field_x: int
+) -> PackedStringArray:
+	var lines: PackedStringArray = PackedStringArray()
+	if value.is_empty():
+		lines.append("")
+		return lines
+	if _narrow_font == null:
+		lines.append(value)
+		return lines
+	var current: String = ""
+	var cap: int = DOSSIER_WRAP_RIGHT - value_x
+	var index: int = 0
+	var length: int = value.length()
+	while index < length:
+		var separator_start: int = index
+		while index < length and value.unicode_at(index) == 32:
+			index += 1
+		var word_start: int = index
+		while index < length and value.unicode_at(index) != 32:
+			index += 1
+		var chunk: String = value.substr(separator_start, index - separator_start)
+		var word: String = value.substr(word_start, index - word_start)
+		if word.is_empty():
+			current += chunk
+			break
+		if current.is_empty():
+			current = chunk
+		elif _narrow_font.measure_line(current + chunk) >= cap:
+			lines.append(current)
+			current = word
+			cap = DOSSIER_WRAP_RIGHT - field_x
+		else:
+			current += chunk
+	lines.append(current)
+	return lines
 
 
 ## Desfecho (§3.13, G3): página cheia preta, arte 1630 (JAIL) quando há prisão
@@ -2881,6 +3050,15 @@ func _center_body_line_color(
 func _body_font_top(text: String, position: Vector2, color: Color) -> void:
 	if _body_font != null:
 		_body_font.draw_text(self, position, text, color)
+	else:
+		_draw_text(text, position + Vector2(0, 7), 7, color)
+
+
+## Texto da fonte `narrow` com o topo da caixa do glifo em `position`. Os
+## valores do dossiê usam esta fonte; os rótulos usam `body`.
+func _narrow_font_top(text: String, position: Vector2, color: Color) -> void:
+	if _narrow_font != null:
+		_narrow_font.draw_text(self, position, text, color)
 	else:
 		_draw_text(text, position + Vector2(0, 7), 7, color)
 

@@ -504,6 +504,61 @@ func _test_resource_pack_1990() -> void:
 		"1990 vehicle attribute keeps the gender tokens"
 	)
 
+	_check(int(counts.get("dossiers", -1)) == 10, "1990 dossier record count is 10")
+	_check(
+		int(counts.get("dossier_strings", -1)) == 98,
+		"1990 dossier string count is 98"
+	)
+	_check(pack.has_dossier_strings(), "1990 dossier records are indexed")
+	_check(
+		pack.get_dossier_labels()
+			== ["Name", "Sex", "Occupation", "Hobby", "Hair Color", "Auto",
+				"Feature", "Other"],
+		"1990 dossier labels match the EXE block"
+	)
+	var dossier_names: Array = pack.get_dossier_menu_names()
+	_check(
+		dossier_names.size() == 10
+			and str(dossier_names[0]) == "Carmen Sandiego"
+			and str(dossier_names[9]) == "Katherine Drib",
+		"1990 dossier menu names match the Dossiers dropdown"
+	)
+	var carmen_dossier: Dictionary = pack.get_dossier_record(0)
+	_check(
+		str(carmen_dossier.get("name", "")) == "Carmen Sandiego"
+			and str(carmen_dossier.get("sex", "")) == "Female"
+			and str(carmen_dossier.get("occupation", ""))
+				== "Former spy for the Intelligence Service of Monaco"
+			and str(carmen_dossier.get("hobby", "")) == "Tennis"
+			and str(carmen_dossier.get("hair_color", "")) == "Reddish-brown"
+			and str(carmen_dossier.get("auto", ""))
+				== "1939 Packard convertible"
+			and str(carmen_dossier.get("feature", ""))
+				== "Never appears in public without her ruby necklace."
+			and str(carmen_dossier.get("other", ""))
+				== "Great fondness for tacos.",
+		"1990 dossier record 0 is Carmen Sandiego's full card"
+	)
+	_check(
+		str(pack.get_dossier_record(6).get("name", "")) == "Nick Brunch"
+			and str(pack.get_dossier_record(9).get("name", ""))
+				== 'Katherine "Boom-Boom" Drib'
+			and str(pack.get_dossier_record(9).get("auto", ""))
+				== "Honcho-1250 motorcycle",
+		"1990 dossier records 7 and 10 match the EXE"
+	)
+	var all_dossiers: bool = pack.get_dossier_count() == 10
+	for dossier_index: int in range(10):
+		var dossier_record: Dictionary = pack.get_dossier_record(dossier_index)
+		if dossier_record.size() != 8 or str(
+			dossier_record.get("name", "")
+		).is_empty():
+			all_dossiers = false
+	_check(
+		all_dossiers,
+		"1990 all ten dossier records carry the eight EXE fields"
+	)
+
 	var first_city: Dictionary = pack.find_city(100)
 	_check(not first_city.is_empty(), "1990 city 100 is present")
 	_check(pack.get_palette(100).size() == 16, "1990 city palette has 16 colours")
@@ -1313,10 +1368,11 @@ func _test_ui_1990_warrant(pack: ResourcePack1990Script) -> void:
 	screen.free()
 
 
-## Item 22: menu Acme (roster/Hall), dropdown Dossiers, card do vilão e
-## desfecho/próximo caso. A geometria provada testa-se pelas constantes; o que
-## não foi capturado (navegação do roster, card e layout do desfecho) fica
-## documentado como lacuna e o fluxo avança mesmo assim.
+## Item 22/23: menu Acme (roster/Hall), dropdown Dossiers, card do vilão e
+## desfecho/próximo caso. O card do dossiê foi medido em `probe19/01_card` e
+## `probe20/01_card` (G4); a geometria e os oito campos vêm do EXE 1990. O que
+## continua sem captura (navegação do roster e layout do desfecho) fica
+## documentado como lacuna.
 func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 	var screen: GameScreen1990Script = _make_1990_city_screen(pack)
 	if screen == null:
@@ -1354,6 +1410,17 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		GameScreen1990Script.MENU_RECTS.get("dossiers", Rect2()) == Rect2(126, 11, 113, 112)
 			and GameScreen1990Script.DOSSIER_NAMES.size() == 10,
 		"1990 Dossiers dropdown is the captured 10-villain list"
+	)
+	_check(
+		GameScreen1990Script.DOSSIER_PANEL == Rect2(21, 48, 274, 139)
+			and GameScreen1990Script.DOSSIER_TITLE_TAB == Rect2(166, 36, 110, 12)
+			and GameScreen1990Script.DOSSIER_PORTRAIT == Rect2(31, 58, 64, 76)
+			and GameScreen1990Script.DOSSIER_FIELD_TOPS
+				== [58, 70, 82, 106, 118, 130, 142, 166]
+			and GameScreen1990Script.DOSSIER_WRAP_RIGHT == 294
+			and GameScreen1990Script.dossier_field_x(0) == 107
+			and GameScreen1990Script.dossier_field_x(6) == 31,
+		"1990 dossier card matches the captured panel, portrait and fields"
 	)
 	_check(
 		flow.get_suspect_count() == 10
@@ -1466,6 +1533,35 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 			and screen.get_dossier_portrait_id() == 1301,
 		"1990 selecting a Dossiers item opens villain 1301"
 	)
+	_check(
+		str(screen.get_dossier_record().get("occupation", ""))
+			== "Former spy for the Intelligence Service of Monaco",
+		"1990 dossier card reads the 1990 record, not the 1986 warrant"
+	)
+	_check(
+		screen.get_dossier_value_lines(2)
+			== PackedStringArray([
+				"Former spy for the", "Intelligence Service of Monaco"
+			]),
+		"1990 dossier Occupation wraps like probe19/01_card"
+	)
+	_check(
+		screen.get_dossier_value_lines(6)
+			== PackedStringArray([
+				"Never appears in public without her ruby", "necklace."
+			]),
+		"1990 dossier Feature wraps like probe19/01_card"
+	)
+	_check(
+		screen.get_dossier_value_lines(7)
+			== PackedStringArray(["Great fondness for tacos."]),
+		"1990 dossier Other stays on one line like probe19/01_card"
+	)
+	_check(
+		screen.get_dossier_name() == "Carmen Sandiego"
+			and screen.get_dossier_name().to_upper() == "CARMEN SANDIEGO",
+		"1990 dossier title uses the short menu name in uppercase"
+	)
 	_press_screen(screen, KEY_ESCAPE)
 	_check(
 		not screen.is_dossier_open()
@@ -1481,7 +1577,41 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 			and screen.get_dossier_portrait_id() == 1310,
 		"1990 Dossiers reaches villain 1310"
 	)
+	_check(
+		screen.get_dossier_value_lines(0)
+			== PackedStringArray(['Katherine "Boom-Boom" Drib'])
+			and screen.get_dossier_name() == "Katherine Drib",
+		"1990 dossier Katherine keeps the full Name and the short title"
+	)
+	_check(
+		screen.get_dossier_value_lines(7)
+			== PackedStringArray([
+				"Gourmet seafood cook; fascinated with health", "and fitness."
+			]),
+		"1990 dossier Katherine's Other wraps like probe20/10_card"
+	)
 	_press_screen(screen, KEY_ESCAPE)
+
+	# O card fecha com qualquer tecla ou clique (`probe21`), não só Esc.
+	screen.handle_key(alt_d)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(screen.is_dossier_open(), "1990 reopens the dossier for the close test")
+	_press_screen(screen, KEY_X)
+	_check(
+		not screen.is_dossier_open()
+			and screen.get_last_action() == &"dossier_close",
+		"1990 any key closes the dossier card (probe21)"
+	)
+	screen.handle_key(alt_d)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	screen.handle_touch(Vector2(160, 100), false)
+	_check(
+		not screen.is_dossier_open()
+			and screen.get_last_action() == &"dossier_close",
+		"1990 any click closes the dossier card (probe21)"
+	)
 
 	# Desfecho: persegue o suspeito, investiga o esconderijo e avança as páginas
 	# até a pergunta do próximo caso; N volta ao título sem travar.
