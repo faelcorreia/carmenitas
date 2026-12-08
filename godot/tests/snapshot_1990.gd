@@ -5,7 +5,7 @@ extends SceneTree
 ## Uso (precisa de servidor X; rode com `xvfb-run -a`):
 ##   xvfb-run -a godot --path godot --script res://tests/snapshot_1990.gd \
 ##     -- --out /caminho/absoluto/ui1990.png \
-##     --state splash|intro_thief|intro_cops|title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome
+##     --state splash|intro_thief|intro_cops|title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome|about|about_credits|new_case
 
 const MAIN_SCENE: PackedScene = preload("res://src/app/main_1990.tscn")
 const EngineScript = preload("res://src/core/case_engine.gd")
@@ -70,7 +70,8 @@ func _render() -> void:
 	var city_states: Array[String] = [
 		"city", "see", "query", "witness", "suspect", "witness_capture",
 		"travel", "warrant", "warrant_result", "acme", "roster", "hall",
-		"dossiers", "dossier_card", "outcome"
+		"dossiers", "dossier_card", "outcome", "about", "about_credits",
+		"new_case"
 	]
 	if state == "sign_on" or state == "yesno" or state == "assignment" or city_states.has(state):
 		_press(game_screen, KEY_ENTER)
@@ -170,6 +171,20 @@ func _render() -> void:
 	if state == "acme":
 		# Menu Acme aberto sem item destacado (probe14/01_acme).
 		_press_alt(game_screen, KEY_A)
+	if state == "about" or state == "about_credits":
+		# Game > About Carmen... (probe27/02_about_00): página de Design; o
+		# estado `about_credits` mostra a página de Programming.
+		_press_alt(game_screen, KEY_G)
+		_press(game_screen, KEY_DOWN)
+		_press(game_screen, KEY_ENTER)
+		if state == "about_credits":
+			game_screen.call("set_about_page", 1)
+	if state == "new_case":
+		# Game > New: a pergunta do próximo caso no papel (probe29).
+		_press_alt(game_screen, KEY_G)
+		_press(game_screen, KEY_DOWN)
+		_press(game_screen, KEY_DOWN)
+		_press(game_screen, KEY_ENTER)
 	if state == "roster":
 		# Roster modal com 10 linhas para mostrar a lista e a scrollbar. Os
 		# nomes são do próprio teste; a captura tem os nomes do ACME.DAT local.

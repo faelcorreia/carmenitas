@@ -8,6 +8,7 @@ const ScreenScalerScript = preload("res://src/app/screen_scaler.gd")
 const AppPathsScript = preload("res://src/app/app_paths.gd")
 const ResourcePack1990Script = preload("res://src/assets/resource_pack_1990.gd")
 const BASE_SIZE: Vector2i = Vector2i(320, 200)
+const MENU_SCENE: String = "res://src/app/boot_menu.tscn"
 
 @onready var _game_viewport: SubViewport = %GameViewport
 @onready var _screen_texture: TextureRect = %ScreenTexture
@@ -62,6 +63,7 @@ func _input(event: InputEvent) -> void:
 		var key_event: InputEventKey = event as InputEventKey
 		if key_event.pressed and not key_event.echo and _game_active:
 			_game_screen.call("handle_key", key_event)
+			_consume_quit_request()
 	elif event is InputEventScreenTouch:
 		var touch_event: InputEventScreenTouch = event as InputEventScreenTouch
 		if touch_event.pressed:
@@ -70,6 +72,14 @@ func _input(event: InputEvent) -> void:
 		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
 		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT:
 			_forward_pointer(mouse_event.position, false)
+
+
+## Game > Quit: o original volta ao DOS; no app o equivalente é o menu inicial
+## (a política de navegação do port). A cena 1990 pede a troca com um flag e o
+## app, dono da cena, executa a troca.
+func _consume_quit_request() -> void:
+	if bool(_game_screen.call("consume_quit_request")):
+		get_tree().change_scene_to_file(MENU_SCENE)
 
 
 func _forward_pointer(screen_position: Vector2, is_real_touch: bool) -> void:
@@ -83,3 +93,4 @@ func _forward_pointer(screen_position: Vector2, is_real_touch: bool) -> void:
 		float(BASE_SIZE.y) / screen_rect.size.y
 	)
 	_game_screen.call("handle_touch", local, is_real_touch)
+	_consume_quit_request()

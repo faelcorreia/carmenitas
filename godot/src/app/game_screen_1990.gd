@@ -15,6 +15,12 @@ extends Control
 ## `SaveStore` com `variant = "1990"`. G2/G3/G4 seguem abertos onde falta
 ## captura e estão registrados no `BACKLOG.md`.
 ##
+## O item 13 fechou G5: About Carmen (créditos do EXE, 5 páginas), New (a
+## pergunta do próximo caso, 0x1BCCD), Save (o `SaveStore` 1990, equivalente ao
+## primeiro slot livre `GAME%d.SAV` do original) e Quit (o original sai para o
+## DOS; o app volta ao menu inicial). O texto do About/New vem de
+## `about_strings.json`, não das strings 1986.
+##
 ## O item 10 acrescentou o splash (recurso 2001) e a intro (BMPs CARMEN01–05
 ## como sprites andando). A intro começa com `start_intro()` — chamada pelo
 ## `main_1990` — e não pelo `setup()`, para os testes e snapshots existentes
@@ -36,8 +42,8 @@ const WHITE: Color = Color(0.988, 0.988, 0.988)
 const BLACK: Color = Color(0.0, 0.0, 0.0)
 const GREEN: Color = Color(0.15, 0.85, 0.25)
 const TEXT: Color = Color(0.95, 0.95, 0.9)
-const DIALOG_YELLOW: Color = Color(1.0, 1.0, 0.0)
-const DIALOG_RED: Color = Color(0.72, 0.0, 0.0)
+const DIALOG_YELLOW: Color = Color(1.0, 1.0, 0.333)
+const DIALOG_RED: Color = Color(0.667, 0.0, 0.0)
 ## Amarelo e azul das telas 1990 (255,255,85 e 0,0,170 nas capturas): rótulos
 ## do computador, cidades do mapa e barra de foco.
 const UI_YELLOW: Color = Color(1.0, 1.0, 0.333)
@@ -123,8 +129,12 @@ const PAPER_LINE_STEP: int = 10
 const FOOTER_CENTER_X: float = 234.0
 const FOOTER_LINE1_Y: int = 178
 const FOOTER_LINE2_Y: int = 188
-const DIALOG_YES_RECT: Rect2 = Rect2(152, 174, 81, 18)
-const DIALOG_NO_RECT: Rect2 = Rect2(236, 174, 82, 18)
+const DIALOG_YES_RECT: Rect2 = Rect2(150, 176, 80, 13)
+const DIALOG_NO_RECT: Rect2 = Rect2(234, 176, 80, 13)
+## Cores e sombra medidas nas capturas 1990 (`probe4/05_wait`,
+## `probe27`/`probe29`): fundo amarelo `(255,255,85)`, acelerador vermelho
+## `(170,0,0)` e sombra cinza `(85,85,85)` deslocada 2 px à direita/1 abaixo.
+const DIALOG_SHADOW: Color = Color(0.333, 0.333, 0.333)
 
 const BUTTONS: Array[String] = ["see", "depart", "query", "crime"]
 const BUTTON_X: Array[int] = [148, 191, 234, 277]
@@ -278,6 +288,45 @@ const MENU_RECTS: Dictionary = {
 const MENU_ITEM_STEP: int = 11
 const MENU_TEXT_INSET: int = 10
 
+## About Carmen... (G5), medido em `probe27/02_about_*` e `probe34`: caixa
+## branca modal com moldura preta de 1 px `(59,39)-(260,94)`; interior
+## `(60,40)-(259,93)`. As três primeiras linhas usam a fonte `narrow` (7 px,
+## passo 10) em `x=64`, topos `44/54/64`; a linha vermelha `(255,85,85)` fica
+## em `y=74`, de `x=64` a `x=256`. Os créditos usam a fonte `small` (5 px,
+## passo 6): rótulo alinhado à direita em `x=156`, valor em `x=164`, primeiro
+## topo `78`. As cinco páginas se alternam a cada ≈2,5 s e fecham com
+## Return/Esc (o original volta à tela anterior sem mudar o jogo).
+const ABOUT_FRAME: Rect2 = Rect2(59, 39, 202, 56)
+const ABOUT_PANEL: Rect2 = Rect2(60, 40, 200, 54)
+const ABOUT_TEXT_X: int = 64
+const ABOUT_TITLE_TOPS: Array[int] = [44, 54, 64]
+const ABOUT_SEPARATOR: Rect2 = Rect2(64, 74, 193, 1)
+const ABOUT_SEPARATOR_COLOR: Color = Color(1.0, 0.333, 0.333)
+const ABOUT_CREDIT_FIRST_TOP: int = 78
+const ABOUT_CREDIT_STEP: int = 6
+const ABOUT_LABEL_RIGHT_X: int = 156
+const ABOUT_VALUE_X: int = 164
+const ABOUT_PAGE_SECONDS: float = 2.5
+const ABOUT_PAGE_COUNT: int = 5
+const ABOUT_LABEL_KEYS: Array[String] = [
+	"about_design_label",
+	"about_programming_label",
+	"about_graphic_artists_label",
+	"about_music_sound_label",
+	"about_product_manager_label",
+]
+const ABOUT_NAME_KEYS: Array[String] = [
+	"about_design_names",
+	"about_programming_names",
+	"about_graphic_artists_names",
+	"about_music_sound_names",
+	"about_product_manager_names",
+]
+## O prompt do próximo caso quebra antes de "next" na captura
+## (`probe29/no_02_prompt`: "Ready for your" / "next case, test?"); a fonte
+## `narrow` mede 96 px em "Ready for your next", então a largura usada é 96.
+const NEXT_CASE_TEXT_WIDTH: int = 96
+
 ## Roster (ui-layout.md §3.10), medido em `probe14/05_hall.png` (o arquivo tem
 ## o roster, apesar do nome): moldura preta de 1 px `(9,27)-(310,184)`, interior
 ## branco `(10,28)-(309,183)`, barra de título azul `(11,29)-(308,37)`, colunas
@@ -420,6 +469,13 @@ var menu_open: String = ""
 ## Foco do dropdown (índice do item). Separado do foco dos 4 botões da cidade
 ## (`focus_index`), que continua começando em `?` (índice 2) como no item 20.
 var menu_index: int = -1
+## Diálogo modal aberto pelo menu Game: `""`, `about`. O New usa o próprio
+## `flow.screen == NEXT_CASE` (mesma tela do fim do caso). O Save é silencioso,
+## como no original, e o Quit pede a volta ao menu inicial.
+var menu_dialog: String = ""
+var _about_page: int = 0
+var _about_elapsed: float = 0.0
+var quit_requested: bool = false
 var focus_index: int = 2
 var last_action: StringName = &""
 var city_id: int = 100
@@ -454,6 +510,7 @@ var _body_font: BitmapFont1990Script = null
 var _small_font: BitmapFont1990Script = null
 var _narrow_font: BitmapFont1990Script = null
 var _strings: Dictionary = {}
+var _about_strings: Dictionary = {}
 var _paper_lines: Array = []
 var _assignment_appended: int = 0
 var _touch_mode: bool = false
@@ -475,6 +532,10 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_pack = pack
 	menu_open = ""
 	menu_index = -1
+	menu_dialog = ""
+	_about_page = 0
+	_about_elapsed = 0.0
+	quit_requested = false
 	focus_index = 2
 	last_action = &""
 	sign_on_dialog = ""
@@ -500,6 +561,8 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_jail_texture = pack.load_resource_texture(1630)
 	if pack.has_strings():
 		_strings = pack.get_strings()
+	if pack.has_about_strings():
+		_about_strings = pack.get_about_strings()
 	if pack.has_computer_strings():
 		_computer_strings = pack.get_computer_strings()
 	if not _start_flow():
@@ -769,6 +832,14 @@ func _flow_string_overrides() -> Dictionary:
 		+ _string("assignment_good_luck").get_slice("%Fs", 0)
 	)
 	result["assignment_space"] = " "
+
+	# Game > New usa a pergunta 1990 (`0x1BCCD`), não a string 1986. O
+	# `GameFlow` compõe prefixo + nome + sufixo.
+	var next_case_prompt: String = _about_string("next_case_prompt")
+	var next_case_parts: PackedStringArray = next_case_prompt.split("%s", true)
+	if next_case_parts.size() >= 2:
+		result["next_case_prefix"] = str(next_case_parts[0])
+		result["next_case_suffix"] = str(next_case_parts[1])
 	return result
 
 
@@ -798,6 +869,75 @@ func get_menu_index() -> int:
 
 func get_saves() -> SaveStoreScript:
 	return saves
+
+
+## About Carmen... (G5): diálogo aberto, página de crédito corrente e as linhas
+## da página. `advance_about` é determinístico (não usa relógio real).
+func has_about_strings() -> bool:
+	return not _about_strings.is_empty()
+
+
+func is_about_open() -> bool:
+	return menu_dialog == "about"
+
+
+func get_about_page() -> int:
+	return _about_page
+
+
+func get_about_page_count() -> int:
+	if _about_strings.is_empty():
+		return 0
+	return ABOUT_PAGE_COUNT
+
+
+func get_about_credit_label(page: int = -1) -> String:
+	var index: int = _about_page if page < 0 else page
+	if index < 0 or index >= ABOUT_LABEL_KEYS.size():
+		return ""
+	return _about_string(ABOUT_LABEL_KEYS[index])
+
+
+func get_about_credit_lines(page: int = -1) -> PackedStringArray:
+	var index: int = _about_page if page < 0 else page
+	var result: PackedStringArray = PackedStringArray()
+	if index < 0 or index >= ABOUT_NAME_KEYS.size():
+		return result
+	for line: String in _about_string(ABOUT_NAME_KEYS[index]).split("\r", true):
+		result.append(line)
+	return result
+
+
+func get_next_case_prompt_text() -> String:
+	if flow == null:
+		return ""
+	return flow.next_case_prompt_text()
+
+
+func advance_about(seconds: float) -> void:
+	if menu_dialog != "about" or seconds <= 0.0:
+		return
+	_about_elapsed += seconds
+	var page: int = int(floor(_about_elapsed / ABOUT_PAGE_SECONDS)) % ABOUT_PAGE_COUNT
+	if page != _about_page:
+		_about_page = page
+		queue_redraw()
+
+
+func set_about_page(page: int) -> void:
+	if menu_dialog != "about" or ABOUT_PAGE_COUNT <= 0:
+		return
+	_about_page = posmod(page, ABOUT_PAGE_COUNT)
+	_about_elapsed = float(_about_page) * ABOUT_PAGE_SECONDS
+	queue_redraw()
+
+
+## O `main_1990` consome o pedido de Quit uma vez e troca a cena para o menu
+## inicial. Fora da árvore (testes), o pedido fica só registrado.
+func consume_quit_request() -> bool:
+	var requested: bool = quit_requested
+	quit_requested = false
+	return requested
 
 
 func is_dossier_open() -> bool:
@@ -970,6 +1110,12 @@ func handle_key(event: InputEventKey) -> void:
 	# Splash/intro: qualquer tecla (inclusive Esc) pula para o título.
 	if state == State.SPLASH or state == State.INTRO:
 		skip_intro()
+		return
+	# About Carmen...: fecha com Return ou Esc (probe34); a tela de trás não
+	# muda. As outras teclas não têm efeito provado e são ignoradas.
+	if menu_dialog == "about":
+		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_ESCAPE:
+			_close_about()
 		return
 	if event.alt_pressed:
 		if key == KEY_G:
@@ -1159,6 +1305,11 @@ func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
 	# depois que a intro terminou.
 	if state == State.SPLASH or state == State.INTRO:
 		skip_intro()
+		return
+	# About: o original fecha por tecla; no toque o port fecha com qualquer
+	# clique na tela do diálogo (adaptação de entrada, `[unk]` no original).
+	if menu_dialog == "about":
+		_close_about()
 		return
 	if menu_open != "":
 		var rect: Rect2 = MENU_RECTS.get(menu_open, Rect2())
@@ -1441,6 +1592,8 @@ func _load_city(id: int) -> void:
 ## O `main_1990` chama `start_intro()` depois do `setup()`. O `_process` só
 ## avança a intro enquanto ela está ativa; fora dela, nenhum quadro é gasto.
 func _process(delta: float) -> void:
+	if menu_dialog == "about":
+		advance_about(delta)
 	if state != State.SPLASH and state != State.INTRO:
 		return
 	advance_intro(delta)
@@ -1615,7 +1768,24 @@ func _choose_menu_item(index: int) -> void:
 		return
 	var item: String = str(items[index])
 	var opened: String = ""
-	if state == State.CITY and flow != null:
+	if menu_open == "game":
+		# G5: About/New/Save/Quit. O About e o Quit funcionam em qualquer
+		# tela; New e Save exigem um caso em andamento (no sign-on o Save
+		# aparece desabilitado na captura `probe25/04_save_focus`).
+		match index:
+			0:
+				if _open_about():
+					opened = "about"
+			1:
+				if _open_new_case():
+					opened = "new_prompt"
+			2:
+				if _save_game():
+					opened = "save"
+			3:
+				if _quit_game():
+					opened = "quit"
+	elif state == State.CITY and flow != null:
 		if menu_open == "acme":
 			if index == 0 and flow.open_roster():
 				opened = "roster"
@@ -1625,12 +1795,81 @@ func _choose_menu_item(index: int) -> void:
 			_dossier_open = true
 			_dossier_index = clampi(index, 0, maxi(flow.get_suspect_count() - 1, 0))
 			opened = "dossier"
-	last_action = StringName(opened) if not opened.is_empty() else StringName(
-		"menu:%s:%s" % [menu_open, item]
-	)
+	if not opened.is_empty():
+		last_action = StringName(opened)
+	elif menu_open != "game":
+		# No Game os helpers registram a própria ação (inclusive as
+		# indisponíveis); não sobrescrever com `menu:game:<item>`.
+		last_action = StringName("menu:%s:%s" % [menu_open, item])
 	menu_open = ""
 	menu_index = -1
 	queue_redraw()
+
+
+## Abre o About Carmen... em qualquer tela (probe25 mostra o diálogo também
+## no sign-on). Sem `about_strings.json` no pack antigo, a ação fica explícita
+## e o diálogo não abre.
+func _open_about() -> bool:
+	if not has_about_strings():
+		last_action = &"about_unavailable"
+		return false
+	menu_dialog = "about"
+	_about_page = 0
+	_about_elapsed = 0.0
+	last_action = &"about"
+	return true
+
+
+func _close_about() -> void:
+	if menu_dialog != "about":
+		return
+	menu_dialog = ""
+	_about_page = 0
+	_about_elapsed = 0.0
+	last_action = &"about_close"
+	queue_redraw()
+
+
+## Game > New: mostra a pergunta do próximo caso no mesmo estado do fim do
+## caso (`NEXT_CASE`), com a tela medida em `probe29`: cabeçalho e descrição da
+## cidade, arte 1001 à esquerda e o papel com a pergunta. O fluxo é o dono do
+## sim/não (`next_case_answer`).
+func _open_new_case() -> bool:
+	if not has_about_strings():
+		last_action = &"new_unavailable"
+		return false
+	if state != State.CITY or flow == null or flow.engine == null:
+		last_action = &"new_unavailable"
+		return false
+	if flow.screen != FlowScript.Screen.CITY_MENU:
+		last_action = &"new_unavailable"
+		return false
+	flow.screen = FlowScript.Screen.NEXT_CASE
+	last_action = &"new_prompt"
+	return true
+
+
+## Game > Save: o original grava o primeiro slot livre `GAME%d.SAV` (102 bytes,
+## `FUN_1000_464e`) sem diálogo. O port usa o `SaveStore` do variant 1990 no
+## caso/perfil atual; o resultado visível também é silencioso.
+func _save_game() -> bool:
+	if state != State.CITY or flow == null or flow.engine == null:
+		last_action = &"save_unavailable"
+		return false
+	if flow.save_current_case():
+		last_action = &"save"
+		return true
+	last_action = &"save_failed"
+	return false
+
+
+## Game > Quit: o original sai para o DOS imediatamente (probe27/08_quit_00,
+## sem confirmação). No app Godot o equivalente é voltar ao menu inicial; o
+## `main_1990` lê `consume_quit_request()` e troca a cena.
+func _quit_game() -> bool:
+	quit_requested = true
+	last_action = &"quit"
+	return true
 
 
 func _close_roster() -> void:
@@ -1868,6 +2107,8 @@ func _draw() -> void:
 		elif _dossier_open:
 			_draw_dossier()
 	_draw_menu_bar()
+	if menu_dialog == "about":
+		_draw_about()
 	if menu_open != "":
 		_draw_menu()
 
@@ -2035,19 +2276,42 @@ func _center_narrow_line(text: String, center_x: float, top: int) -> void:
 
 
 func _draw_dialog() -> void:
-	_draw_dialog_button(DIALOG_YES_RECT, "Yes")
-	_draw_dialog_button(DIALOG_NO_RECT, "No")
+	# Só o Yes tem a sombra: ele é o botão padrão do original (Return escolhe
+	# Yes). O No é uma moldura preta simples (captura probe29/no_02_prompt).
+	_draw_dialog_button(DIALOG_YES_RECT, "Yes", true)
+	_draw_dialog_button(DIALOG_NO_RECT, "No", false)
 
 
-func _draw_dialog_button(rect: Rect2, label: String) -> void:
-	draw_rect(rect, DIALOG_YELLOW, true)
+func _draw_dialog_button(rect: Rect2, label: String, with_shadow: bool = false) -> void:
+	# Sombra cinza 2 px à direita/1 abaixo, moldura preta e interior amarelo
+	# (capturas 1990). O primeiro caractere é o acelerador vermelho; o resto do
+	# rótulo é preto.
+	if with_shadow:
+		draw_rect(
+			Rect2(rect.position + Vector2(2, 1), rect.size), DIALOG_SHADOW, true
+		)
+	draw_rect(rect, BLACK, true)
+	draw_rect(
+		Rect2(rect.position + Vector2(1, 1), rect.size - Vector2(2, 2)),
+		DIALOG_YELLOW,
+		true
+	)
 	var measured: int = 0
 	if _body_font != null:
 		measured = _body_font.measure_line(label)
+	else:
+		measured = label.length() * 7
 	var x: float = rect.position.x + (rect.size.x - float(measured)) * 0.5
-	var y: float = rect.position.y + 5.0
+	var y: float = rect.position.y + 2.0
 	if _body_font != null:
-		_body_font.draw_text(self, Vector2(x, y), label, DIALOG_RED)
+		if label.is_empty():
+			return
+		var first: String = label.substr(0, 1)
+		var rest: String = label.substr(1)
+		_body_font.draw_text(self, Vector2(x, y), first, DIALOG_RED)
+		_body_font.draw_text(
+			self, Vector2(x + float(_body_font.advance_of_char(first)), y), rest, BLACK
+		)
 	else:
 		_draw_text(label, Vector2(x, y + 7.0), 7, DIALOG_RED)
 
@@ -2111,7 +2375,7 @@ func _draw_city() -> void:
 
 ## Chrome da cidade: cabeçalho, ilustração, painel direito e os 4 botões. A
 ## Viagem e o Computador desenham por cima deste base (§3.8/§3.9).
-func _draw_city_base() -> void:
+func _draw_city_base(draw_buttons: bool = true) -> void:
 	draw_rect(Rect2(1, 12, 145, 29), WHITE, true)
 	draw_rect(Rect2(3, 14, 141, 25), BLACK, true)
 	# SEE esconde a data: o cabeçalho mostra só o nome da cidade (§3.5).
@@ -2130,6 +2394,8 @@ func _draw_city_base() -> void:
 	draw_rect(Rect2(149, 13, 170, 155), WHITE, true)
 	draw_rect(Rect2(152, 16, 162, 148), BLACK, true)
 	_draw_city_panel()
+	if not draw_buttons:
+		return
 	for index: int in range(BUTTONS.size()):
 		_draw_button(index)
 
@@ -2872,14 +3138,76 @@ func _draw_outcome_footer() -> void:
 	_center_narrow_line(_string("footer_continue_line2"), 160.0, OUTCOME_FOOTER_TOP + 10)
 
 
-## Próximo caso: a pergunta do fluxo e os botões Yes/No do sign-on. O layout
-## 1990 do desfecho ainda é `[unk]` (G3); o importante é o fluxo não travar.
+## Próximo caso (Game > New e fim do caso), medido em `probe29`: a tela é a
+## cidade (cabeçalho e descrição, sem os quatro botões) com a arte 1001 no
+## lugar da ilustração e a pergunta no papel. A pergunta 1990 quebra antes de
+## "next" (`Ready for your` / `next case, test?`); o Yes/No é o diálogo medido.
 func _draw_next_case() -> void:
-	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
 	if flow == null:
 		return
-	_draw_page_text(flow.next_case_prompt_text(), OUTCOME_NEXT_TEXT_X, OUTCOME_TEXT_TOP, OUTCOME_NEXT_TEXT_WIDTH)
+	_draw_city_base(false)
+	draw_rect(Rect2(4, 46, 138, 149), BLACK, true)
+	if _desk_texture != null:
+		draw_texture_rect(_desk_texture, ART_RECT, false)
+	# A captura `probe29/no_02_prompt` não mostra os quatro botões da cidade:
+	# a faixa deles fica branca e só o Yes/No é desenhado por cima.
+	draw_rect(Rect2(147, 168, 173, 32), WHITE, true)
+	var lines: Array = []
+	var prompt: String = flow.next_case_prompt_text()
+	if _narrow_font != null:
+		for line: String in _narrow_font.wrap_text(prompt, NEXT_CASE_TEXT_WIDTH):
+			lines.append(line)
+	elif _body_font != null:
+		for line: String in _body_font.wrap_text(prompt, NEXT_CASE_TEXT_WIDTH):
+			lines.append(line)
+	else:
+		lines.append(prompt)
+	_draw_paper(lines, false)
 	_draw_dialog()
+
+
+## About Carmen... (G5): caixa modal branca com as três linhas fixas
+## (título/versão/copyright) e a página de crédito corrente. As páginas giram
+## por `advance_about` (determinístico) e fecham com Return/Esc.
+func _draw_about() -> void:
+	draw_rect(ABOUT_FRAME, BLACK, true)
+	draw_rect(ABOUT_PANEL, WHITE, true)
+	if _about_strings.is_empty():
+		return
+	var fixed_lines: Array[String] = [
+		_about_string("about_title"),
+		_about_string("about_version"),
+		_about_string("about_copyright"),
+	]
+	for index: int in range(fixed_lines.size()):
+		if fixed_lines[index].is_empty():
+			continue
+		_narrow_font_top(
+			fixed_lines[index],
+			Vector2(ABOUT_TEXT_X, ABOUT_TITLE_TOPS[index]),
+			BLACK
+		)
+	draw_rect(ABOUT_SEPARATOR, ABOUT_SEPARATOR_COLOR, true)
+	var label: String = get_about_credit_label()
+	var label_width: int = 0
+	if _small_font != null:
+		label_width = _small_font.measure_line(label)
+	else:
+		label_width = label.length() * 5
+	if not label.is_empty():
+		_draw_small_top(
+			label,
+			Vector2(ABOUT_LABEL_RIGHT_X - label_width, ABOUT_CREDIT_FIRST_TOP),
+			BLACK
+		)
+	var names: PackedStringArray = get_about_credit_lines()
+	for index: int in range(names.size()):
+		_draw_small_top(
+			names[index],
+			Vector2(ABOUT_VALUE_X, ABOUT_CREDIT_FIRST_TOP + index * ABOUT_CREDIT_STEP),
+			BLACK
+		)
+
 
 
 ## Texto de página: `\r` separa parágrafos, a pausa `¸` é ignorada e cada
@@ -3177,3 +3505,7 @@ func _touch_label_at(key_rect: Rect2) -> String:
 
 func _string(key: String) -> String:
 	return str(_strings.get(key, ""))
+
+
+func _about_string(key: String) -> String:
+	return str(_about_strings.get(key, ""))

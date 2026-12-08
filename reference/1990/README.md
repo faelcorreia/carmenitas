@@ -229,3 +229,15 @@ atributo em 5 grupos (hobby/hair/feature/vehicle/food; offsets
 `clue_strings.json` (`counts.clue_strings = 100`) e o loader expõe
 `has_clue_strings()`/`get_clue_strings()`. A composição e o golden da captura
 estão em `reference/1990/ui-layout.md` §3.7 e no item 20 do `BACKLOG.md`.
+
+### 5.7 About e Game > New (`about_strings.json`, G5)
+
+O bloco de créditos do About fica em `0x1974C..0x19847`: os cinco rótulos
+(`Design:`, `Programming:`, `Graphic Artists:`, `Music & Sound:`,
+`Product Manager:`), os cinco valores (nomes separados por CR quando há dois)
+e o bloco título/versão/copyright (`0x197FA`, `0x19821`, `0x19834`; o `ø` de
+Brøderbund é o glifo `0x7F`). A pergunta do Game > New é `0x1BCCD`. O pack
+grava `about_strings.json` (`counts.about_strings = 14`) e o loader expõe
+`has_about_strings()`/`get_about_strings()`/`find_about_string(key)`. A
+geometria do diálogo e o 102 bytes do Save estão em
+`reference/1990/ui-layout.md` §3.14.

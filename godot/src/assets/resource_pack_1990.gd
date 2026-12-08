@@ -13,7 +13,8 @@ extends RefCounted
 ## `strings.json` traz os textos ASCII do sign-on/atribuição lidos do EXE;
 ## `computer_strings.json` traz os rótulos e as mensagens do CRIME; e
 ## `clue_strings.json` as tabelas da testemunha. `dossier_strings.json` traz os
-## dez registros de vilão e os rótulos do card (G4).
+## dez registros de vilão e os rótulos do card (G4); `about_strings.json` traz
+## os créditos do About Carmen e o prompt do Game > New (G5).
 ##
 ## Os PNGs são lidos como bytes e decodificados com `Image`, sem depender do
 ## pipeline de importação do editor.
@@ -28,6 +29,7 @@ const RESOURCES_PATH: String = "resources.json"
 const LOCATIONS_PATH: String = "locations.json"
 const FONTS_PATH: String = "fonts.json"
 const STRINGS_PATH: String = "strings.json"
+const ABOUT_STRINGS_PATH: String = "about_strings.json"
 const CLUE_STRINGS_PATH: String = "clue_strings.json"
 const COMPUTER_STRINGS_PATH: String = "computer_strings.json"
 const DOSSIER_STRINGS_PATH: String = "dossier_strings.json"
@@ -45,6 +47,7 @@ var _resources: Array = []
 var _locations: Array = []
 var _fonts: Array = []
 var _strings: Dictionary = {}
+var _about_strings: Dictionary = {}
 var _clue_strings: Dictionary = {}
 var _computer_strings: Dictionary = {}
 var _dossier_strings: Dictionary = {}
@@ -141,6 +144,15 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 			return false
 		_strings = strings_value as Dictionary
 
+	# about_strings.json carries the About Carmen credits and the Game > New
+	# prompt (G5). Optional for older packs.
+	if _files.has(ABOUT_STRINGS_PATH):
+		var about_value: Variant = _read_json(ABOUT_STRINGS_PATH)
+		if typeof(about_value) != TYPE_DICTIONARY:
+			_error("about_strings.json inválido")
+			return false
+		_about_strings = about_value as Dictionary
+
 	# clue_strings.json carries the 1990 witness tables (prefixes, generic
 	# answers, suspect-city lines, roles and attribute phrases). Optional for
 	# packs generated before the extraction existed.
@@ -187,6 +199,9 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 		_error("contagem de fontes não confere com o manifest")
 	if counts.has("strings") and _strings.size() != int(counts.get("strings", -1)):
 		_error("contagem de strings não confere com o manifest")
+	if counts.has("about_strings"):
+		if _about_strings.size() != int(counts.get("about_strings", -1)):
+			_error("contagem de about strings não confere com o manifest")
 	if counts.has("clue_strings"):
 		if _clue_string_total() != int(counts.get("clue_strings", -1)):
 			_error("contagem de clue strings não confere com o manifest")
@@ -214,6 +229,7 @@ func get_counts() -> Dictionary:
 		"locations": _locations.size(),
 		"fonts": _fonts.size(),
 		"strings": _strings.size(),
+		"about_strings": _about_strings.size(),
 		"clue_strings": _clue_string_total(),
 		"computer_strings": _computer_strings.size(),
 		"dossiers": _dossier_records().size(),
@@ -251,6 +267,20 @@ func has_strings() -> bool:
 
 func find_string(key: String) -> String:
 	return str(_strings.get(key, ""))
+
+
+## Textos do diálogo About e do prompt Game > New (G5), lidos do EXE 1990.
+## O caminho 1986 não lê este arquivo.
+func has_about_strings() -> bool:
+	return not _about_strings.is_empty()
+
+
+func get_about_strings() -> Dictionary:
+	return _about_strings
+
+
+func find_about_string(key: String) -> String:
+	return str(_about_strings.get(key, ""))
 
 
 ## Strings do computador de mandados (CRIME): rótulos, READY. e mensagens do

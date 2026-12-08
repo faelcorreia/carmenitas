@@ -477,6 +477,30 @@ func _test_resource_pack_1990() -> void:
 		"1990 Hall title and empty message come from the EXE strings"
 	)
 
+	_check(int(counts.get("about_strings", -1)) == 14, "1990 about string count is 14")
+	_check(pack.has_about_strings(), "1990 About/New strings are indexed")
+	_check(
+		pack.find_about_string("about_title")
+			== "Where in the World is Carmen Sandiego?"
+			and pack.find_about_string("about_version") == "MS-DOS Version 2.1",
+		"1990 About title and version come from the EXE strings"
+	)
+	_check(
+		pack.find_about_string("about_design_label") == "Design:"
+			and pack.find_about_string("about_design_names")
+				== "Gene Portwood\rLauren Elliott",
+		"1990 About design label/names come from the EXE strings"
+	)
+	_check(
+		pack.find_about_string("next_case_prompt")
+			== "Ready for your next case, %s? ",
+		"1990 next-case prompt comes from the EXE, not the 1986 program"
+	)
+	_check(
+		pack.find_about_string("about_copyright").unicode_at(18) == 0x7F,
+		"1990 About copyright keeps the original 0x7F glyph"
+	)
+
 	_check(int(counts.get("clue_strings", -1)) == 100, "1990 clue string count is 100")
 	_check(pack.has_clue_strings(), "1990 witness clue strings are indexed")
 	var clue_strings: Dictionary = pack.get_clue_strings()
@@ -787,6 +811,7 @@ func _test_ui_1990() -> void:
 	_test_ui_1990_warrant(pack)
 	_test_ui_1990_modals(pack)
 	_test_ui_1990_saves(pack)
+	_test_ui_1990_game_menu(pack)
 
 	screen.free()
 
@@ -1706,6 +1731,240 @@ func _test_ui_1990_saves(pack: ResourcePack1990Script) -> void:
 	saved.free()
 	screen.free()
 	ProjectSettings.set_setting("carmen/saves/root", "user://f8_tests")
+
+
+## Item 13 / G5: About Carmen, New, Save e Quit. A geometria vem de
+## `probe27`, `probe29` e `probe34`; o texto, de `about_strings.json`. O Save
+## é silencioso e grava o caso/perfil 1990; o Quit pede a volta ao menu.
+func _test_ui_1990_game_menu(pack: ResourcePack1990Script) -> void:
+	_section("ui_1990_game_menu")
+
+	_check(
+		GameScreen1990Script.ABOUT_FRAME == Rect2(59, 39, 202, 56)
+			and GameScreen1990Script.ABOUT_PANEL == Rect2(60, 40, 200, 54)
+			and GameScreen1990Script.ABOUT_SEPARATOR == Rect2(64, 74, 193, 1)
+			and GameScreen1990Script.ABOUT_LABEL_RIGHT_X == 156
+			and GameScreen1990Script.ABOUT_VALUE_X == 164
+			and GameScreen1990Script.ABOUT_PAGE_COUNT == 5,
+		"1990 About box matches the captured geometry (probe27/probe34)"
+	)
+	_check(
+		GameScreen1990Script.DIALOG_YES_RECT == Rect2(150, 176, 80, 13)
+			and GameScreen1990Script.DIALOG_NO_RECT == Rect2(234, 176, 80, 13)
+			and GameScreen1990Script.DIALOG_YELLOW == Color(1.0, 1.0, 0.333)
+			and GameScreen1990Script.DIALOG_RED == Color(0.667, 0.0, 0.0),
+		"1990 Yes/No buttons match the captured size and colours"
+	)
+
+	var screen: GameScreen1990Script = _make_1990_city_screen(pack)
+	if screen == null:
+		_check(false, "1990 game menu boots into the city")
+		return
+	var flow: FlowScript = screen.get_flow()
+
+	# Menu Game abre sem item destacado; Down/Return abre o About.
+	screen.handle_key(_alt_key(KEY_G))
+	_check(
+		screen.get_menu_open() == "game" and screen.get_menu_index() == -1,
+		"1990 Game menu opens without a focused item"
+	)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.is_about_open()
+			and screen.get_last_action() == &"about"
+			and screen.get_menu_open() == "",
+		"1990 Game -> About opens the credit dialog"
+	)
+	_check(
+		screen.get_about_page() == 0
+			and screen.get_about_page_count() == 5
+			and screen.get_about_credit_label() == "Design:"
+			and screen.get_about_credit_lines()
+				== PackedStringArray(["Gene Portwood", "Lauren Elliott"]),
+		"1990 About starts on the DESIGN page from the EXE strings"
+	)
+	# A página gira por um avanço determinístico, não pelo relógio real.
+	screen.advance_about(2.5)
+	_check(
+		screen.get_about_page() == 1
+			and screen.get_about_credit_label() == "Programming:"
+			and screen.get_about_credit_lines() == PackedStringArray(["Glenn Axworthy"]),
+		"1990 About advances to the PROGRAMMING page after 2.5 s"
+	)
+	screen.advance_about(10.0)
+	_check(screen.get_about_page() == 0, "1990 About cycles back to DESIGN")
+	screen.set_about_page(4)
+	_check(
+		screen.get_about_credit_label() == "Product Manager:"
+			and screen.get_about_credit_lines() == PackedStringArray(["Cricket Rothrum"]),
+		"1990 About reaches the PRODUCT MANAGER page"
+	)
+	# Return e Esc fecham sem mudar a tela de trás (probe34).
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		not screen.is_about_open()
+			and screen.get_last_action() == &"about_close"
+			and flow.screen == FlowScript.Screen.CITY_MENU
+			and screen.get_state() == GameScreen1990Script.State.CITY,
+		"1990 About closes with Return and returns to the city"
+	)
+	screen.handle_key(_alt_key(KEY_G))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(screen.is_about_open(), "1990 About reopens for the Escape test")
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		not screen.is_about_open() and screen.get_last_action() == &"about_close",
+		"1990 About closes with Escape"
+	)
+	# Clique fecha no toque (adaptação do port; o original foi provado por tecla).
+	screen.handle_key(_alt_key(KEY_G))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	screen.handle_touch(Vector2(160, 100), false)
+	_check(not screen.is_about_open(), "1990 About closes on a click (touch adaptation)")
+
+	# New: pergunta 1990 no papel e sem o `(Y/N)` da string 1986.
+	screen.handle_key(_alt_key(KEY_G))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		flow.screen == FlowScript.Screen.NEXT_CASE
+			and screen.get_last_action() == &"new_prompt",
+		"1990 Game -> New opens the next-case prompt"
+	)
+	var prompt: String = screen.get_next_case_prompt_text()
+	_check(
+		prompt == "Ready for your next case, OVER? ",
+		"1990 New uses the 1990 prompt string, not the 1986 one"
+	)
+	_check(
+		not prompt.contains("(Y/N)"),
+		"1990 New prompt does not reuse the 1986 (Y/N) suffix"
+	)
+	# No: o fluxo volta ao título (regra do próximo caso 1990).
+	_press_screen(screen, KEY_N)
+	_check(
+		screen.get_state() == GameScreen1990Script.State.TITLE
+			and flow.state == FlowScript.State.TITLE
+			and screen.get_last_action() == &"next_case_no",
+		"1990 New -> N returns to the title"
+	)
+	screen.free()
+
+	# New -> Yes: recomeça um caso e cai na atribuição, como a captura.
+	screen = _make_1990_city_screen(pack)
+	flow = screen.get_flow()
+	var case_before: int = flow.get_case_number()
+	screen.handle_key(_alt_key(KEY_G))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_state() == GameScreen1990Script.State.ASSIGNMENT
+			and flow.state == FlowScript.State.ASSIGNMENT
+			and screen.get_last_action() == &"next_case_yes"
+			and flow.get_case_number() == case_before + 1,
+		"1990 New -> Yes starts the next case in the assignment"
+	)
+	_check(flow.pages.size() > 0, "1990 New -> Yes rebuilds the assignment pages")
+	screen.free()
+
+	# Save: silencioso, grava o caso/perfil 1990 e restaura o estado.
+	var dir: String = _f8_dir("ui_1990_game_menu_saves")
+	ProjectSettings.set_setting("carmen/saves/root", dir)
+	screen = _make_1990_city_screen(pack)
+	flow = screen.get_flow()
+	var city_before: String = flow.city_stem
+	var case_number_before: int = flow.get_case_number()
+	screen.handle_key(_alt_key(KEY_G))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_last_action() == &"save"
+			and screen.get_saves() != null
+			and FileAccess.file_exists(screen.get_saves().detective_path()),
+		"1990 Game -> Save writes the 1990 profile without a dialog"
+	)
+	var store: SaveStoreScript = SaveStoreScript.new(dir, "1990")
+	var profile: Dictionary = store.load_profile()
+	_check(
+		typeof(profile.get("current_case")) == TYPE_DICTIONARY,
+		"1990 Save persists the current case"
+	)
+	var cities: Array = []
+	for city_value: Variant in pack.get_cities():
+		if typeof(city_value) != TYPE_DICTIONARY:
+			continue
+		var city: Dictionary = city_value as Dictionary
+		cities.append({
+			"stem": str(int(city.get("id", -1))),
+			"name": str(city.get("name", "")),
+		})
+	var restored: GameScreen1990Script = GameScreen1990Script.new()
+	_check(restored.setup(pack, true), "1990 shell restarts with the saved profile")
+	if restored.get_flow() != null:
+		_check(restored.get_flow().has_saved_case(), "1990 shell sees the saved case")
+		_check(
+			restored.get_flow().restore_saved_case(cities)
+				and restored.get_flow().city_stem == city_before
+				and restored.get_flow().get_case_number() == case_number_before,
+			"1990 Save restores the city and case number"
+		)
+	var store_1986: SaveStoreScript = SaveStoreScript.new(dir, "1986")
+	var other: Dictionary = store_1986.load_detective()
+	_check(
+		bool(other.get("missing", false)),
+		"1990 Game -> Save does not touch the 1986 store"
+	)
+	restored.free()
+	screen.free()
+
+	# Save desabilitado fora da cidade (o original mostra o item cinza).
+	var title: GameScreen1990Script = GameScreen1990Script.new()
+	if title.setup(pack, false):
+		title.handle_key(_alt_key(KEY_G))
+		_press_screen(title, KEY_DOWN)
+		_press_screen(title, KEY_DOWN)
+		_press_screen(title, KEY_DOWN)
+		_press_screen(title, KEY_ENTER)
+		_check(
+			title.get_last_action() == &"save_unavailable",
+			"1990 Save is disabled before a case starts"
+		)
+	title.free()
+
+	# Quit: o app volta ao menu inicial; o pedido é consumido uma vez.
+	screen = _make_1990_city_screen(pack)
+	screen.handle_key(_alt_key(KEY_G))
+	for _step: int in range(4):
+		_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_last_action() == &"quit" and screen.consume_quit_request(),
+		"1990 Game -> Quit requests the boot menu"
+	)
+	_check(
+		not screen.consume_quit_request()
+			and screen.get_state() == GameScreen1990Script.State.CITY,
+		"1990 Quit request is consumed once and leaves the city state"
+	)
+	screen.free()
+	ProjectSettings.set_setting("carmen/saves/root", "user://f8_tests")
+
+
+## Evento de teclado com Alt, usado pelos menus desenhados (Alt+G etc.).
+func _alt_key(keycode: int) -> InputEventKey:
+	var event: InputEventKey = InputEventKey.new()
+	event.keycode = keycode
+	event.alt_pressed = true
+	event.pressed = true
+	return event
 
 
 ## Confere os 30 dicionários de cidade e o motor de caso sobre eles: o mesmo

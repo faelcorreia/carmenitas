@@ -132,6 +132,42 @@ class PureTest(unittest.TestCase):
                          "Other 9")
 
 
+    def test_reads_synthetic_about_block(self) -> None:
+        # Bloco sintético no mesmo layout do EXE: rótulos/valores em
+        # 0x1974C..0x19847 (Design..copyright) e o prompt em 0x1BCCD.
+        import tempfile
+        payload = {
+            0x1974C: b"Design:\x00",
+            0x19754: b"Programming:\x00",
+            0x19761: b"Graphic Artists:\x00",
+            0x19772: b"Music & Sound:\x00",
+            0x19781: b"Product Manager:\x00",
+            0x19792: b"Gene Portwood\rLauren Elliott\x00",
+            0x197AF: b"Glenn Axworthy\x00",
+            0x197BE: b"Leila Bronstein\rBarbara Lawrence\x00",
+            0x197DF: b"Tom Rettig\x00",
+            0x197EA: b"Cricket Rothrum\x00",
+            0x197FA: b"Where in the World is Carmen Sandiego?\x00",
+            0x19821: b"MS-DOS Version 2.1\x00",
+            0x19834: b"Copyright 1990, Br\x7fderbund Software\x00",
+            0x1BCCD: b"Ready for your next case, %s? \x00",
+        }
+        data = bytearray(0x1BD00)
+        for offset, chunk in payload.items():
+            data[offset:offset + len(chunk)] = chunk
+        handle = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
+        handle.write(data)
+        handle.close()
+        parsed = packer.read_about_strings(Path(handle.name))
+        self.assertEqual(parsed["about_title"],
+                         "Where in the World is Carmen Sandiego?")
+        self.assertEqual(parsed["about_design_names"],
+                         "Gene Portwood\rLauren Elliott")
+        self.assertEqual(parsed["about_copyright"][18], "\x7f")
+        self.assertEqual(parsed["next_case_prompt"],
+                         "Ready for your next case, %s? ")
+
+
 class IntegrationTest(unittest.TestCase):
     def _paths(self) -> tuple[Path, Path, Path]:
         image = ROOT / "assets/extracted/1990/enhanced-1990/CARMEN_ENHANCED_UNPACKED.bin"
@@ -151,6 +187,7 @@ class IntegrationTest(unittest.TestCase):
             manifest["counts"],
             {"cities": 30, "screens": 21, "resources": 135,
              "locations": 12, "fonts": 3, "strings": 35,
+             "about_strings": 14,
              "clue_strings": 100, "computer_strings": 13,
              "dossiers": 10, "dossier_strings": 98},
         )
@@ -219,6 +256,30 @@ class IntegrationTest(unittest.TestCase):
         )
         self.assertEqual(
             strings["footer_continue_line2"], "button to continue."
+        )
+        about = json.loads((first / "about_strings.json").read_text())
+        self.assertEqual(len(about), 14)
+        self.assertEqual(
+            about["about_title"],
+            "Where in the World is Carmen Sandiego?",
+        )
+        self.assertEqual(about["about_version"], "MS-DOS Version 2.1")
+        self.assertEqual(about["about_design_label"], "Design:")
+        self.assertEqual(
+            about["about_design_names"], "Gene Portwood\rLauren Elliott"
+        )
+        self.assertEqual(about["about_programming_names"], "Glenn Axworthy")
+        self.assertEqual(
+            about["about_graphic_artists_names"],
+            "Leila Bronstein\rBarbara Lawrence",
+        )
+        self.assertEqual(about["about_music_sound_names"], "Tom Rettig")
+        self.assertEqual(
+            about["about_product_manager_names"], "Cricket Rothrum"
+        )
+        self.assertEqual(about["about_copyright"][18], "\x7f")
+        self.assertEqual(
+            about["next_case_prompt"], "Ready for your next case, %s? "
         )
         computer = json.loads((first / "computer_strings.json").read_text())
         self.assertEqual(len(computer), 13)

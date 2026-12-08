@@ -12,8 +12,9 @@ UI image groups of CARMEN.DAT (1000, 1100, 1200, 1300, 1400, 1500, 1600,
 three proportional bitmap fonts embedded in the unpacked EXE (fonts.json), the
 sign-on/assignment/roster/Hall UI strings read from the ASCII block of that
 image (strings.json), the witness/clue tables (clue_strings.json), the CRIME
-screen labels and result messages (computer_strings.json) and the ten villain
-dossier records and labels (dossier_strings.json).
+screen labels and result messages (computer_strings.json), the ten villain
+dossier records and labels (dossier_strings.json) and the About credits plus
+the Game > New prompt (about_strings.json).
 
 Usage:
     python3 -I tools/build_resource_pack_1990.py \
@@ -186,6 +187,28 @@ COMPUTER_STRING_OFFSETS = {
     "suspects": 0x1AF1A,
 }
 
+# About Carmen dialog and the Game > New prompt (G5). The credit block is plain
+# ASCII/NUL in the unpacked EXE (`0x1974C`..`0x19847`); the title/version block
+# follows it and the next-case prompt lives near the epilogue strings. The
+# copyright keeps the original 0x7F glyph (the body/narrow font renders it),
+# so the builder escapes it as \u007f in the JSON.
+ABOUT_STRING_OFFSETS = {
+    "about_design_label": 0x1974C,
+    "about_programming_label": 0x19754,
+    "about_graphic_artists_label": 0x19761,
+    "about_music_sound_label": 0x19772,
+    "about_product_manager_label": 0x19781,
+    "about_design_names": 0x19792,
+    "about_programming_names": 0x197AF,
+    "about_graphic_artists_names": 0x197BE,
+    "about_music_sound_names": 0x197DF,
+    "about_product_manager_names": 0x197EA,
+    "about_title": 0x197FA,
+    "about_version": 0x19821,
+    "about_copyright": 0x19834,
+    "next_case_prompt": 0x1BCCD,
+}
+
 UI_STRING_OFFSETS = {
     "headquarters": 0x1B106,
     # Menu/roster/Hall texts of the 1990 EXE. The roster title and columns are
@@ -253,6 +276,30 @@ def read_ui_strings(image: Path) -> dict[str, str]:
     strings["sign_on_prompt"] = (
         strings["sign_on_prompt_head"] + " " + strings["sign_on_prompt_tail"]
     )
+    return strings
+
+
+def read_about_strings(image: Path) -> dict[str, str]:
+    """Read the About dialog and Game > New prompt strings (G5).
+
+    The About credit block is plain ASCII/NUL in the unpacked EXE. The inner
+    CR of two-name lines is kept as the line separator; the copyright keeps the
+    original 0x7F glyph, escaped as ``\\u007f`` by the JSON writer.
+    """
+    data = image.read_bytes()
+    strings: dict[str, str] = {}
+    for key, offset in ABOUT_STRING_OFFSETS.items():
+        if offset <= 0 or offset >= len(data):
+            raise SystemExit(f"about string offset outside the image: {key}")
+        end = data.find(b"\x00", offset)
+        if end < 0:
+            raise SystemExit(f"unterminated about string: {key}")
+        strings[key] = data[offset:end].decode("latin-1").strip("\r")
+    # The title/version/copyright block is one CR-separated NUL string in the
+    # EXE; the dialog draws each line at its own y. Keep the first line for the
+    # title and the version, and the whole copyright line.
+    for key in ("about_title", "about_version"):
+        strings[key] = strings[key].split("\r", 1)[0]
     return strings
 
 
@@ -587,6 +634,13 @@ def build(source: Path, image: Path, out: Path) -> int:
             "utf-8"
         ),
     )
+    about_strings = read_about_strings(image)
+    about_json = json.dumps(
+        about_strings, ensure_ascii=False, indent=1, sort_keys=True
+    ).replace("\x7f", "\\u007f")
+    files["about_strings.json"] = write_bytes(
+        out / "about_strings.json", about_json.encode("utf-8")
+    )
     clue_strings = read_clue_strings(image)
     files["clue_strings.json"] = write_bytes(
         out / "clue_strings.json",
@@ -692,6 +746,7 @@ def build(source: Path, image: Path, out: Path) -> int:
         "locations": "locations.json",
         "fonts": "fonts.json",
         "strings": "strings.json",
+        "about_strings": "about_strings.json",
         "clue_strings": "clue_strings.json",
         "computer_strings": "computer_strings.json",
         "dossier_strings": "dossier_strings.json",
@@ -702,6 +757,7 @@ def build(source: Path, image: Path, out: Path) -> int:
             "locations": len(locations),
             "fonts": len(fonts),
             "strings": len(strings),
+            "about_strings": len(about_strings),
             "clue_strings": clue_string_count,
             "computer_strings": len(computer_strings),
             "dossiers": len(dossier_strings["records"]),
@@ -716,6 +772,7 @@ def build(source: Path, image: Path, out: Path) -> int:
           f"palettes={len(palettes)} resources={len(resources)} "
           f"locations={len(locations)} fonts={len(fonts)} "
           f"strings={len(strings)} clue_strings={clue_string_count} "
+          f"about_strings={len(about_strings)} "
           f"computer_strings={len(computer_strings)} "
           f"dossiers={len(dossier_strings['records'])} "
           f"dossier_strings={dossier_string_count}")

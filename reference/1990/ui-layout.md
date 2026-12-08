@@ -71,8 +71,10 @@ DOSBox. Não altera código nem assets do port.
 - Abrir por teclado: `Alt+G`, `Alt+O`, `Alt+A`, `Alt+D` (`[live]`). O clique na
   barra não abriu o menu na automação; só o acelerador foi comprovado. `[unk]`
   se o clique simples basta (G7).
-- `Game → About Carmen…`/`New`/`Save`/`Quit` aparecem no dropdown (`[live]`),
-  mas as telas/diálogos resultantes não foram capturados (§7, G5/G6).
+- `Game → About Carmen…`/`New`/`Save`/`Quit` foram capturados (§3.14, G5):
+  About abre uma caixa de créditos em 5 páginas; New abre a pergunta do
+  próximo caso no papel, com Yes/No; Save grava silenciosamente no primeiro
+  slot livre `GAME%d.SAV`; Quit sai para o DOS sem confirmação visível.
   `Options → Sound/Joystick` foi capturado (`probe14/06_menu_o.png`); Sound
   mostra um `✓` quando ligado e o diálogo de configuração não foi aberto.
 - Não foi observada barra de destaque de item (hover/teclado) nos dropdowns
@@ -123,6 +125,7 @@ boot
 | Intro/attract | preto + barra | `CARMEN01–05` como sprites andando (ladrão ≈5,6 s, policiais ≈4,8 s) `[live][cap]` | automático | automático |
 | Cartaz da ACME | preto + barra | arte 259×148 e o texto do caper `[live]`; ≈4,8 s | intro | automático |
 | Título | `CARMEN06`/2101 (320×188) | nenhum; cursor do mouse | boot/retorno | tecla/clique |
+| About | cidade/tela de trás + caixa modal | créditos em 5 páginas (título/versão/copyright + 1 página por função) | Game→About | Return/Esc |
 | Sign-on | `CARMEN07` + arte 1001 (mesa/impressora) | texto no papel, cursor de bloco, diálogo Yes/No | título | nome válido ou novo |
 | Atribuição | mesma tela do sign-on | 3 páginas de texto no papel + rodapé "press any key" | identificação | tecla/clique |
 | Cidade | painéis desenhados + ilustração da cidade | texto (descrição/pista), 4 botões | atribuição/viagem/investigação | ações |
@@ -557,7 +560,8 @@ abriu o roster).
 
 ### 3.13 Desfecho e próximo caso
 
-`[dec]` strings e `[dat]` artes 1600/1630; `[unk]` layout (G3).
+`[dec]` strings e `[dat]` artes 1600/1630; o layout da pergunta do próximo
+caso foi medido (§3.14) e o das demais páginas do desfecho segue `[unk]` (G3).
 
 - Gatilhos: chegar ao esconderijo certo, investigar o local do esconderijo,
   ou o relógio passar de domingo 17h.
@@ -577,9 +581,77 @@ abriu o roster).
 - O desfecho reusa os estágios do `GameFlow` (arrest → chase → jail) e as
   páginas do epílogo; cada tecla/clique chama `outcome_advance`. A página do
   roster (`OUTCOME_PAGE_ROSTER`) desenha o modal do roster.
-- "Ready for your next case?" aparece em página cheia com os botões Yes/No do
-  sign-on; `Y`/`Return` começa o próximo caso (`refresh_assignment_pages`) e
-  `N`/`Esc` volta ao título. Fechar G3 exige a captura dos sete desfechos.
+- "Ready for your next case?" tem layout medido pela captura do Game > New
+  (§3.14): a tela da cidade sem os quatro botões, arte 1001 à esquerda, a
+  pergunta no papel e os botões Yes/No medidos. `Y`/`Return` começa o próximo
+  caso (`refresh_assignment_pages`); o cancelamento (`N`/`Esc`) volta ao
+  título pela regra do fluxo do port, porque o destino exato na captura do
+  New ficou `[unk]`. O mesmo desenho é usado no fim do caso; as outras páginas
+  do desfecho continuam `[unk]` (G3).
+
+### 3.14 Menus Game: About, New, Save e Quit (G5)
+
+`[live]` `probe27/02_about_*`, `probe29/*` e `probe34/*`; `[dec]`
+`FUN_1000_464e` (save). Os textos vêm de `about_strings.json`, extraído do
+bloco do EXE: rótulos em `0x1974C/54/61/72/81`, nomes em
+`0x19792/AF/BE/DF/EA`, título em `0x197FA`, versão em `0x19821`, copyright em
+`0x19834` e a pergunta em `0x1BCCD`.
+
+**About Carmen…** — caixa modal sobre a tela de trás (a cidade continua
+visível em volta):
+
+| Elemento | Retângulo/posição |
+| --- | --- |
+| Moldura preta (1 px) | `(59,39)-(260,94)` |
+| Interior branco | `(60,40)-(259,93)` |
+| Linhas fixas (fonte `narrow`, 7 px, passo 10) | `x=64`, topos `44/54/64` |
+| Separador vermelho `(255,85,85)` | `y=74`, `x=64..256` |
+| Créditos (fonte `small`, 5 px, passo 6) | rótulo à direita em `x=156`; valor em `x=164`; topo `78` e continuação `84` |
+
+- As três linhas fixas são o título, "MS-DOS Version 2.1" e o copyright; o
+  `ø` de Brøderbund é o glifo `0x7F` do EXE (a fonte o desenha).
+- As cinco páginas de crédito se alternam a cada ≈2,5 s, em ciclo, na ordem
+  Design (Gene Portwood / Lauren Elliott), Programming (Glenn Axworthy),
+  Graphic Artists (Leila Bronstein / Barbara Lawrence), Music & Sound (Tom
+  Rettig) e Product Manager (Cricket Rothrum). A fonte `small` só tem
+  maiúsculas, por isso os nomes aparecem em caixa alta.
+- Fecha com `Return` ou `Esc` (`probe34`) e volta à tela de trás sem mudar o
+  jogo. Outras teclas não foram provadas (`[unk]`); o port só fecha com essas
+  duas.
+
+**New** — a pergunta do próximo caso, `probe29`:
+
+- A tela é a cidade (cabeçalho com cidade/dia/hora e descrição do painel
+  direito), **sem os quatro botões**; a ilustração é trocada pela arte 1001 e
+  a pergunta vai no papel. Ela usa a fonte `narrow` em `x=24`, última linha
+  em `y=138` e quebra em 96 px: "Ready for your" / "next case, test?".
+- Botões Yes `(150,176)-(229,188)` e No `(234,176)-(313,188)`: moldura preta
+  de 1 px, interior amarelo `(255,255,85)`, acelerador vermelho `(170,0,0)` e
+  o resto do rótulo preto. Só o **Yes** (o botão padrão) tem sombra cinza
+  `(85,85,85)` 2 px à direita/1 abaixo; o No é moldura simples.
+- O texto do EXE (`0x1BCCD`, "Ready for your next case, %s? ") substitui a
+  string 1986; o `(Y/N)` do 1986 não aparece.
+- Yes (`Return`/`Y`) começa um novo caso e cai na identificação/atribuição
+  (`probe29/yes_04_yes_19`). O `N` foi ecoado no papel e escondeu o Yes/No,
+  mas a captura não fixou o destino exato do cancelamento (`[unk]`); o port
+  segue a regra do próximo caso 1990 (`N`/`Esc` → título).
+
+**Save** — silencioso, sem diálogo. O decompilado `FUN_1000_464e` procura o
+primeiro `GAME%d.SA` inexistente de 0 a 9999 e grava 102 bytes; a captura
+gerou `GAME0.SAV` (o sufixo `.SAV` observado difere do `GAME%d.SA` do EXE,
+`[unk]`). Duas amostras de 102 bytes mostram: 13 palavras LE em `0x00..0x19`,
+título do caso NUL-terminado em `0x1A` (15 e 28 bytes observados), 47 bytes
+fixos em `0x37..0x65` e seis `0xFF` no fim; a semântica de cada campo é
+`[unk]`. O port não grava esse binário: usa o `SaveStore` do variant 1990 no
+slot único do perfil/caso e mantém os saves 1986 separados. Save fica
+desabilitado (cinza) antes de um caso começar, como na captura do sign-on
+(`probe25/04_save_focus`).
+
+**Quit** — o original sai para o DOS imediatamente: `probe27/08_quit_00`
+mostra o prompt do DOS 0,15 s depois do `Return`, sem confirmação. A string
+"Do you really want to quit?" (`0x198FF`) existe no EXE mas não apareceu nesse
+caminho (`[unk]` onde é usada). No port o efeito equivalente é voltar ao menu
+inicial.
 
 ## 4. Modelo de entrada
 
@@ -591,6 +663,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 | Tela | Alvos |
 | --- | --- |
 | Barra | rótulos Game/Options/Acme/Dossiers e itens dos dropdowns |
+| About | o diálogo fecha com `Return`/`Esc`; clique no diálogo não foi testado (`[unk]`) |
 | Título/intro | qualquer ponto |
 | Sign-on/atribuição | página (qualquer ponto), Yes/No, campo do papel |
 | Cidade | os 4 botões; o resto não é clicável |
@@ -614,8 +687,11 @@ com o framebuffer 320×200. Alvos clicáveis:
 - Cidade: `Left`/`Right`/`Down` movem o foco entre os 4 botões; `Return`
   ativa; `Esc` fecha overlays e volta à cidade.
 - Computador: `Up`/`Down` movem a linha; `Return` em COMPUTE; `Esc` sai.
-- Menus: `Alt+G/O/A/D` abrem; `Esc` fecha. Navegação por setas nos dropdowns
-  e nos popups não foi comprovada (§7, G7).
+- Menus: `Alt+G/O/A/D` abrem; `Esc` fecha. O dropdown Game foi percorrido
+  com `Down`/`Up` + `Return` (`probe27`/`probe29`); a navegação interna dos
+  outros dropdowns e dos popups segue não comprovada (§7, G7).
+- Game: About fecha com `Return`/`Esc`; New usa Yes (`Return`/`Y`) e No
+  (`N`/`Esc`); Save é silencioso; Quit sai para o DOS.
 - `Ctrl-D` no roster (rótulo do botão Delete); `Esc` cancela.
 - Atalhos globais do 1986 (Ctrl-F Hall, Ctrl-L roster) podem existir no 1990,
   mas não foram testados (§7, G7).
@@ -784,7 +860,7 @@ falta, com o roteiro de DOSBox:
 | G2 | Hall da Fama 1990 | **Fechado para o Hall populado:** `probe16/04_hall.png` mede o 3001 recortado em `(35,30)-(284,179)` (250×150; o original corta as 8 colunas da direita), a barra de título `(36,19)-(283,27)` com plaqueta branca `(123,19)-(196,27)`, os nomes na fonte `small` amarela, duas colunas centradas em `x=114/214`, topo `76`, passo `6`, ordem por coluna, e o botão Cancel `(185,163)-(280,175)`. Fecha só com Esc ou clique no Cancel; Return, Space e clique no painel não fecham. Restam `[unk]` o **Hall vazio** (a string `0x1B464` está fechada, mas não há captura para a posição/fonte da mensagem; o port usa `body` branco em `(160,95)`) e a regra interna do grupo Cancel/ESC (o port reusa o botão do roster). |
 | G3 | Desfechos | **Parcial:** o port desenha as páginas do `GameFlow`, usa a arte 1630 (JAIL) quando há prisão e chega à pergunta do próximo caso sem travar. Falta capturar: perseguição, prisão sem mandado, suspeito errado, tempo esgotado, sucesso, Carmen presa, Hall, "next case" e a geometria das páginas. |
 | G4 | Dossiê de vilão | **Fechado para o card:** `probe19/01..10_card` e `probe20/01..10_card` medem o painel branco `(21,48)-(294,186)`, a borda B/W/B/W em `x=296..298`/`y=188..190`, a aba do título `(166,36)-(275,47)` com o nome curto em `small` (topo 41, centro 221), o retrato 1301..1310 em `(31,58)` com passe-partout de 2 px, os oito campos em `x=107` (seis primeiros) e `x=31` (Feature/Other), topos `58,70,82,106,118,130,142,166`, passo 10, rótulo `body`/valor `narrow` e quebra antes de `x=294`. Os registros saem da tabela de offsets em `0x19D91` (base `0x196F0`) e estão em `dossier_strings.json`. O fechamento é por qualquer tecla ou clique (`probe21`). Resta `[unk]` a seleção por **clique** num item do dropdown: a automação fechou o menu e voltou à cidade sem abrir o card; só Down+Return foi provado. |
-| G5 | About Carmen / New / Save / Quit | `Alt+G` → cada item; capturar diálogos (Save pergunta o slot `GAME%d.SA`). |
+| G5 | About Carmen / New / Save / Quit | **Fechado para os quatro itens:** About é a caixa `(59,39)-(260,94)` com 5 páginas de crédito (fonte `narrow`/`small`, fecho por Return/Esc); New é a pergunta do próximo caso no papel, sem os quatro botões, com Yes/No medidos; Save grava 102 bytes no primeiro `GAME%d.SAV` livre, sem diálogo; Quit sai para o DOS sem confirmação. Textos em `about_strings.json`. Restam `[unk]`: teclas de About além de Return/Esc, o destino exato do cancelamento do New (a captura só mostrou o N ecoado), o uso da string "Do you really want to quit?" (`0x198FF`), a semântica dos campos do `GAME0.SAV` e o sufixo `.SAV` vs `GAME%d.SA`. |
 | G6 | Options (Sound/Joystick) | `Alt+O` → cada item; capturar o diálogo e o estado das opções. |
 | G7 | Interação fina | **Parcial:** `probe14/09_down_*` prova `Down`/`Up` no computador (SEX→…→COMPUTE, sem parar na linha vazia) e `Return` num atributo troca o valor (`HAIR`→"brown"), sem fechar a tela; `probe9/03_depart`/`probe12/03_return` provam `Down`/`Up` e a lista de viagem. `Left/Right` no formulário **não** foi testado e não entra no port. Continuam abertos: clique na barra abre menu? setas em dropdown/popup? foco inicial dos 4 botões? Ctrl-F/Ctrl-L existem? Medir com cliques lentos e teclas. |
 | G8 | Save/roster 1990 | Inspecionar `GAME1.SA`, `C_FILE_INF` e `ACME.DAT` gerados (tamanho, campos, slots). Só necessário se o port for importar saves originais. |
