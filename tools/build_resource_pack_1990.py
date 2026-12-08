@@ -75,11 +75,14 @@ RESOURCE_NAMES = {
     2001: "splash_logo",
 }
 
-# Ids 1004-1008 are 33x23 icons, 2002-2005 the 15x20 loading ellipsis.
+# Ids 1004-1008 are the 33x23 city button icons (HIDE/SEE/DEPART/?/CRIME,
+# proven in item 19). Ids 2002-2005 are 15x20 overlays whose use is still
+# `[unk]`; they are not the "Wait..." ellipsis (the pixels are sparse dots and
+# growing crosses) and not the mouse cursor (the captures show the BIOS arrow).
 for _index in range(1004, 1009):
     RESOURCE_NAMES[_index] = "icon"
 for _index in range(2002, 2006):
-    RESOURCE_NAMES[_index] = "ellipsis"
+    RESOURCE_NAMES[_index] = "overlay"
 
 # Sign-on/assignment strings. The block is plain ASCII terminated by NUL in the
 # unpacked EXE (not Huffman); offsets come from `build/1990/ui/strings-1990.tsv`
@@ -321,6 +324,11 @@ UI_STRING_OFFSETS = {
     "pronoun_he": 0x1BD8C,
     "pronoun_his": 0x1BD91,
     "pronoun_him": 0x1BD97,
+    # ACME poster of the intro (G10). The two lines are plain ASCII/NUL next
+    # to the sign-on/roster block; the capture `probe2/c_t32` draws them above
+    # and below facade 2201. The poster itself is item 19.
+    "intro_caper": 0x19874,
+    "intro_crack": 0x1989C,
 }
 
 

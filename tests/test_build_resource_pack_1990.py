@@ -335,7 +335,7 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual(
             manifest["counts"],
             {"cities": 30, "screens": 21, "resources": 135,
-             "locations": 12, "fonts": 3, "strings": 35,
+             "locations": 12, "fonts": 3, "strings": 37,
              "about_strings": 14,
              "clue_strings": 100, "computer_strings": 13,
              "dossiers": 10, "dossier_strings": 98,
@@ -383,7 +383,14 @@ class IntegrationTest(unittest.TestCase):
         small = next(font for font in fonts if font["name"] == "small")
         self.assertEqual((small["baseline"], small["descender"]), (5, 0))
         strings = json.loads((first / "strings.json").read_text())
-        self.assertEqual(len(strings), 35)
+        self.assertEqual(len(strings), 37)
+        self.assertEqual(
+            strings["intro_caper"], "Carmen's gang has pulled another caper!"
+        )
+        self.assertEqual(
+            strings["intro_crack"],
+            "and it's up to you to crack the case...",
+        )
         self.assertEqual(strings["roster_title"], "Acme Detective Roster")
         self.assertEqual(strings["roster_name"], "Name")
         self.assertEqual(strings["roster_rank"], "Rank")

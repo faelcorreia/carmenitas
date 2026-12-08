@@ -130,8 +130,8 @@ boot
 | Estado | Fundo/base | Desenhado por cima | Entrada | Saída |
 | --- | --- | --- | --- | --- |
 | Splash | preto + barra | logo 2001 (245×142) com o texto do logo embutido `[live][dat]`; ≈12,8 s | boot | automático |
-| Intro/attract | preto + barra | `CARMEN01–05` como sprites andando (ladrão ≈5,6 s, policiais ≈4,8 s) `[live][cap]` | automático | automático |
-| Cartaz da ACME | preto + barra | arte 259×148 e o texto do caper `[live]`; ≈4,8 s | intro | automático |
+| Intro/attract | preto + barra | quadros 1600 como sprites andando (ladrão 1613/1615/1617/1619 ≈5,6 s, trio 1607–1611 ≈4,8 s) `[live][cap]` | automático | automático |
+| Cartaz da ACME | preto + barra | fachada 2200–2500 259×148 em `(30,32)` e o texto do caper `[live][dec]`; ≈4,8 s | intro | automático |
 | Título | `CARMEN06`/2101 (320×188) | nenhum; cursor do mouse | boot/retorno | tecla/clique |
 | About | cidade/tela de trás + caixa modal | créditos em 5 páginas (título/versão/copyright + 1 página por função) | Game→About | Return/Esc |
 | Sign-on | `CARMEN07` + arte 1001 (mesa/impressora) | texto no papel, cursor de bloco, diálogo Yes/No | título | nome válido ou novo |
@@ -163,31 +163,34 @@ boot
   14,4 s — **≈12,8 s de splash** (o começo/fim exatos ficam dentro de ±0,4 s,
   `[unk]`). A barra de menu já está presente em todos os quadros `[live]`.
 - Depois do splash há **≈0,4 s de preto** (14,4 s) e entra o **ladrão**:
-  `CARMEN01`/`CARMEN02` alternando a cada ≈0,4 s, andando da esquerda para a
-  direita a ≈60 px/s, com o corpo em `y≈149..197`, de 14,8 s a 20,4 s
-  (**≈5,6 s**). `[live]`
-- **≈5,6 s de preto** (20,4–26,0 s) e entram os **policiais**: `CARMEN03`,
-  `CARMEN04` e `CARMEN05` num ciclo de ≈0,4 s por pose, andando a ≈79 px/s,
-  de 26,0 s a 30,8 s (**≈4,8 s**). `[live]`
-- **≈0,8 s de preto** (30,8–31,6 s) e o original mostra um **cartaz da ACME**
-  de 31,6 s a 36,4 s (**≈4,8 s**): a fachada de 259×148 com o texto "Carmen's
-  gang has pulled another caper!" no topo e "and it's up to you to crack the
-  case..." embaixo, ocupando `(30,18)-(288,193)`. O cartaz é uma tela
-  composta e **não** é um dos recursos 2201/2301/2401/2501 (esses são a
-  fachada inclinada, `[dat]`); a arte do cartaz não está no pack atual.
-  `[live]`
+  quadros **1617 → 1615 → 1613 → 1619** do grupo 1600 (48×49) a cada ≈0,4 s,
+  andando da esquerda para a direita a ≈60 px/s, com o topo em `y=148`; a
+  varredura fina do `probe15` mede 1617 em `(4,148)` às 15,2 s e 1615 em
+  `(28,148)` às 15,6 s (passo 24 px), de 14,8 s a 20,4 s (**≈5,6 s**). `[live]`
+- **≈5,6 s de preto** (20,4–26,0 s) e entram os **policiais**: o trio é um
+  único sprite de 48×49, quadros **1611 → 1609 → 1607 → 1610 → 1608** a cada
+  ≈0,4 s, topo `y=149`, de 26,0 s a 30,8 s (**≈4,8 s**). O `probe15` mede
+  1611 em `(26,149)` às 26,8 s e 1609 em `(58,149)` às 27,2 s (passo 32 px,
+  ≈80 px/s). `[live]`
+- **≈0,8 s de preto** (30,8–31,6 s) e o original mostra o **cartaz da ACME**
+  de 31,6 s a 36,4 s (**≈4,8 s**): a fachada 259×148 de um dos grupos
+  2200–2500 em `(30,32)`, com "Carmen's gang has pulled another caper!"
+  (`0x19874`, fonte `narrow`, topo `y=18`) no alto e "and it's up to you to
+  crack the case..." (`0x1989C`, topo `y=185`) embaixo, ambas centradas em
+  `x=159,5`. A fachada varia com o segundo do relógio na hora do boot: a
+  tabela em `DS:0x1C1A` (arquivo `0x1B30A`) guarda `[2200,2300,2400,2500]` e
+  `FUN_1000_0998` (`0x10998`) escolhe `(segundos % 12) / 3`; a captura
+  `probe2/c_t32` pegou a 2201. `[live][dec]`
 - O título `CARMEN06` aparece em 36,8 s. `[live]`
 
 > Os BMPs `CARMEN01–05` não são quadros de tela cheia exibidos em sequência:
-> são **poses amostradas** da caminhada e o original as desenha como sprite
-> sobre o preto. A varredura do `probe15` mostra o ciclo do ladrão com quatro
-> poses e o dos policiais com cinco; só duas e três, respectivamente, estão
-> nos BMPs do pacote. A posição e o passo de cada pose foram medidos, mas as
-> poses intermediárias e o tick exato do ciclo seguem `[unk]` (§7, G11).
+> são **poses amostradas** do mesmo ciclo do grupo 1600 (`[dat]`). O original
+> desenha os sprites 1600 sobre o preto; o `probe15` prova quatro quadros do
+> ladrão (1613/1615/1617/1619) e cinco do trio (1607–1611). O tick exato do
+> ciclo além da amostra de 0,4 s segue `[unk]` (§7, G11).
 
-No port, o splash desenha o recurso 2001 e a intro recorta o conteúdo dos
-BMPs abaixo da barra e os desloca nas posições medidas. O cartaz da ACME ainda
-não é desenhado (falta a arte no pack) e a intro vai dos policiais ao título.
+No port, o splash desenha o recurso 2001, a intro desenha os quadros 1600 nas
+posições medidas e o cartaz usa a fachada 2200–2500 com as duas linhas do EXE.
 Durante splash/intro, qualquer tecla, clique ou Esc pula para o título; esse
 atalho é decisão do port (o original não foi testado com entrada nesse trecho,
 `[unk]`).
@@ -262,14 +265,17 @@ Fluxo `[live]`:
 | Painel de texto | `(149,13)-(318,167)` | `(152,16)-(313,163)` | descrição, fala de testemunha, suspeito, etc. |
 | Botões | `y=168..196` | 4 caixas de 43 px | SEE, DEPART, ?, CRIME |
 
-- Botões (moldura branca 1 px; interior preto):
-  - **SEE/HIDE**: `(148,168)-(190,196)`. Rótulo "SEE" no topo (y≈171–179) e
-    ícone de três pontos conectados embaixo. Quando ativo vira **HIDE** e fica
-    com moldura verde. `[cap][live]`
-  - **DEPART**: `(191,168)-(233,196)`. Rótulo "DEPART" e avião.
-  - **?**: `(234,168)-(276,196)`. Sem rótulo; lupa com "?" e moldura verde por
-    padrão nas telas estáticas.
-  - **CRIME**: `(277,168)-(319,196)`. Monitor azul com a palavra "CRIME".
+- Botões (moldura branca 1 px; interior preto), com o bitmap 33×23 do grupo
+  1000 em `(x+4,172)` (comparação pixel a pixel em `probe_outcome_burst2/
+  t50_007` e `probe_item18_body5/06_result_03`):
+  - **SEE/HIDE**: `(148,168)-(190,196)`. O ícone **1005** traz o rótulo "SEE"
+    e os três pontos conectados; com a lista aberta vira o **1004** ("HIDE") e
+    o botão fica com moldura verde. `[cap][live]`
+  - **DEPART**: `(191,168)-(233,196)`. Ícone **1006**: rótulo "DEPART" e avião.
+  - **?**: `(234,168)-(276,196)`. Ícone **1007**: lupa com "?" e moldura verde
+    por padrão nas telas estáticas.
+  - **CRIME**: `(277,168)-(319,196)`. Ícone **1008**: monitor azul com a
+    palavra "CRIME".
 - Foco/seleção `[live]`: a moldura **verde** (~2 px por fora da branca) marca o
   botão focado. `Left`/`Right` percorrem os quatro com volta e `Return` ativa;
   `Space` faz o mesmo que `Right` (anda o foco, **não** ativa) e `Down`/`Up`
@@ -931,16 +937,16 @@ paleta.
 
 | Grupo | Conteúdo | Uso |
 | --- | --- | --- |
-| 1000 | paleta + 1001 mesa/impressora 138×149, 1002 monitor 162×148, 1003 mapa 300×107, 1004–1008 ícones 33×23 | sign-on, computador, viagem |
+| 1000 | paleta + 1001 mesa/impressora 138×149, 1002 monitor 162×148, 1003 mapa 300×107, 1004–1008 ícones dos botões 33×23 (1004 HIDE, 1005 SEE, 1006 DEPART, 1007 ?, 1008 CRIME) | sign-on, computador, viagem, cidade |
 | 1100 | paleta + 36 retratos de testemunha 34×54 | investigar |
 | 1200 | paleta + 12 ícones de local 54×32 | popup de investigar |
 | 1300 | paleta + 10 retratos de vilão 64×76 | dossiers e suspeito |
 | 1400 | paleta + corpos/poses do suspeito 46×42/48×32 | suspeito visto / fuga |
-| 1500 | paleta + armas (machado, pistolas, faca) | cena do crime / intro `[unk]` |
-| 1600 | paleta + policiais, ladrão preso, Carmen na jaula 45×67 | desfecho |
-| 2000 | paleta + 2001 logo 245×142 + reticências 15×20 | splash/carregando |
+| 1500 | paleta + armas (machado 1501–1504, pistolas 1505–1508, faca 1509) | animação de perseguição (`FUN_1000_2edd`); geometria/tempo `[unk]` |
+| 1600 | paleta + 1601–1606 cenas de prisão, 1607–1611 trio de policiais, 1612–1619 ladrão, 1620–1629 policial, 1630 jaula 124×121, 1631/1632 preso 45×67 | intro (1607–1619) e desfecho (1601–1629, 1630); 1631/1632 `[unk]` |
+| 2000 | paleta + 2001 logo 245×142 + 2002–2005 overlays 15×20 (não são reticências) | splash; 2002–2005 `[unk]` |
 | 2100 | paleta + 2101 título 320×188 | título |
-| 2200–2500 | paleta + 4 cenas da fachada da ACME 259×148 (estações) | intro/HQ `[unk]` |
+| 2200–2500 | paleta + 4 fachadas da ACME 259×148 (2201/2301/2401/2501) | cartaz da intro, escolhido por `(segundos % 12)/3` |
 | 3000 | paleta + 3001 moldura do Hall 258×150 | Hall da Fama |
 
 - Os ids 10–12 são texto Huffman (perguntas de promoção/respostas), não
@@ -961,7 +967,9 @@ paleta.
   (`options_strings.json`: `Options` `0x1B224`, `Sound` `0x1B231`,
   `Joystick` `0x1B23A`, a mensagem `0x1AA6D` e `Ok` `0x1AA5E`) e o bloco do
   epílogo com os textos de cada ramo e as palavras `One..Ten`
-  (`outcome_strings.json`: `0x1B894`..`0x1BD2E`) e a progressão de rank 1990
+  (`outcome_strings.json`: `0x1B894`..`0x1BD2E`), as duas linhas do cartaz da
+  intro em `strings.json` 37 entradas (`intro_caper` `0x19874` e `intro_crack`
+  `0x1989C`) e a progressão de rank 1990
   de seis limiares em `0x1B3CC` (`rank_thresholds.json`). O loader
   (`godot/src/assets/resource_pack_1990.gd`) expõe `resources.json` por
   `find_resource(id)`/`load_resource_texture(id)`, `locations.json` por
@@ -1022,7 +1030,7 @@ falta, com o roteiro de DOSBox:
 | G7 | Interação fina | **Fechado (`probe39`, `probe40`, `probe41`, `probe42`):** (1) clique nos rótulos da barra **não** abre menu: esquerdo rápido (0,08 s), lento (0,25–0,35 s), duplo, direito simples/duplo e `y=2/5/9`; só `Alt+letra` (e `Esc` para o Game). (2) Clique num item de dropdown **fecha sem escolher**; a seleção é só por teclado. (3) `Down`/`Up` nos dropdowns são lineares, param nas pontas e `Up` no primeiro limpa o destaque (`-1`); no popup de investigar as setas dão a volta nas 3 linhas. (4) O foco inicial dos 4 botões é o **`?`** ao chegar por clique; `Space` anda o foco como `Right` e `Down`/`Up` não movem. (5) `Ctrl-F`, `Ctrl-L` e `Ctrl-D` no menu da cidade **não existem** (sem efeito); `Esc` alterna o menu Game. (6) No computador `Left/Right` andam os valores do atributo (brown→vazio→brown→blond). (7) No roster `Up`/`Down`/`PageUp`/`PageDown` navegam (param nas pontas), clique na linha seleciona, `Delete` sozinho não apaga, `Ctrl-D`/botão Delete apagam e gravam, `Esc`/Cancel fecham. `probe14/09_down_*` e `probe9/03_depart` continuam válidos. `[unk]` restantes: a tecla que dispensa a testemunha/suspeito; o limiar exato da scrollbar se o número de registros passar de 17 (a fórmula foi medida até 17). |
 | G8 | Save/roster 1990 | Inspecionar `GAME1.SA`, `C_FILE_INF` e `ACME.DAT` gerados (tamanho, campos, slots). Só necessário se o port for importar saves originais. |
 | G9 | Coordenadas do mapa 1990 | **Fechado para a viagem:** o registro 0 dá o ponto `(x,y)` do 1003; o marcador é 4×4 em `(x-2,y-2)` e o rótulo `small` em `(x+4,y-3)`, com contorno preto. Quando o rótulo passaria da borda direita, ele vai para a esquerda do marcador (`x-3-largura`), como Port Moresby. Só a cidade atual (branca) e os destinos (amarelos) recebem marcador/rótulo, não as 30. O limiar exato da virada é `[unk]`; o port usa `x+4+largura > 299`. |
-| G10 | Recursos 1500/2002–2005/1004–1008 | Encontrar onde aparecem (armas na cena do crime? reticências de "Wait…"? ícones do dossiê?) por comparação com capturas; se não usados na UI, documentar como não-UI. Os recursos já estão no pack. |
+| G10 | Recursos 1500/1601–1629/2002–2005/1004–1008/2200–2500 | **Fechado para 1004–1008 (item 19):** são os ícones dos quatro botões da cidade em 33×23, em `(x+4,172)`, comparados pixel a pixel com `probe_outcome_burst2/t50_007` (1004 HIDE, 1006 DEPART, 1007 ?, 1008 CRIME) e `probe_item18_body5/06_result_03` (1005 SEE); o shell passou a desenhá-los. **Fechado para 1601–1629:** o grupo 1600 é a arte da intro e do desfecho; `probe15` prova o ladrão (1613/1615/1617/1619, y=148) e o trio de policiais (1607–1611, y=149), e `FUN_1000_17c8` (`0x11ef0..0x12083`) usa as faixas 1–6, 7–11, 12–19 e 20–29 na animação de perseguição/prisão. O shell já usa os quadros na intro; 1601–1606/1620–1629 são a mesma animação de desfecho (não implementada). **Fechado para 2200–2500:** o cartaz da intro usa a fachada `2201 + 100i`, escolhida por `(segundos % 12)/3` na tabela `DS:0x1C1A` (arquivo `0x1B30A`, `[2200,2300,2400,2500]`) por `FUN_1000_0998`; `probe2/c_t32` mostra 2201 em `(30,32)`, com as linhas `0x19874`/`0x1989C` em `narrow` (y=18/185, centro 159,5); o shell desenha as quatro. **Fechado como não-UI/`[unk]` para 1500:** `FUN_1000_2edd` usa as faixas 1–4/5–8/9 (as armas 1501–1509) na animação de perseguição quando a cidade atual é a do suspeito (`*0x3982 == *0x399c`), não na tela estática da cidade; o port não desenha a animação, então geometria e tempo ficam `[unk]`. **`[unk]` para 2002–2005:** não são reticências nem o cursor (o cursor das capturas é o arrow padrão do driver de mouse, desenhado fora do pack); as quatro imagens 15×20 são overlays com pixels esparsos/cruzes e não aparecem em nenhuma captura; não há call site de desenho nos `FUN_*` decompilados, só a carga do grupo 2000 em `0x10117`/`0x10998`. **`[unk]` para 1631/1632:** a jaula com o preso não foi encontrada nos trechos decompilados (parte de `FUN_1000_17c8` falhou); G3 já registrava o uso na jaula como aberto. |
 | G11 | Ordem/tempo da intro | **Parcial (medido em `probe15`, 0,4 s):** splash 2001 de ≈1,2 s a 14,0 s (≈12,8 s); preto de 0,4 s; ladrão com `CARMEN01/02` de 14,8 s a 20,4 s (≈5,6 s, ≈60 px/s); preto de ≈5,6 s; policiais com `CARMEN03/04/05` de 26,0 s a 30,8 s (≈4,8 s, ≈79 px/s); preto de ≈0,8 s; cartaz da ACME de 31,6 s a 36,4 s (≈4,8 s); título em 36,8 s. Continua `[unk]`: as poses intermediárias dos ciclos (4 poses no ladrão, 5 nos policiais; só 2 e 3 estão nos BMPs), o tick exato (a amostra é de 0,4 s), a resposta a tecla/clique durante a intro e a arte/fonte do cartaz da ACME (não está no pack atual). |
 | G12 | Tabela de nomes de local | **Fechado:** 12 nomes contíguos no EXE em `0x1A558` (Bank … Foreign Ministry), índices 1..12; `locations.json` no pack e `find_location(index)` no loader. Falta só achar o ponteiro explícito se existir. |
 | G13 | Textos das telas 1990 | Confirmar no binário/strings os rótulos exatos (READY., Wait…, Suspect:, cabeçalhos do roster/Hall) e os templates das páginas de atribuição. **Roster/Hall fechados no item 22:** `Acme Detective Roster` `0x1B293`, `Name/Rank/Cases` `0x1B490/95/9A`, `Hall of Fame` `0x1B286` e `The Hall of Fame is empty.` `0x1B464`. **Epílogo/próximo caso fechados no item 15:** `outcome_strings.json` com os sete ramos e `One..Ten` (`0x1B894..0x1BD2E`) e a pergunta `0x1BCCD`. |

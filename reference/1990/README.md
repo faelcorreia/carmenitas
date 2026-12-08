@@ -167,16 +167,16 @@ os 135 ids abaixo como PNGs em `resources/<id>.png.bin`, indexados em
 
 | Grupo | Ids | Conteúdo |
 | --- | --- | --- |
-| 1000 | 1001–1008 | mesa/impressora, monitor, mapa 300×107, 5 ícones 33×23 |
+| 1000 | 1001–1008 | mesa/impressora, monitor, mapa 300×107, 5 ícones de botão 33×23 (1004 HIDE, 1005 SEE, 1006 DEPART, 1007 ?, 1008 CRIME) |
 | 1100 | 1101–1136 | 36 retratos de testemunha 34×54 |
 | 1200 | 1201–1212 | 12 ícones de local 54×32 |
 | 1300 | 1301–1310 | 10 retratos de vilão 64×76 |
 | 1400 | 1401–1417 | corpos/poses do suspeito (48×32, 46×42, 46×41) |
-| 1500 | 1501–1509 | armas (44×47, 54×29, 60×16; 1508 é cru 6×1 1 bpp) |
-| 1600 | 1601–1632 | policiais, preso, jaula (48×49 … 124×121, 45×67) |
-| 2000 | 2001–2005 | logo 245×142 e reticências 15×20 |
+| 1500 | 1501–1509 | armas da animação de perseguição: machado 1501–1504, pistolas 1505–1508, faca 1509 (44×47, 54×29, 60×16; 1508 é cru 6×1 1 bpp) |
+| 1600 | 1601–1632 | 1601–1606 cenas de prisão, 1607–1611 trio de policiais, 1612–1619 ladrão, 1620–1629 policial, 1630 jaula e 1631/1632 preso (48×49 … 124×121, 45×67) |
+| 2000 | 2001–2005 | logo 245×142 e overlays 15×20 (2002–2005, uso `[unk]`; não são reticências) |
 | 2100 | 2101 | título 320×188 |
-| 2200–2500 | 2201, 2301, 2401, 2501 | 4 fachadas ACME 259×148 |
+| 2200–2500 | 2201, 2301, 2401, 2501 | 4 fachadas ACME 259×148 do cartaz da intro, escolhidas por `(segundos % 12)/3` |
 | 3000 | 3001 | moldura do Hall 258×150 |
 
 Os ids 10, 11 e 12 são texto Huffman (perguntas de promoção e respostas);

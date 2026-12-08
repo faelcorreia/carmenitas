@@ -26,8 +26,9 @@ extends Control
 ## "Joystick improperly centered or not present." com o botão Ok. O texto vem
 ## de `options_strings.json`, e o estado não é persistido (probe35/probe37).
 ##
-## O item 10 acrescentou o splash (recurso 2001) e a intro (BMPs CARMEN01–05
-## como sprites andando). A intro começa com `start_intro()` — chamada pelo
+## O item 10 acrescentou o splash (recurso 2001) e a intro; o item 19 trocou
+## os BMPs pelas poses reais do grupo 1600 e acrescentou o cartaz da ACME
+## (grupo 2200–2500). A intro começa com `start_intro()` — chamada pelo
 ## `main_1990` — e não pelo `setup()`, para os testes e snapshots existentes
 ## continuarem abrindo no título. O tempo é medido em `probe15` (§3.1).
 ##
@@ -68,17 +69,19 @@ const SESSION_SEED: int = 1990
 ## * splash 2001 de 1,2 s a 14,0 s depois de a janela do DOSBox aparecer
 ##   (≈12,8 s; o instante exato de início/fim é `[unk]` dentro de ±0,4 s);
 ## * preto até 14,8 s;
-## * ladrão andando de x≈-20 a x≈340 em 5,6 s, poses CARMEN01/02 alternando a
-##   cada ≈0,4 s;
+## * ladrão andando de x≈-20 a x≈340 em 5,6 s, quadros 1617/1615/1613/1619 do
+##   grupo 1600 alternando a cada ≈0,4 s (y=148, passo 24 px);
 ## * preto de 20,4 s a 26,0 s;
-## * policiais andando de x≈-20 a x≈370 em 4,8 s, poses CARMEN03/04/05;
-## * depois o original mostra o cartaz da ACME (31,6 s–36,4 s) antes do título.
+## * policiais andando de x≈-20 a x≈370 em 4,8 s, quadros
+##   1611/1609/1607/1610/1608 (o trio de policiais, y=149, passo 32 px);
+## * preto de ≈0,8 s;
+## * cartaz da ACME (31,6 s–36,4 s): fachada 2201/2301/2401/2501 em `(30,32)`
+##   com as duas linhas do EXE; o cartaz é escolhido pelo segundo do relógio.
 ##
-## O splash é desenhado do recurso 2001 (245x142) em `(36,35)`; a intro usa os
-## BMPs como sprites: só o retângulo do conteúdo de cada BMP é recortado do
-## quadro 320x200, porque a barra do topo é desenhada pelo shell. O ciclo real
-## da caminhada tem mais poses do que as cinco guardadas nos BMPs; o port cicla
-## as poses provadas (lacuna registrada em G11).
+## O splash é desenhado do recurso 2001 (245x142) em `(36,35)`. A intro usa os
+## sprites do grupo 1600 (48x49), provados em `probe15` (item 19/G10), e não os
+## BMPs CARMEN01–05: os BMPs são só poses amostradas do mesmo ciclo. O fundo
+## preto do sprite casa com a tela preta da intro.
 const SPLASH_RESOURCE_ID: int = 2001
 const SPLASH_RECT: Rect2 = Rect2(36, 35, 245, 142)
 const INTRO_SPLASH_SECONDS: float = 12.8
@@ -86,29 +89,47 @@ const INTRO_SPLASH_BLACK_SECONDS: float = 0.4
 const INTRO_THIEF_SECONDS: float = 5.6
 const INTRO_GAP_SECONDS: float = 5.6
 const INTRO_COPS_SECONDS: float = 4.8
+## Preto de ≈0,8 s entre os policiais e o cartaz (probe15: 30,8–31,6 s).
+const INTRO_COPS_GAP_SECONDS: float = 0.8
+const INTRO_POSTER_SECONDS: float = 4.8
 const INTRO_POSE_SECONDS: float = 0.4
 ## Tolerância de borda: o avanço por delta acumula erro de ponto flutuante e
 ## um total exatamente no limite (ex.: 13,8 s) deve entrar na fase seguinte.
 const INTRO_EPSILON: float = 0.0001
-const INTRO_THIEF_START_X: float = 2.0
+## Centro do sprite de 48 px: o original desenha o quadro 1600 com o canto
+## esquerdo em x≈-20 (ladrão) e x≈-6 (policiais) no início da fase e anda
+## 60/80 px/s. `probe15`: ladrão 1617 em (4,148) a 15,2 s e 1615 em (28,148)
+## a 15,6 s; policiais 1611 em (26,149) a 26,8 s e 1609 em (58,149) a 27,2 s.
+const INTRO_THIEF_START_X: float = 4.0
 const INTRO_THIEF_SPEED: float = 60.0
-const INTRO_COPS_START_X: float = -11.0
-const INTRO_COPS_SPEED: float = 79.0
-const INTRO_THIEF_POSES: Array[String] = ["carmen01", "carmen02"]
-const INTRO_COPS_POSES: Array[String] = ["carmen03", "carmen04", "carmen05"]
-## Retângulo de conteúdo de cada BMP (abaixo da barra), medido por varredura do
-## preto em `build/1990/bmp`; o topo de cada pose fica na posição do BMP.
-const INTRO_POSE_RECTS: Dictionary = {
-	"carmen01": Rect2(179, 151, 30, 47),
-	"carmen02": Rect2(216, 149, 37, 49),
-	"carmen03": Rect2(66, 150, 49, 46),
-	"carmen04": Rect2(98, 150, 49, 48),
-	"carmen05": Rect2(150, 150, 49, 48),
-}
+const INTRO_COPS_START_X: float = 18.0
+const INTRO_COPS_SPEED: float = 80.0
+const INTRO_SPRITE_WIDTH: int = 48
+const INTRO_SPRITE_HEIGHT: int = 49
+const INTRO_THIEF_TOP: int = 148
+const INTRO_COPS_TOP: int = 149
+## Quadros provados em `probe15/f*.png` (comparação pixel a pixel): o ladrão
+## cicla quatro poses do grupo 1600 e o trio de policiais, cinco.
+const INTRO_THIEF_FRAMES: Array[int] = [1617, 1615, 1613, 1619]
+const INTRO_COPS_FRAMES: Array[int] = [1611, 1609, 1607, 1610, 1608]
+## Cartaz da ACME (§3.1): o código em `FUN_1000_0998` (0x10998) lê a tabela
+## `DS:0x1C1A` (arquivo 0x1B30A) com [2200,2300,2400,2500] e escolhe
+## `(segundos % 12) / 3`; o recurso desenhado é o `+1` do grupo. A captura
+## `probe2/c_t32` mostra 2201 em `(30,32)` (259x148), com as linhas `narrow`
+## em y=18/185, centradas em x=159,5.
+const INTRO_FACADE_FIRST_ID: int = 2201
+const INTRO_FACADE_STEP: int = 100
+const INTRO_FACADE_RECT: Rect2 = Rect2(30, 32, 259, 148)
+## `measure_line` soma o passo do último glifo; o centro 160,5 faz a tinta cair
+## em 68..250 (topo) e 72..247 (rodapé), como em `probe2/c_t32`.
+const INTRO_POSTER_CENTER_X: float = 160.5
+const INTRO_POSTER_TOP_Y: int = 18
+const INTRO_POSTER_BOTTOM_Y: int = 185
 const INTRO_PHASE_SPLASH: String = "splash"
 const INTRO_PHASE_BLACK: String = "black"
 const INTRO_PHASE_THIEF: String = "thief"
 const INTRO_PHASE_COPS: String = "cops"
+const INTRO_PHASE_POSTER: String = "poster"
 
 ## Geometria do sign-on/atribuição (`ui-layout.md` §3.3).
 const HEADER_FRAME: Rect2 = Rect2(1, 12, 146, 30)
@@ -148,6 +169,19 @@ const BUTTON_Y: int = 168
 const BUTTON_W: int = 43
 const BUTTON_H: int = 29
 const BUTTON_LABELS: Array[String] = ["SEE", "DEPART", "", ""]
+## Ícones dos quatro botões da cidade, do grupo 1000 (33x23 cada). As capturas
+## `probe_outcome_burst2/t50_007` (HIDE) e `probe_item18_body5/06_result_03`
+## (SEE) casam pixel a pixel em `(x+4,172)`: 1005=SEE, 1006=DEPART (com o
+## avião), 1007=lupa "?", 1008=monitor CRIME. O 1004 é a variante HIDE do
+## primeiro botão. O rótulo SEE/DEPART já faz parte do bitmap.
+const BUTTON_ICON_SEE_ID: int = 1005
+const BUTTON_ICON_HIDE_ID: int = 1004
+const BUTTON_ICON_DEPART_ID: int = 1006
+const BUTTON_ICON_QUERY_ID: int = 1007
+const BUTTON_ICON_CRIME_ID: int = 1008
+const BUTTON_ICON_IDS: Array[int] = [1005, 1006, 1007, 1008]
+const BUTTON_ICON_OFFSET: Vector2 = Vector2(4, 4)
+const BUTTON_ICON_SIZE: Vector2 = Vector2(33, 23)
 
 ## SEE/HIDE (`ui-layout.md` §3.5), medido em `probe9/03_see.png` (Paris, 3
 ## destinos) e conferido na lista de 4 destinos do BMP `CARMEN10`: a moldura
@@ -585,6 +619,9 @@ var _monitor_texture: Texture2D = null
 var _map_texture: Texture2D = null
 var _hall_texture: Texture2D = null
 var _jail_texture: Texture2D = null
+## Ícones 1004–1008 do grupo 1000, carregados por id (o índice do botão escolhe
+## SEE ou HIDE na hora do desenho).
+var _button_textures: Dictionary = {}
 ## Estado da impressão contínua do epílogo 1990: bloco atual, caracteres já
 ## revelados e a pausa restante (as pausas vêm dos blocos do `GameFlow`).
 var _outcome_block_index: int = 0
@@ -613,8 +650,12 @@ var _splash_texture: Texture2D = null
 var _intro_textures: Dictionary = {}
 var _intro_elapsed: float = 0.0
 var _intro_phase: String = ""
-var _intro_pose: String = ""
+## Id do quadro do grupo 1600 desenhado na fase de caminhada (0 = nenhum).
+var _intro_frame_id: int = 0
 var _intro_phase_time: float = 0.0
+## Fachada do cartaz da ACME: recurso 2201/2301/2401/2501 escolhido no início.
+var _intro_facade_id: int = INTRO_FACADE_FIRST_ID
+var _intro_facade_texture: Texture2D = null
 
 
 ## `load_profile` separa o app do runner: o app carrega roster/Hall persistidos
@@ -643,8 +684,10 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_intro_textures = {}
 	_intro_elapsed = 0.0
 	_intro_phase = ""
-	_intro_pose = ""
+	_intro_frame_id = 0
 	_intro_phase_time = 0.0
+	_intro_facade_id = INTRO_FACADE_FIRST_ID
+	_intro_facade_texture = null
 	_font = ThemeDB.fallback_font
 	if pack.has_fonts():
 		_body_font = _load_font(pack, "body")
@@ -656,6 +699,11 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_map_texture = pack.load_resource_texture(1003)
 	_hall_texture = pack.load_resource_texture(3001)
 	_jail_texture = pack.load_resource_texture(1630)
+	_button_textures = {}
+	for icon_id: int in [BUTTON_ICON_HIDE_ID] + BUTTON_ICON_IDS:
+		var icon_texture: Texture2D = pack.load_resource_texture(icon_id)
+		if icon_texture != null:
+			_button_textures[icon_id] = icon_texture
 	if pack.has_strings():
 		_strings = pack.get_strings()
 	if pack.has_about_strings():
@@ -1341,12 +1389,39 @@ static func map_label_origin(point: Vector2i, text_width: int) -> Vector2i:
 
 
 ## Rótulo do botão na posição `index`; o primeiro vira HIDE com o SEE aberto.
+## O texto visível vem do bitmap 1004/1005, mas o rótulo continua exposto para
+## testes e para o teclado virtual de toque.
 func get_button_label(index: int) -> String:
 	if index == 0 and get_connections_visible():
 		return "HIDE"
 	if index < 0 or index >= BUTTON_LABELS.size():
 		return ""
 	return BUTTON_LABELS[index]
+
+
+## Recurso do grupo 1000 desenhado no botão `index` (1004 HIDE quando a lista
+## de conexões está aberta, senão 1005 SEE).
+func get_button_icon_id(index: int) -> int:
+	if index == 0 and get_connections_visible():
+		return BUTTON_ICON_HIDE_ID
+	if index < 0 or index >= BUTTON_ICON_IDS.size():
+		return 0
+	return BUTTON_ICON_IDS[index]
+
+
+## Verdadeiro quando o ícone do botão `index` foi carregado do pack.
+func has_button_icon_texture(index: int) -> bool:
+	return _button_textures.has(get_button_icon_id(index))
+
+
+## Retângulo do ícone 33x23 dentro do botão `index`; a captura mostra o bitmap
+## em `(botão.x + 4, 172)` nos quatro botões.
+static func button_icon_rect(index: int) -> Rect2:
+	var x: int = BUTTON_X[clampi(index, 0, BUTTON_X.size() - 1)]
+	return Rect2(
+		Vector2(x + BUTTON_ICON_OFFSET.x, BUTTON_Y + BUTTON_ICON_OFFSET.y),
+		BUTTON_ICON_SIZE
+	)
 
 
 # -- entrada ---------------------------------------------------------------
@@ -2022,20 +2097,28 @@ func _process(delta: float) -> void:
 
 
 ## Entrada explícita na intro (o `setup()` continua abrindo no título). Carrega
-## o splash 2001 e os BMPs CARMEN01–05 do pack; sem pack, não prende o fluxo.
-func start_intro() -> void:
+## o splash 2001, os quadros 1600 e a fachada do cartaz; sem pack, não prende o
+## fluxo. `facade_index` fixa a fachada nos testes/snapshots; -1 usa o segundo
+## do relógio como o original (`FUN_1000_0998`).
+func start_intro(facade_index: int = -1) -> void:
 	_intro_elapsed = 0.0
 	_intro_phase = INTRO_PHASE_SPLASH
-	_intro_pose = ""
+	_intro_frame_id = 0
 	_intro_phase_time = 0.0
 	_splash_texture = null
 	_intro_textures = {}
+	_intro_facade_texture = null
+	if facade_index < 0:
+		var now: Dictionary = Time.get_time_dict_from_system()
+		facade_index = intro_facade_index_for_second(int(now.get("second", 0)))
+	_intro_facade_id = intro_facade_id(facade_index)
 	if _pack != null:
 		_splash_texture = _pack.load_resource_texture(SPLASH_RESOURCE_ID)
-		for pose_name: String in INTRO_THIEF_POSES + INTRO_COPS_POSES:
-			var texture: Texture2D = _pack.load_screen_texture(pose_name)
+		for frame_id: int in INTRO_THIEF_FRAMES + INTRO_COPS_FRAMES:
+			var texture: Texture2D = _pack.load_resource_texture(frame_id)
 			if texture != null:
-				_intro_textures[pose_name] = texture
+				_intro_textures[frame_id] = texture
+		_intro_facade_texture = _pack.load_resource_texture(_intro_facade_id)
 	if _splash_texture == null:
 		# Sem o recurso 2001 não há splash para desenhar; o título continua
 		# acessível e o jogo não fica em tela preta.
@@ -2068,9 +2151,38 @@ func get_intro_phase() -> String:
 	return _intro_phase
 
 
-## Pose atual da caminhada (`carmen01`..`carmen05`), ou `""` fora dela.
-func get_intro_pose() -> String:
-	return _intro_pose
+## Id do quadro atual da caminhada (1601..1629), ou 0 fora dela.
+func get_intro_frame_id() -> int:
+	return _intro_frame_id
+
+
+## Fachada do cartaz carregada (2201/2301/2401/2501).
+func get_intro_facade_id() -> int:
+	return _intro_facade_id
+
+
+func has_intro_facade_texture() -> bool:
+	return _intro_facade_texture != null
+
+
+## Índice 0..3 da fachada para um segundo do relógio: o original usa
+## `(segundos % 12) / 3` em `FUN_1000_0998`.
+static func intro_facade_index_for_second(second: int) -> int:
+	return posmod(second, 12) / 3
+
+
+## Id do recurso da fachada a partir do índice 0..3.
+static func intro_facade_id(facade_index: int) -> int:
+	return INTRO_FACADE_FIRST_ID + INTRO_FACADE_STEP * clampi(facade_index, 0, 3)
+
+
+## Id do quadro da caminhada para `index` dentro da fase.
+static func intro_walk_frame_id(phase: String, index: int) -> int:
+	if phase == INTRO_PHASE_THIEF:
+		return INTRO_THIEF_FRAMES[posmod(index, INTRO_THIEF_FRAMES.size())]
+	if phase == INTRO_PHASE_COPS:
+		return INTRO_COPS_FRAMES[posmod(index, INTRO_COPS_FRAMES.size())]
+	return 0
 
 
 func has_splash_texture() -> bool:
@@ -2086,7 +2198,7 @@ func _finish_intro() -> void:
 		flow.return_to_title()
 	state = State.TITLE
 	_intro_phase = ""
-	_intro_pose = ""
+	_intro_frame_id = 0
 	_intro_phase_time = 0.0
 	sign_on_dialog = ""
 	_touch_mode = false
@@ -2096,58 +2208,83 @@ func _finish_intro() -> void:
 	queue_redraw()
 
 
-## Deriva a fase, a pose e o tempo local a partir de `_intro_elapsed`. A ordem
-## e as durações vêm de `probe15` (§3.1); o cartaz da ACME que o original
-## mostra depois dos policiais ainda não é desenhado (o pack não traz a arte).
+## Deriva a fase, o quadro e o tempo local a partir de `_intro_elapsed`. A ordem
+## e as durações vêm de `probe15` (§3.1): splash, preto, ladrão, preto,
+## policiais e cartaz da ACME antes do título.
 func _update_intro() -> void:
 	if _intro_elapsed < INTRO_SPLASH_SECONDS - INTRO_EPSILON:
 		state = State.SPLASH
 		_intro_phase = INTRO_PHASE_SPLASH
-		_intro_pose = ""
+		_intro_frame_id = 0
 		_intro_phase_time = _intro_elapsed
 		return
 	state = State.INTRO
 	var elapsed: float = maxf(0.0, _intro_elapsed - INTRO_SPLASH_SECONDS)
 	if elapsed < INTRO_SPLASH_BLACK_SECONDS - INTRO_EPSILON:
 		_intro_phase = INTRO_PHASE_BLACK
-		_intro_pose = ""
+		_intro_frame_id = 0
 		_intro_phase_time = elapsed
 		return
 	elapsed = maxf(0.0, elapsed - INTRO_SPLASH_BLACK_SECONDS)
 	if elapsed < INTRO_THIEF_SECONDS - INTRO_EPSILON:
 		_intro_phase = INTRO_PHASE_THIEF
 		_intro_phase_time = elapsed
-		var pose_index: int = int(floor(
+		var frame_index: int = int(floor(
 			(elapsed + INTRO_EPSILON) / INTRO_POSE_SECONDS
 		))
-		_intro_pose = INTRO_THIEF_POSES[pose_index % INTRO_THIEF_POSES.size()]
+		_intro_frame_id = intro_walk_frame_id(INTRO_PHASE_THIEF, frame_index)
 		return
 	elapsed = maxf(0.0, elapsed - INTRO_THIEF_SECONDS)
 	if elapsed < INTRO_GAP_SECONDS - INTRO_EPSILON:
 		_intro_phase = INTRO_PHASE_BLACK
-		_intro_pose = ""
+		_intro_frame_id = 0
 		_intro_phase_time = elapsed
 		return
 	elapsed = maxf(0.0, elapsed - INTRO_GAP_SECONDS)
 	if elapsed < INTRO_COPS_SECONDS - INTRO_EPSILON:
 		_intro_phase = INTRO_PHASE_COPS
 		_intro_phase_time = elapsed
-		var pose_index: int = int(floor(
+		var frame_index: int = int(floor(
 			(elapsed + INTRO_EPSILON) / INTRO_POSE_SECONDS
 		))
-		_intro_pose = INTRO_COPS_POSES[pose_index % INTRO_COPS_POSES.size()]
+		_intro_frame_id = intro_walk_frame_id(INTRO_PHASE_COPS, frame_index)
+		return
+	elapsed = maxf(0.0, elapsed - INTRO_COPS_SECONDS)
+	if elapsed < INTRO_COPS_GAP_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_BLACK
+		_intro_frame_id = 0
+		_intro_phase_time = elapsed
+		return
+	elapsed = maxf(0.0, elapsed - INTRO_COPS_GAP_SECONDS)
+	if elapsed < INTRO_POSTER_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_POSTER
+		_intro_frame_id = 0
+		_intro_phase_time = elapsed
 		return
 	_finish_intro()
 
 
 ## Centro horizontal do sprite na fase de caminhada. As posições foram medidas
-## a cada 0,4 s: o ladrão anda a ≈60 px/s e os policiais a ≈79 px/s.
+## a cada 0,4 s em `probe15`: o ladrão anda a ≈60 px/s e o trio a ≈80 px/s.
 static func intro_center_x(phase: String, phase_time: float) -> float:
 	if phase == INTRO_PHASE_THIEF:
 		return INTRO_THIEF_START_X + INTRO_THIEF_SPEED * phase_time
 	if phase == INTRO_PHASE_COPS:
 		return INTRO_COPS_START_X + INTRO_COPS_SPEED * phase_time
 	return 0.0
+
+
+## Retângulo do sprite 1600 na fase de caminhada (48x49), com o canto esquerdo
+## no centro medido. O topo vem da captura: 148 no ladrão e 149 nos policiais.
+static func intro_sprite_rect(phase: String, phase_time: float) -> Rect2:
+	var top: int = INTRO_COPS_TOP if phase == INTRO_PHASE_COPS else INTRO_THIEF_TOP
+	var center: float = intro_center_x(phase, phase_time)
+	return Rect2(
+		round(center - INTRO_SPRITE_WIDTH * 0.5),
+		float(top),
+		float(INTRO_SPRITE_WIDTH),
+		float(INTRO_SPRITE_HEIGHT)
+	)
 
 
 # -- menus -----------------------------------------------------------------
@@ -2581,29 +2718,36 @@ func _draw_splash() -> void:
 		draw_texture_rect(_splash_texture, SPLASH_RECT, false)
 
 
-## Intro (§3.1): cada BMP é usado como sprite. Só o retângulo de conteúdo
-## abaixo da barra é recortado e desenhado no centro medido; o topo de cada
-## pose fica na posição do próprio BMP (o passo tem um balanço de 2 px).
+## Intro (§3.1): os quadros 1600 (48x49) são desenhados inteiros no centro
+## medido; o preto do bitmap é o mesmo fundo da fase. No cartaz da ACME a
+## fachada 2201/2301/2401/2501 vai em `(30,32)` com as duas linhas `narrow`.
 func _draw_intro() -> void:
+	if _intro_phase == INTRO_PHASE_POSTER:
+		_draw_intro_poster()
+		return
 	if _intro_phase != INTRO_PHASE_THIEF and _intro_phase != INTRO_PHASE_COPS:
 		return
-	if _intro_pose.is_empty():
+	if _intro_frame_id == 0:
 		return
-	var texture_value: Variant = _intro_textures.get(_intro_pose, null)
+	var texture_value: Variant = _intro_textures.get(_intro_frame_id, null)
 	if texture_value == null:
 		return
-	var texture: Texture2D = texture_value as Texture2D
-	var source_value: Variant = INTRO_POSE_RECTS.get(_intro_pose, Rect2())
-	var source: Rect2 = source_value as Rect2
-	if source.size.x <= 0.0:
-		return
-	var center: float = intro_center_x(_intro_phase, _intro_phase_time)
-	var left: float = round(center - source.size.x * 0.5)
-	var destination: Rect2 = Rect2(
-		Vector2(left, source.position.y),
-		source.size
+	draw_texture_rect(
+		texture_value as Texture2D,
+		intro_sprite_rect(_intro_phase, _intro_phase_time),
+		false
 	)
-	draw_texture_rect_region(texture, destination, source)
+
+
+## Cartaz da ACME (§3.1): a fachada no retângulo medido e as linhas do EXE
+## acima/abaixo, na fonte `narrow` e centradas em x=159,5.
+func _draw_intro_poster() -> void:
+	if _intro_facade_texture != null:
+		draw_texture_rect(_intro_facade_texture, INTRO_FACADE_RECT, false)
+	var top_text: String = _string("intro_caper")
+	var bottom_text: String = _string("intro_crack")
+	_center_narrow_line(top_text, INTRO_POSTER_CENTER_X, INTRO_POSTER_TOP_Y, WHITE)
+	_center_narrow_line(bottom_text, INTRO_POSTER_CENTER_X, INTRO_POSTER_BOTTOM_Y, WHITE)
 
 
 func _draw_title() -> void:
@@ -2721,7 +2865,9 @@ func _draw_footer() -> void:
 	_center_narrow_line(_string("footer_continue_line2"), FOOTER_CENTER_X, FOOTER_LINE2_Y)
 
 
-func _center_narrow_line(text: String, center_x: float, top: int) -> void:
+func _center_narrow_line(
+	text: String, center_x: float, top: int, color: Color = TEXT
+) -> void:
 	if text.is_empty():
 		return
 	if _narrow_font != null:
@@ -2730,10 +2876,10 @@ func _center_narrow_line(text: String, center_x: float, top: int) -> void:
 			self,
 			Vector2(center_x - measured * 0.5, float(top)),
 			text,
-			TEXT
+			color
 		)
 		return
-	_center_body_line(text, center_x, top)
+	_center_body_line_color(text, center_x, top, color)
 
 
 func _draw_dialog() -> void:
@@ -3303,21 +3449,12 @@ func _draw_button(index: int) -> void:
 		draw_rect(Rect2(x - 2, BUTTON_Y - 2, BUTTON_W + 4, BUTTON_H + 4), GREEN, true)
 	draw_rect(rect, WHITE, true)
 	draw_rect(Rect2(x + 1, BUTTON_Y + 1, BUTTON_W - 2, BUTTON_H - 2), BLACK, true)
-	var label: String = get_button_label(index)
-	if not label.is_empty():
-		_center_small(label, x + 1, BUTTON_W - 2, BUTTON_Y + 9)
-	if index == 2:
-		_center_body_line("?", float(x) + float(BUTTON_W) * 0.5, BUTTON_Y + 7)
-	elif index == 0:
-		for dot: int in range(3):
-			draw_circle(Vector2(x + 14 + dot * 7, BUTTON_Y + 19), 2.0, WHITE)
-	elif index == 1:
-		draw_line(Vector2(x + 12, BUTTON_Y + 19), Vector2(x + 31, BUTTON_Y + 19), WHITE, 1.0)
-		draw_line(Vector2(x + 27, BUTTON_Y + 15), Vector2(x + 31, BUTTON_Y + 19), WHITE, 1.0)
-		draw_line(Vector2(x + 27, BUTTON_Y + 23), Vector2(x + 31, BUTTON_Y + 19), WHITE, 1.0)
-	elif index == 3:
-		draw_rect(Rect2(x + 10, BUTTON_Y + 13, 22, 11), WHITE, false, 1.0)
-		_center_small("CRIME", x + 10, 22, BUTTON_Y + 20)
+	# O ícone do grupo 1000 já traz o rótulo SEE/HIDE/DEPART e o desenho do
+	# "?"/CRIME; desenhá-lo inteiro evita divergir do original (§6.2, G10).
+	var icon_id: int = get_button_icon_id(index)
+	var icon_value: Variant = _button_textures.get(icon_id, null)
+	if icon_value != null:
+		draw_texture_rect(icon_value as Texture2D, button_icon_rect(index), false)
 
 
 ## ---- roster, Hall, dossiê e desfecho (item 22) --------------------------
@@ -3338,6 +3475,9 @@ func _draw_narrow_right(text: String, right_x: int, top: int, color: Color) -> v
 	elif _body_font != null:
 		width = _body_font.measure_line(text)
 	_draw_narrow_top(text, Vector2(float(right_x - width), float(top)), color)
+
+
+
 
 
 ## Roster modal (§3.10). Geometria medida em `probe14/05_hall.png`; a primeira

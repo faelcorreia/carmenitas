@@ -169,9 +169,13 @@ xvfb-run -a godot --path godot res://src/app/main_1990.tscn
 ```
 
 Ele desenha a barra global, o título (`2101`), a cidade estática (Athens 100),
-o painel de texto e os quatro botões. O pack traz as três fontes bitmap 1990
-(`small`, `body`, `narrow`); a barra usa `body` com aceleradores vermelhos e a
-cidade usa `body`/`small`, medidos por `src/core/bitmap_font_1990.gd`. O shell
+o painel de texto e os quatro botões com os ícones 1004–1008 (HIDE/SEE,
+DEPART, ? e CRIME). O splash/intro usa o logo 2001, os quadros 1600 do ladrão
+e do trio de policiais e o cartaz da ACME (fachada 2201/2301/2401/2501
+escolhida pelo segundo do relógio), como em `probe15`/`probe2` (item 19). O
+pack traz as três fontes bitmap 1990 (`small`, `body`, `narrow`); a barra usa
+`body` com aceleradores vermelhos e a cidade usa `body`/`small`, medidos por
+`src/core/bitmap_font_1990.gd`. O shell
 também abre o roster/Hall pelo menu Acme, o dropdown Dossiers (10 vilões), o
 Options (Sound alterna o check e o áudio 1990; Joystick mostra a caixa do
 original) e o desfecho/página do próximo caso. Os saves usam `SaveStore` com
@@ -181,8 +185,9 @@ usa o LCG de 32 bits (`src/core/lcg32_1990.gd`), o grafo de viagem de
 vêm dos dumps do debugger do DOSBox e estão em `tests/run_tests.gd`
 (`reference/1990/README.md` §5.11/§5.12).
 
-Snapshot headless (estados: `title`, `sign_on`, `yesno`, `assignment`, `city`,
-`see`, `query`, `witness`, `suspect`, `witness_capture`, `travel`, `warrant`,
+Snapshot headless (estados: `splash`, `intro_thief`, `intro_cops`,
+`intro_poster`, `title`, `sign_on`, `yesno`, `assignment`, `city`, `see`,
+`query`, `witness`, `suspect`, `witness_capture`, `travel`, `warrant`,
 `warrant_result`, `acme`, `roster`, `hall`, `dossiers`, `dossier_card`,
 `options`, `options_sound_off`, `options_joystick`, `outcome`,
 `outcome_prompt`, `outcome_timeout`, `outcome_carmen`, `outcome_promotion`):

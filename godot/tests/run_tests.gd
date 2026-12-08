@@ -563,7 +563,14 @@ func _test_resource_pack_1990() -> void:
 			"1990 body wraps at the panel width"
 		)
 
-	_check(int(counts.get("strings", -1)) == 35, "1990 UI string count is 35")
+	_check(int(counts.get("strings", -1)) == 37, "1990 UI string count is 37")
+	_check(
+		pack.find_string("intro_caper")
+			== "Carmen's gang has pulled another caper!"
+			and pack.find_string("intro_crack")
+			== "and it's up to you to crack the case...",
+		"1990 pack carries the ACME poster lines"
+	)
 	_check(pack.has_strings(), "1990 UI strings are indexed")
 	_check(
 		pack.find_string("sign_on_prompt")
@@ -994,9 +1001,10 @@ func _test_ui_1990() -> void:
 	screen.free()
 
 
-## Item 10: splash 2001 e intro CARMEN01–05. A intro é explícita
-## (`start_intro`), então o `setup()` continua abrindo no título; o avanço
-## determinístico (`advance_intro`) mede as fases sem depender do relógio.
+## Item 10/19: splash 2001, intro com os quadros 1600 e cartaz 2200. A intro é
+## explícita (`start_intro`), então o `setup()` continua abrindo no título; o
+## avanço determinístico (`advance_intro`) mede as fases sem depender do
+## relógio e a fachada é fixada em `start_intro(0)`.
 func _test_ui_1990_intro(pack: ResourcePack1990Script) -> void:
 	var screen: GameScreen1990Script = GameScreen1990Script.new()
 	_check(screen.setup(pack, false), "1990 intro restarts from the title")
@@ -1009,14 +1017,47 @@ func _test_ui_1990_intro(pack: ResourcePack1990Script) -> void:
 		GameScreen1990Script.splash_rect() == Rect2(36, 35, 245, 142),
 		"1990 splash logo sits at (36,35)-(280,176)"
 	)
+	_check(
+		GameScreen1990Script.intro_facade_index_for_second(0) == 0
+			and GameScreen1990Script.intro_facade_index_for_second(3) == 1
+			and GameScreen1990Script.intro_facade_index_for_second(6) == 2
+			and GameScreen1990Script.intro_facade_index_for_second(9) == 3
+			and GameScreen1990Script.intro_facade_index_for_second(12) == 0,
+		"1990 facade follows (seconds % 12) / 3"
+	)
+	_check(
+		GameScreen1990Script.intro_facade_id(0) == 2201
+			and GameScreen1990Script.intro_facade_id(1) == 2301
+			and GameScreen1990Script.intro_facade_id(2) == 2401
+			and GameScreen1990Script.intro_facade_id(3) == 2501,
+		"1990 facades are 2201/2301/2401/2501"
+	)
+	_check(
+		pack.load_resource_texture(2201) != null
+			and pack.load_resource_texture(2301) != null
+			and pack.load_resource_texture(2401) != null
+			and pack.load_resource_texture(2501) != null,
+		"1990 pack loads all four ACME facades"
+	)
+	_check(
+		GameScreen1990Script.intro_walk_frame_id("thief", 0) == 1617
+			and GameScreen1990Script.intro_walk_frame_id("thief", 1) == 1615
+			and GameScreen1990Script.intro_walk_frame_id("thief", 2) == 1613
+			and GameScreen1990Script.intro_walk_frame_id("thief", 3) == 1619
+			and GameScreen1990Script.intro_walk_frame_id("cops", 0) == 1611
+			and GameScreen1990Script.intro_walk_frame_id("cops", 4) == 1608,
+		"1990 intro cycles the 1600 frames proven in probe15"
+	)
 
-	screen.start_intro()
+	screen.start_intro(0)
 	_check(
 		screen.get_state() == GameScreen1990Script.State.SPLASH,
 		"1990 start_intro enters the splash"
 	)
 	_check(screen.get_intro_phase() == "splash", "1990 intro starts on the splash phase")
 	_check(screen.has_splash_texture(), "1990 splash loads the 2001 texture")
+	_check(screen.get_intro_facade_id() == 2201, "1990 intro selects the 2201 facade")
+	_check(screen.has_intro_facade_texture(), "1990 intro loads the facade texture")
 
 	screen.advance_intro(6.0)
 	_check(
@@ -1035,9 +1076,23 @@ func _test_ui_1990_intro(pack: ResourcePack1990Script) -> void:
 
 	screen.advance_intro(0.4)
 	_check(screen.get_intro_phase() == "thief", "1990 intro starts the thief walk")
-	_check(screen.get_intro_pose() == "carmen01", "1990 thief walk starts on CARMEN01")
+	_check(
+		screen.get_intro_frame_id() == 1617,
+		"1990 thief walk starts on frame 1617"
+	)
+	_check(
+		GameScreen1990Script.intro_sprite_rect("thief", 0.0) == Rect2(-20, 148, 48, 49),
+		"1990 thief sprite starts off-screen left at y=148"
+	)
 	screen.advance_intro(0.4)
-	_check(screen.get_intro_pose() == "carmen02", "1990 thief walk alternates to CARMEN02")
+	_check(
+		screen.get_intro_frame_id() == 1615,
+		"1990 thief walk alternates to frame 1615"
+	)
+	_check(
+		GameScreen1990Script.intro_sprite_rect("thief", 0.4) == Rect2(4, 148, 48, 49),
+		"1990 thief sprite is at x=4 after 0.4 s (probe15)"
+	)
 
 	# Até o fim do ladrão (5,6 s desde o início da fase) e o intervalo medido.
 	screen.advance_intro(5.0)
@@ -1047,12 +1102,35 @@ func _test_ui_1990_intro(pack: ResourcePack1990Script) -> void:
 	)
 	screen.advance_intro(5.6)
 	_check(screen.get_intro_phase() == "cops", "1990 black gap leads to the cops walk")
-	_check(screen.get_intro_pose() == "carmen03", "1990 cops walk starts on CARMEN03")
+	_check(
+		screen.get_intro_frame_id() == 1611,
+		"1990 cops walk starts on the trio frame 1611"
+	)
 	screen.advance_intro(0.4)
-	_check(screen.get_intro_pose() == "carmen04", "1990 cops walk cycles to CARMEN04")
+	_check(
+		screen.get_intro_frame_id() == 1609,
+		"1990 cops walk cycles to frame 1609"
+	)
+	_check(
+		GameScreen1990Script.intro_sprite_rect("cops", 0.4) == Rect2(26, 149, 48, 49),
+		"1990 cops trio is at x=26,y=149 after 0.4 s (probe15)"
+	)
 	screen.advance_intro(0.4)
-	_check(screen.get_intro_pose() == "carmen05", "1990 cops walk cycles to CARMEN05")
+	_check(
+		screen.get_intro_frame_id() == 1607,
+		"1990 cops walk cycles to frame 1607"
+	)
 
+	# Cartaz da ACME: 4,8 s depois dos policiais, com a fachada carregada.
+	screen.advance_intro(4.8)
+	_check(
+		screen.get_intro_phase() == "poster",
+		"1990 cops walk leads to the ACME poster"
+	)
+	_check(
+		screen.get_intro_frame_id() == 0,
+		"1990 poster phase has no walk frame"
+	)
 	screen.advance_intro(4.8)
 	_check(
 		screen.get_state() == GameScreen1990Script.State.TITLE,
@@ -1066,19 +1144,19 @@ func _test_ui_1990_intro(pack: ResourcePack1990Script) -> void:
 	)
 
 	# Pular: qualquer tecla, clique ou Esc vai direto ao título.
-	screen.start_intro()
+	screen.start_intro(0)
 	_press_screen(screen, KEY_ESCAPE)
 	_check(
 		screen.get_state() == GameScreen1990Script.State.TITLE,
 		"1990 Esc skips the intro to the title"
 	)
-	screen.start_intro()
+	screen.start_intro(0)
 	screen.handle_touch(Vector2(160, 100), false)
 	_check(
 		screen.get_state() == GameScreen1990Script.State.TITLE,
 		"1990 click skips the intro to the title"
 	)
-	screen.start_intro()
+	screen.start_intro(0)
 	_press_screen(screen, KEY_ENTER)
 	_check(
 		screen.get_state() == GameScreen1990Script.State.TITLE,
@@ -1087,7 +1165,7 @@ func _test_ui_1990_intro(pack: ResourcePack1990Script) -> void:
 
 	# O `_process` do app usa o mesmo avanço; aqui ele é chamado direto para
 	# provar que o splash não fica preso esperando entrada.
-	screen.start_intro()
+	screen.start_intro(0)
 	screen._process(13.0)
 	_check(
 		screen.get_state() == GameScreen1990Script.State.INTRO,
@@ -1135,9 +1213,29 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 	_press_screen(screen, KEY_LEFT)
 	_press_screen(screen, KEY_LEFT)
 	_check(screen.get_focus_index() == 0, "1990 focus reaches SEE")
+	_check(
+		screen.get_button_icon_id(0) == GameScreen1990Script.BUTTON_ICON_SEE_ID,
+		"1990 closed SEE button uses the 1005 icon"
+	)
 	_press_screen(screen, KEY_ENTER)
 	_check(flow.connections_visible, "1990 SEE opens the connection list")
 	_check(screen.get_button_label(0) == "HIDE", "1990 SEE button becomes HIDE")
+	_check(
+		screen.get_button_icon_id(0) == GameScreen1990Script.BUTTON_ICON_HIDE_ID,
+		"1990 SEE button uses the 1004 HIDE icon"
+	)
+	_check(
+		screen.has_button_icon_texture(0)
+			and screen.has_button_icon_texture(1)
+			and screen.has_button_icon_texture(2)
+			and screen.has_button_icon_texture(3),
+		"1990 city loads the 1004-1008 button icons"
+	)
+	_check(
+		GameScreen1990Script.button_icon_rect(0) == Rect2(152, 172, 33, 23)
+			and GameScreen1990Script.button_icon_rect(3) == Rect2(281, 172, 33, 23),
+		"1990 button icons sit at (x+4,172) in 33x23"
+	)
 	_check(flow.get_connections().size() > 0, "1990 SEE list has the flow connections")
 	_check(screen.get_last_action() == &"see", "1990 SEE registers the action")
 	# G7 (`probe41/01..04`): Esc NÃO esconde o SEE; ele alterna o menu Game.
