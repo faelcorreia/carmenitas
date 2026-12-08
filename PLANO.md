@@ -41,22 +41,24 @@ Fidelidade antes de qualquer coisa; adaptação configurável só depois.
    i18n etc.). O que já foi feito fora de hora (randomização alternativa,
    escala inteira) fica congelado e não recebe trabalho novo até esta etapa.
 
-Estado real em 02/11/2026: só o **1986** é um modo jogável de ponta a ponta.
-1990 e 1992 existem como imagem descompactada, análise e packs de áudio
-opcionais, mas ainda **não são modos de jogo** — cada um precisa virar modo
-individual fiel antes de qualquer hot swap.
+Estado real: o **1986** é o modo de referência, fechado de ponta a ponta. O
+**1990** já é um modo jogável de ponta a ponta, com as lacunas de fidelidade
+documentadas em `reference/1990/` (animação de perseguição, arte 1631/1632,
+recursos 2002–2005, draws do mandado e o efeito de `F31E` em seeds não
+amostrados). O **1992** ainda não é um modo de jogo. Cada modo precisa da
+aprovação individual do usuário antes do hot swap.
 
-## Estado atual (02/11/2026)
+## Estado atual
 
 | Área | Estado |
 |---|---|
-| Binário DOS | 1986 descompactado e analisado (131 funções decompiladas/renomeadas); 1990 enhanced descompactado (F1). |
-| Lógica de caso | Paridade total com o 1986 (F11): LCG16, grafo por sessão, relógio, mandado, pistas, desfechos e ranks, com vetores dourados e amostra no DOSBox. |
-| Dados de cidade | 30 `.CIT` extraídos para JSON; formato documentado. |
-| Gráficos | **Decodificados.** 92 imagens únicas (30 cidades + 62 recursos únicos de `CARMEN.DAT`; 73 registros, com aliases), formato e pipeline documentados em `assets/extracted/1986/graphics/README.md`. |
+| Binário DOS | 1986 descompactado e analisado (131 funções decompiladas/renomeadas); 1990 enhanced descompactado e analisado. |
+| Lógica de caso | 1986 com paridade total (F11): LCG16, grafo por sessão, relógio, mandado, pistas, desfechos e ranks, com vetores dourados e amostra no DOSBox. 1990 com LCG32, lista alfabética de cidades, grafo de `FBF6`, ordem cidade→tesouro→suspeito, movimento, relógio e pistas 1990 provados por decompilação/dumps; restam os draws do mandado e o efeito de `F31E` em seeds não amostrados. |
+| Dados de cidade | 30 `.CIT` extraídos para JSON; formato documentado. O pack 1990 traz 30 cidades, 21 telas, 30 paletas, 3 fontes e os blocos de texto do EXE. |
+| Gráficos | **Decodificados.** 1986: 92 imagens únicas (30 cidades + 62 recursos únicos de `CARMEN.DAT`; 73 registros, com aliases). 1990: 135 recursos do `CARMEN.DAT`, 21 BMPs e o logo 2001 com stride corrigido. |
 | Áudio | 1986 PC speaker decodificado (F7/F12); packs 1990 (F13a) e 1992 (F13b) opcionais decodificados e integrados; eventos 1992 sem prova documentados. |
-| Versões | 1986 (referência), 1990 enhanced (imagem e áudio analisados) e 1992 deluxe (fontes coletadas) em `assets/originals/`. |
-| Port | Godot 4.7 jogável de ponta a ponta; telas do F5 com geometria exata (F10a–F10c; `PASS` do checker fica na F10d); saves v3; áudio 1990/1992 opcional. |
+| Versões | 1986 (referência), 1990 enhanced (modo jogável) e 1992 deluxe (fontes coletadas) em `assets/originals/`. |
+| Port | Godot 4.7 jogável de ponta a ponta no 1986 e no 1990; telas do F5 com geometria exata (F10a–F10c; `PASS` do checker fica na F10d); saves v3 e saves 1990 separados; áudio 1990/1992 opcional. |
 
 Stack decidida (31/10/2026): **Godot 4.7**, GDScript com tipagem estática,
 export web e desktop, núcleo puro em scripts `RefCounted` (sem cena, sem tempo
