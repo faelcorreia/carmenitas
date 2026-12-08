@@ -157,7 +157,10 @@ Detalhes:
 - `resources.json`: lista `id`, `group`, `name`, `width`, `height`, `bpp`,
   `mode` e `path` de cada imagem de UI. Cada grupo `N00` é a paleta de 99
   bytes usada por suas imagens `N01..`. Grupos exportados: 1000, 1100, 1200,
-  1300, 1400, 1500, 1600, 2000, 2100, 2200–2500 e 3000 (135 imagens).
+  1300, 1400, 1500, 1600, 2000, 2100, 2200–2500 e 3000 (135 imagens). O
+  desempacotador respeita o stride: largura ímpar em 4 bpp (o logo 2001 e as
+  fachadas 2201–2501, 259 px) deixa um nibble de padding no fim de cada linha;
+  ler os nibbles em sequência deslocava a arte uma coluna por linha.
 - `locations.json`: os 12 nomes de local lidos em ASCII do EXE em `0x1A558`,
   na ordem dos índices 1..12 usados pelas categorias do `CITIES.DAT`.
 - `fonts.json`: as três fontes bitmap proporcionais do EXE em `0x18150`

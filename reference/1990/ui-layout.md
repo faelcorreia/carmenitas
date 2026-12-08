@@ -86,6 +86,7 @@ DOSBox. Não altera código nem assets do port.
 boot
  ├─ splash Brøderbund (2001)            [live]
  ├─ animação de introdução (CARMEN01–05) [live]
+ ├─ cartaz da ACME (texto do caper)     [live]
  └─ título (CARMEN06)
         │ tecla/clique
         ▼
@@ -118,8 +119,9 @@ boot
 
 | Estado | Fundo/base | Desenhado por cima | Entrada | Saída |
 | --- | --- | --- | --- | --- |
-| Splash | preto + barra | logo 2001 (245×142) com o texto do logo embutido `[live][dat]` | boot | automático |
-| Intro/attract | preto + barra | quadros `CARMEN01–05` (personagem andando, policiais) `[live][cap]` | automático | automático |
+| Splash | preto + barra | logo 2001 (245×142) com o texto do logo embutido `[live][dat]`; ≈12,8 s | boot | automático |
+| Intro/attract | preto + barra | `CARMEN01–05` como sprites andando (ladrão ≈5,6 s, policiais ≈4,8 s) `[live][cap]` | automático | automático |
+| Cartaz da ACME | preto + barra | arte 259×148 e o texto do caper `[live]`; ≈4,8 s | intro | automático |
 | Título | `CARMEN06`/2101 (320×188) | nenhum; cursor do mouse | boot/retorno | tecla/clique |
 | Sign-on | `CARMEN07` + arte 1001 (mesa/impressora) | texto no papel, cursor de bloco, diálogo Yes/No | título | nome válido ou novo |
 | Atribuição | mesma tela do sign-on | 3 páginas de texto no papel + rodapé "press any key" | identificação | tecla/clique |
@@ -139,14 +141,45 @@ boot
 
 ### 3.1 Splash e introdução
 
-`[live]` `build/1990/ui/probe/00_boot.png`, `probe2/`.
+`[live]` `build/1990/ui/probe/00_boot.png`, `probe2/` (amostras de 2 s) e
+`probe15/` (amostras de 0,4 s).
 
 - Splash: fundo preto abaixo da barra; logo **2001** (245×142) desenhado em
   `(36,35)-(280,176)` (o texto "Brøderbund Software Presents" faz parte do
   bitmap, `[dat]`). Sem interação.
-- Intro: fundo preto; quadros de 320×200 com o personagem (ladrão) e policiais
-  andando (`CARMEN01–05`). A ordem/tempo exatos não foram medidos (§7, G11).
-- A barra de menu já está presente em todos os quadros `[live]`.
+- Tempo medido em `probe15` a partir do instante em que a janela do DOSBox
+  aparece: o splash já está na tela em 1,2 s, continua em 14,0 s e some em
+  14,4 s — **≈12,8 s de splash** (o começo/fim exatos ficam dentro de ±0,4 s,
+  `[unk]`). A barra de menu já está presente em todos os quadros `[live]`.
+- Depois do splash há **≈0,4 s de preto** (14,4 s) e entra o **ladrão**:
+  `CARMEN01`/`CARMEN02` alternando a cada ≈0,4 s, andando da esquerda para a
+  direita a ≈60 px/s, com o corpo em `y≈149..197`, de 14,8 s a 20,4 s
+  (**≈5,6 s**). `[live]`
+- **≈5,6 s de preto** (20,4–26,0 s) e entram os **policiais**: `CARMEN03`,
+  `CARMEN04` e `CARMEN05` num ciclo de ≈0,4 s por pose, andando a ≈79 px/s,
+  de 26,0 s a 30,8 s (**≈4,8 s**). `[live]`
+- **≈0,8 s de preto** (30,8–31,6 s) e o original mostra um **cartaz da ACME**
+  de 31,6 s a 36,4 s (**≈4,8 s**): a fachada de 259×148 com o texto "Carmen's
+  gang has pulled another caper!" no topo e "and it's up to you to crack the
+  case..." embaixo, ocupando `(30,18)-(288,193)`. O cartaz é uma tela
+  composta e **não** é um dos recursos 2201/2301/2401/2501 (esses são a
+  fachada inclinada, `[dat]`); a arte do cartaz não está no pack atual.
+  `[live]`
+- O título `CARMEN06` aparece em 36,8 s. `[live]`
+
+> Os BMPs `CARMEN01–05` não são quadros de tela cheia exibidos em sequência:
+> são **poses amostradas** da caminhada e o original as desenha como sprite
+> sobre o preto. A varredura do `probe15` mostra o ciclo do ladrão com quatro
+> poses e o dos policiais com cinco; só duas e três, respectivamente, estão
+> nos BMPs do pacote. A posição e o passo de cada pose foram medidos, mas as
+> poses intermediárias e o tick exato do ciclo seguem `[unk]` (§7, G11).
+
+No port, o splash desenha o recurso 2001 e a intro recorta o conteúdo dos
+BMPs abaixo da barra e os desloca nas posições medidas. O cartaz da ACME ainda
+não é desenhado (falta a arte no pack) e a intro vai dos policiais ao título.
+Durante splash/intro, qualquer tecla, clique ou Esc pula para o título; esse
+atalho é decisão do port (o original não foi testado com entrada nesse trecho,
+`[unk]`).
 
 ### 3.2 Título
 
@@ -594,7 +627,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 
 | BMP | Conteúdo | Uso no fluxo |
 | --- | --- | --- |
-| 01–05 | personagem andando / policiais, fundo preto | intro/attract e fuga |
+| 01–05 | poses amostradas do ladrão (01–02) e dos policiais (03–05) andando, fundo preto | sprites da intro/attract e fuga; o ciclo do original tem mais poses do que os BMPs (§3.1) |
 | 06 | título (cartões-postais, lupa, logo) | título |
 | 07 | "HEADQUARTERS", mesa/impressora, papel | sign-on/atribuição |
 | 08 | San Marino, segunda 9h, descrição | cidade |
@@ -703,7 +736,7 @@ falta, com o roteiro de DOSBox:
 | G8 | Save/roster 1990 | Inspecionar `GAME1.SA`, `C_FILE_INF` e `ACME.DAT` gerados (tamanho, campos, slots). Só necessário se o port for importar saves originais. |
 | G9 | Coordenadas do mapa 1990 | **Fechado para a viagem:** o registro 0 dá o ponto `(x,y)` do 1003; o marcador é 4×4 em `(x-2,y-2)` e o rótulo `small` em `(x+4,y-3)`, com contorno preto. Quando o rótulo passaria da borda direita, ele vai para a esquerda do marcador (`x-3-largura`), como Port Moresby. Só a cidade atual (branca) e os destinos (amarelos) recebem marcador/rótulo, não as 30. O limiar exato da virada é `[unk]`; o port usa `x+4+largura > 299`. |
 | G10 | Recursos 1500/2002–2005/1004–1008 | Encontrar onde aparecem (armas na cena do crime? reticências de "Wait…"? ícones do dossiê?) por comparação com capturas; se não usados na UI, documentar como não-UI. Os recursos já estão no pack. |
-| G11 | Ordem/tempo da intro | Capturar a sequência completa do boot (logo → preto → quadros → título) com timestamps; mapear quais `CARMEN01–05` aparecem e por quanto tempo. |
+| G11 | Ordem/tempo da intro | **Parcial (medido em `probe15`, 0,4 s):** splash 2001 de ≈1,2 s a 14,0 s (≈12,8 s); preto de 0,4 s; ladrão com `CARMEN01/02` de 14,8 s a 20,4 s (≈5,6 s, ≈60 px/s); preto de ≈5,6 s; policiais com `CARMEN03/04/05` de 26,0 s a 30,8 s (≈4,8 s, ≈79 px/s); preto de ≈0,8 s; cartaz da ACME de 31,6 s a 36,4 s (≈4,8 s); título em 36,8 s. Continua `[unk]`: as poses intermediárias dos ciclos (4 poses no ladrão, 5 nos policiais; só 2 e 3 estão nos BMPs), o tick exato (a amostra é de 0,4 s), a resposta a tecla/clique durante a intro e a arte/fonte do cartaz da ACME (não está no pack atual). |
 | G12 | Tabela de nomes de local | **Fechado:** 12 nomes contíguos no EXE em `0x1A558` (Bank … Foreign Ministry), índices 1..12; `locations.json` no pack e `find_location(index)` no loader. Falta só achar o ponteiro explícito se existir. |
 | G13 | Textos das telas 1990 | Confirmar no binário/strings os rótulos exatos (READY., Wait…, Suspect:, cabeçalhos do roster/Hall) e os templates das páginas de atribuição. **Roster/Hall fechados no item 22:** `Acme Detective Roster` `0x1B293`, `Name/Rank/Cases` `0x1B490/95/9A`, `Hall of Fame` `0x1B286` e `The Hall of Fame is empty.` `0x1B464`. Restam os templates de epílogo/próximo caso do 1990. |
 
@@ -748,6 +781,7 @@ clique/tecla no título, esperar o papel (~14 s), digitar o nome, `Return`,
 
 - Capturas vivas: `build/1990/ui/probe*/` (splash, título, sign-on, atribuição,
   cidade, SEE, viagem, investigar, testemunha, computador, roster, menus).
+  `build/1990/ui/probe15/` é a captura fina do boot (0,4 s) usada no §3.1.
 - Recortes de layout: `build/1990/ui/crop_*.png`, `group*.png`, `sheet*.png`.
 - Inventário de strings: `build/1990/ui/strings-1990.tsv` (825 strings;
   contém os rótulos de menu, atributos, avisos de mandado e páginas de

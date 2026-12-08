@@ -15,6 +15,11 @@ extends Control
 ## `SaveStore` com `variant = "1990"`. G2/G3/G4 seguem abertos onde falta
 ## captura e estão registrados no `BACKLOG.md`.
 ##
+## O item 10 acrescentou o splash (recurso 2001) e a intro (BMPs CARMEN01–05
+## como sprites andando). A intro começa com `start_intro()` — chamada pelo
+## `main_1990` — e não pelo `setup()`, para os testes e snapshots existentes
+## continuarem abrindo no título. O tempo é medido em `probe15` (§3.1).
+##
 ## O 1986 (`game_screen.gd`) continua intacto; esta cena é uma entrada separada
 ## até o hot swap. O teclado gráfico é uma cópia consciente do teclado de toque
 ## do 1986 (mesmas teclas, geometria 1990); a dívida está registrada no item 19
@@ -38,11 +43,60 @@ const DIALOG_RED: Color = Color(0.72, 0.0, 0.0)
 const UI_YELLOW: Color = Color(1.0, 1.0, 0.333)
 const UI_BLUE: Color = Color(0.0, 0.0, 0.667)
 
-enum State { TITLE, SIGN_ON, ASSIGNMENT, CITY }
+## Os estados novos entram no fim para não mudar os valores que os testes e os
+## snapshots já usam (`TITLE=0`, `SIGN_ON=1`, `ASSIGNMENT=2`, `CITY=3`).
+enum State { TITLE, SIGN_ON, ASSIGNMENT, CITY, SPLASH, INTRO }
 
 ## Semente fixa da sessão 1990. O caso é sorteado pelo `GameFlow` com o mesmo
 ## LCG do 1986; a seed fixa mantém snapshots e testes determinísticos.
 const SESSION_SEED: int = 1990
+
+## Splash e intro (`ui-layout.md` §3.1), medidos em `probe15` a cada 0,4 s:
+##
+## * splash 2001 de 1,2 s a 14,0 s depois de a janela do DOSBox aparecer
+##   (≈12,8 s; o instante exato de início/fim é `[unk]` dentro de ±0,4 s);
+## * preto até 14,8 s;
+## * ladrão andando de x≈-20 a x≈340 em 5,6 s, poses CARMEN01/02 alternando a
+##   cada ≈0,4 s;
+## * preto de 20,4 s a 26,0 s;
+## * policiais andando de x≈-20 a x≈370 em 4,8 s, poses CARMEN03/04/05;
+## * depois o original mostra o cartaz da ACME (31,6 s–36,4 s) antes do título.
+##
+## O splash é desenhado do recurso 2001 (245x142) em `(36,35)`; a intro usa os
+## BMPs como sprites: só o retângulo do conteúdo de cada BMP é recortado do
+## quadro 320x200, porque a barra do topo é desenhada pelo shell. O ciclo real
+## da caminhada tem mais poses do que as cinco guardadas nos BMPs; o port cicla
+## as poses provadas (lacuna registrada em G11).
+const SPLASH_RESOURCE_ID: int = 2001
+const SPLASH_RECT: Rect2 = Rect2(36, 35, 245, 142)
+const INTRO_SPLASH_SECONDS: float = 12.8
+const INTRO_SPLASH_BLACK_SECONDS: float = 0.4
+const INTRO_THIEF_SECONDS: float = 5.6
+const INTRO_GAP_SECONDS: float = 5.6
+const INTRO_COPS_SECONDS: float = 4.8
+const INTRO_POSE_SECONDS: float = 0.4
+## Tolerância de borda: o avanço por delta acumula erro de ponto flutuante e
+## um total exatamente no limite (ex.: 13,8 s) deve entrar na fase seguinte.
+const INTRO_EPSILON: float = 0.0001
+const INTRO_THIEF_START_X: float = 2.0
+const INTRO_THIEF_SPEED: float = 60.0
+const INTRO_COPS_START_X: float = -11.0
+const INTRO_COPS_SPEED: float = 79.0
+const INTRO_THIEF_POSES: Array[String] = ["carmen01", "carmen02"]
+const INTRO_COPS_POSES: Array[String] = ["carmen03", "carmen04", "carmen05"]
+## Retângulo de conteúdo de cada BMP (abaixo da barra), medido por varredura do
+## preto em `build/1990/bmp`; o topo de cada pose fica na posição do BMP.
+const INTRO_POSE_RECTS: Dictionary = {
+	"carmen01": Rect2(179, 151, 30, 47),
+	"carmen02": Rect2(216, 149, 37, 49),
+	"carmen03": Rect2(66, 150, 49, 46),
+	"carmen04": Rect2(98, 150, 49, 48),
+	"carmen05": Rect2(150, 150, 49, 48),
+}
+const INTRO_PHASE_SPLASH: String = "splash"
+const INTRO_PHASE_BLACK: String = "black"
+const INTRO_PHASE_THIEF: String = "thief"
+const INTRO_PHASE_COPS: String = "cops"
 
 ## Geometria do sign-on/atribuição (`ui-layout.md` §3.3).
 const HEADER_FRAME: Rect2 = Rect2(1, 12, 146, 30)
@@ -350,6 +404,16 @@ var _paper_lines: Array = []
 var _assignment_appended: int = 0
 var _touch_mode: bool = false
 
+## Splash/intro: `_intro_elapsed` conta do início do splash; as fases são
+## derivadas dele a cada quadro para o avanço por teste (`advance_intro`) e o
+## `_process` usarem o mesmo cálculo determinístico.
+var _splash_texture: Texture2D = null
+var _intro_textures: Dictionary = {}
+var _intro_elapsed: float = 0.0
+var _intro_phase: String = ""
+var _intro_pose: String = ""
+var _intro_phase_time: float = 0.0
+
 
 ## `load_profile` separa o app do runner: o app carrega roster/Hall persistidos
 ## do variant 1990; os testes de UI passam `false` e mantêm o caso determinístico.
@@ -363,6 +427,12 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_touch_mode = false
 	_dossier_open = false
 	_dossier_index = 0
+	_splash_texture = null
+	_intro_textures = {}
+	_intro_elapsed = 0.0
+	_intro_phase = ""
+	_intro_pose = ""
+	_intro_phase_time = 0.0
 	_font = ThemeDB.fallback_font
 	if pack.has_fonts():
 		_body_font = _load_font(pack, "body")
@@ -843,6 +913,10 @@ func handle_key(event: InputEventKey) -> void:
 	var key: int = int(event.keycode)
 	if key == KEY_NONE:
 		key = int(event.physical_keycode)
+	# Splash/intro: qualquer tecla (inclusive Esc) pula para o título.
+	if state == State.SPLASH or state == State.INTRO:
+		skip_intro()
+		return
 	if event.alt_pressed:
 		if key == KEY_G:
 			_open_menu("game")
@@ -1023,6 +1097,11 @@ func _handle_city_key(key: int) -> void:
 
 func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
 	if not Rect2(Vector2.ZERO, Vector2(SCREEN_SIZE)).has_point(local):
+		return
+	# Clique/toque durante o splash/intro pula para o título; o menu só abre
+	# depois que a intro terminou.
+	if state == State.SPLASH or state == State.INTRO:
+		skip_intro()
 		return
 	if menu_open != "":
 		var rect: Rect2 = MENU_RECTS.get(menu_open, Rect2())
@@ -1294,6 +1373,145 @@ func _load_city(id: int) -> void:
 			var descriptions: Array = descriptions_value as Array
 			if not descriptions.is_empty():
 				_city_description = str(descriptions[0])
+
+
+# -- splash e intro --------------------------------------------------------
+
+## O `main_1990` chama `start_intro()` depois do `setup()`. O `_process` só
+## avança a intro enquanto ela está ativa; fora dela, nenhum quadro é gasto.
+func _process(delta: float) -> void:
+	if state != State.SPLASH and state != State.INTRO:
+		return
+	advance_intro(delta)
+
+
+## Entrada explícita na intro (o `setup()` continua abrindo no título). Carrega
+## o splash 2001 e os BMPs CARMEN01–05 do pack; sem pack, não prende o fluxo.
+func start_intro() -> void:
+	_intro_elapsed = 0.0
+	_intro_phase = INTRO_PHASE_SPLASH
+	_intro_pose = ""
+	_intro_phase_time = 0.0
+	_splash_texture = null
+	_intro_textures = {}
+	if _pack != null:
+		_splash_texture = _pack.load_resource_texture(SPLASH_RESOURCE_ID)
+		for pose_name: String in INTRO_THIEF_POSES + INTRO_COPS_POSES:
+			var texture: Texture2D = _pack.load_screen_texture(pose_name)
+			if texture != null:
+				_intro_textures[pose_name] = texture
+	if _splash_texture == null:
+		# Sem o recurso 2001 não há splash para desenhar; o título continua
+		# acessível e o jogo não fica em tela preta.
+		_finish_intro()
+		return
+	state = State.SPLASH
+	last_action = &"splash"
+	queue_redraw()
+
+
+## Avanço determinístico usado pelo `_process` e pelos testes/snapshots. O
+## tempo total é recalculado a cada chamada, então pular de uma vez para o fim
+## também funciona.
+func advance_intro(seconds: float) -> void:
+	if state != State.SPLASH and state != State.INTRO:
+		return
+	if seconds > 0.0:
+		_intro_elapsed += seconds
+	_update_intro()
+	queue_redraw()
+
+
+## Qualquer tecla, clique ou Esc durante o splash/intro vai direto ao título.
+func skip_intro() -> void:
+	if state == State.SPLASH or state == State.INTRO:
+		_finish_intro()
+
+
+func get_intro_phase() -> String:
+	return _intro_phase
+
+
+## Pose atual da caminhada (`carmen01`..`carmen05`), ou `""` fora dela.
+func get_intro_pose() -> String:
+	return _intro_pose
+
+
+func has_splash_texture() -> bool:
+	return _splash_texture != null
+
+
+static func splash_rect() -> Rect2:
+	return SPLASH_RECT
+
+
+func _finish_intro() -> void:
+	if flow != null:
+		flow.return_to_title()
+	state = State.TITLE
+	_intro_phase = ""
+	_intro_pose = ""
+	_intro_phase_time = 0.0
+	sign_on_dialog = ""
+	_touch_mode = false
+	_city_panel = ""
+	_map_result_kind = ""
+	last_action = &"title"
+	queue_redraw()
+
+
+## Deriva a fase, a pose e o tempo local a partir de `_intro_elapsed`. A ordem
+## e as durações vêm de `probe15` (§3.1); o cartaz da ACME que o original
+## mostra depois dos policiais ainda não é desenhado (o pack não traz a arte).
+func _update_intro() -> void:
+	if _intro_elapsed < INTRO_SPLASH_SECONDS - INTRO_EPSILON:
+		state = State.SPLASH
+		_intro_phase = INTRO_PHASE_SPLASH
+		_intro_pose = ""
+		_intro_phase_time = _intro_elapsed
+		return
+	state = State.INTRO
+	var elapsed: float = maxf(0.0, _intro_elapsed - INTRO_SPLASH_SECONDS)
+	if elapsed < INTRO_SPLASH_BLACK_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_BLACK
+		_intro_pose = ""
+		_intro_phase_time = elapsed
+		return
+	elapsed = maxf(0.0, elapsed - INTRO_SPLASH_BLACK_SECONDS)
+	if elapsed < INTRO_THIEF_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_THIEF
+		_intro_phase_time = elapsed
+		var pose_index: int = int(floor(
+			(elapsed + INTRO_EPSILON) / INTRO_POSE_SECONDS
+		))
+		_intro_pose = INTRO_THIEF_POSES[pose_index % INTRO_THIEF_POSES.size()]
+		return
+	elapsed = maxf(0.0, elapsed - INTRO_THIEF_SECONDS)
+	if elapsed < INTRO_GAP_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_BLACK
+		_intro_pose = ""
+		_intro_phase_time = elapsed
+		return
+	elapsed = maxf(0.0, elapsed - INTRO_GAP_SECONDS)
+	if elapsed < INTRO_COPS_SECONDS - INTRO_EPSILON:
+		_intro_phase = INTRO_PHASE_COPS
+		_intro_phase_time = elapsed
+		var pose_index: int = int(floor(
+			(elapsed + INTRO_EPSILON) / INTRO_POSE_SECONDS
+		))
+		_intro_pose = INTRO_COPS_POSES[pose_index % INTRO_COPS_POSES.size()]
+		return
+	_finish_intro()
+
+
+## Centro horizontal do sprite na fase de caminhada. As posições foram medidas
+## a cada 0,4 s: o ladrão anda a ≈60 px/s e os policiais a ≈79 px/s.
+static func intro_center_x(phase: String, phase_time: float) -> float:
+	if phase == INTRO_PHASE_THIEF:
+		return INTRO_THIEF_START_X + INTRO_THIEF_SPEED * phase_time
+	if phase == INTRO_PHASE_COPS:
+		return INTRO_COPS_START_X + INTRO_COPS_SPEED * phase_time
+	return 0.0
 
 
 # -- menus -----------------------------------------------------------------
@@ -1569,6 +1787,10 @@ func _draw() -> void:
 	if _font == null:
 		_font = ThemeDB.fallback_font
 	match state:
+		State.SPLASH:
+			_draw_splash()
+		State.INTRO:
+			_draw_intro()
 		State.TITLE:
 			_draw_title()
 		State.SIGN_ON:
@@ -1587,6 +1809,38 @@ func _draw() -> void:
 	_draw_menu_bar()
 	if menu_open != "":
 		_draw_menu()
+
+
+## Splash (§3.1): o logo 2001 (245x142) em `(36,35)`, fundo preto abaixo da
+## barra. O texto "Brøderbund Software Presents" faz parte do recurso.
+func _draw_splash() -> void:
+	if _splash_texture != null:
+		draw_texture_rect(_splash_texture, SPLASH_RECT, false)
+
+
+## Intro (§3.1): cada BMP é usado como sprite. Só o retângulo de conteúdo
+## abaixo da barra é recortado e desenhado no centro medido; o topo de cada
+## pose fica na posição do próprio BMP (o passo tem um balanço de 2 px).
+func _draw_intro() -> void:
+	if _intro_phase != INTRO_PHASE_THIEF and _intro_phase != INTRO_PHASE_COPS:
+		return
+	if _intro_pose.is_empty():
+		return
+	var texture_value: Variant = _intro_textures.get(_intro_pose, null)
+	if texture_value == null:
+		return
+	var texture: Texture2D = texture_value as Texture2D
+	var source_value: Variant = INTRO_POSE_RECTS.get(_intro_pose, Rect2())
+	var source: Rect2 = source_value as Rect2
+	if source.size.x <= 0.0:
+		return
+	var center: float = intro_center_x(_intro_phase, _intro_phase_time)
+	var left: float = round(center - source.size.x * 0.5)
+	var destination: Rect2 = Rect2(
+		Vector2(left, source.position.y),
+		source.size
+	)
+	draw_texture_rect_region(texture, destination, source)
 
 
 func _draw_title() -> void:

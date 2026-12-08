@@ -5,7 +5,7 @@ extends SceneTree
 ## Uso (precisa de servidor X; rode com `xvfb-run -a`):
 ##   xvfb-run -a godot --path godot --script res://tests/snapshot_1990.gd \
 ##     -- --out /caminho/absoluto/ui1990.png \
-##     --state title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome
+##     --state splash|intro_thief|intro_cops|title|sign_on|yesno|assignment|city|see|query|witness|suspect|witness_capture|travel|warrant|warrant_result|acme|roster|hall|dossiers|dossier_card|outcome
 
 const MAIN_SCENE: PackedScene = preload("res://src/app/main_1990.tscn")
 const EngineScript = preload("res://src/core/case_engine.gd")
@@ -52,6 +52,20 @@ func _render() -> void:
 		printerr("erro: GameViewport/GameScreen ausentes")
 		quit(1)
 		return
+
+	# O `main_1990` começa no splash; os snapshots de tela pulam a intro para
+	# preservar o contrato antigo (título → sign-on → …). Os estados de intro
+	# avançam até a fase pedida e congelam o `_process` para a pose ser exata.
+	if state == "splash":
+		game_screen.set_process(false)
+	elif state == "intro_thief" or state == "intro_cops":
+		var intro_seconds: float = 12.8 + 0.4 + 0.6
+		if state == "intro_cops":
+			intro_seconds = 12.8 + 0.4 + 5.6 + 5.6 + 0.6
+		game_screen.call("advance_intro", intro_seconds)
+		game_screen.set_process(false)
+	else:
+		game_screen.call("skip_intro")
 
 	var city_states: Array[String] = [
 		"city", "see", "query", "witness", "suspect", "witness_capture",

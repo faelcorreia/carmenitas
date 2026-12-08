@@ -38,6 +38,10 @@ func _load_game() -> void:
 			push_warning("pacote 1990: %s" % message)
 		return
 	var setup_ok: bool = bool(_game_screen.call("setup", _pack))
+	if setup_ok:
+		# O `setup()` abre no título (contrato dos testes); a entrada normal do
+		# app passa pelo splash/ intro, que qualquer tecla/clique pula.
+		_game_screen.call("start_intro")
 	_game_active = setup_ok
 	_game_screen.visible = setup_ok
 	_placeholder.visible = not setup_ok

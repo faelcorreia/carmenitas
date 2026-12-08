@@ -39,6 +39,21 @@ class PureTest(unittest.TestCase):
             bytes([1, 0, 1, 1, 0, 0, 0, 0]),
         )
 
+    def test_unpack_4bpp_with_row_padding(self) -> None:
+        # Largura ímpar: o nibble baixo de cada linha é padding e não pode
+        # deslocar a linha seguinte (caso do splash 2001, 245 px).
+        self.assertEqual(
+            packer.unpack_4bpp(bytes([0x12, 0x30, 0x45, 0x60]), 3, 2, 2),
+            bytes([1, 2, 3, 4, 5, 6]),
+        )
+
+    def test_unpack_1bpp_with_row_padding(self) -> None:
+        # 5 px em 1 byte por linha: os 3 bits baixos são padding.
+        self.assertEqual(
+            packer.unpack_1bpp(bytes([0b10110000]), 5, 1, 1),
+            bytes([1, 0, 1, 1, 0]),
+        )
+
     def test_resource_names(self) -> None:
         self.assertEqual(packer.resource_name(1001), "desk_printer")
         self.assertEqual(packer.resource_name(1003), "world_map")
@@ -199,6 +214,10 @@ class IntegrationTest(unittest.TestCase):
         map_resource = next(item for item in resources if item["id"] == 1003)
         self.assertEqual(
             (map_resource["width"], map_resource["height"]), (300, 107)
+        )
+        splash = next(item for item in resources if item["id"] == 2001)
+        self.assertEqual(
+            (splash["width"], splash["height"]), (245, 142)
         )
         for relative in manifest["files"]:
             left = (first / relative).read_bytes()

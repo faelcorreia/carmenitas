@@ -336,44 +336,70 @@ def write_bytes(path: Path, data: bytes) -> dict:
     return {"size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
-def unpack_4bpp(pixels: bytes, width: int, height: int) -> bytes:
-    out = bytearray(width * height)
-    index = 0
-    for value in pixels:
-        if index >= len(out):
-            break
-        out[index] = (value >> 4) & 0x0F
-        index += 1
-        if index < len(out):
-            out[index] = value & 0x0F
-            index += 1
-    return bytes(out[:width * height])
+def unpack_4bpp(pixels: bytes, width: int, height: int,
+                stride: int = 0) -> bytes:
+    """Desempacota 4 bpp respeitando o stride da imagem.
 
-
-def unpack_1bpp(pixels: bytes, width: int, height: int) -> bytes:
+    O stride é ``ceil(width / 2)`` bytes por linha. Quando ``width`` é ímpar
+    sobra um nibble de padding no fim de cada linha (o logo 2001 tem 245 px e
+    stride 123); ler os nibbles em sequência desloca a imagem uma coluna por
+    linha. Por isso a linha é recortada pelo stride antes de virar pixels.
+    """
+    if stride <= 0:
+        stride = (width + 1) // 2
     out = bytearray(width * height)
-    index = 0
-    for value in pixels:
-        for bit in range(7, -1, -1):
-            if index >= len(out):
+    for y in range(height):
+        row = pixels[y * stride:(y + 1) * stride]
+        index = y * width
+        end = index + width
+        for value in row:
+            if index >= end:
                 break
-            out[index] = (value >> bit) & 1
+            out[index] = (value >> 4) & 0x0F
             index += 1
-    return bytes(out[:width * height])
+            if index < end:
+                out[index] = value & 0x0F
+                index += 1
+    return bytes(out)
+
+
+def unpack_1bpp(pixels: bytes, width: int, height: int,
+                stride: int = 0) -> bytes:
+    """Desempacota 1 bpp respeitando o stride ``ceil(width / 8)``."""
+    if stride <= 0:
+        stride = (width + 7) // 8
+    out = bytearray(width * height)
+    for y in range(height):
+        row = pixels[y * stride:(y + 1) * stride]
+        index = y * width
+        for byte_index in range(len(row)):
+            value = row[byte_index]
+            for bit in range(7, -1, -1):
+                x = byte_index * 8 + (7 - bit)
+                if x >= width:
+                    break
+                out[index + x] = (value >> bit) & 1
+    return bytes(out)
 
 
 def image_png(pixels: bytes, width: int, height: int, bpp: int,
-              palette: list[list[int]]) -> bytes:
+              palette: list[list[int]], stride: int = 0) -> bytes:
     try:
         from PIL import Image
     except ImportError as error:  # pragma: no cover - environment dependent
         raise SystemExit("Pillow is required to write PNGs") from error
     if bpp == 4:
-        indices = unpack_4bpp(pixels, width, height)
+        indices = unpack_4bpp(pixels, width, height, stride)
     elif bpp == 1:
-        indices = unpack_1bpp(pixels, width, height)
+        indices = unpack_1bpp(pixels, width, height, stride)
     elif bpp == 8:
-        indices = pixels[:width * height]
+        if stride <= 0 or stride == width:
+            indices = pixels[:width * height]
+        else:
+            indices = b"".join(
+                pixels[y * stride:y * stride + width]
+                for y in range(height)
+            )
     else:
         raise SystemExit(f"unsupported bpp {bpp}")
     image = Image.frombytes("P", (width, height), indices)
@@ -444,7 +470,7 @@ def build(source: Path, image: Path, out: Path) -> int:
         graphic = decoder.decode_image(cities_data[offset:offset + length])
         png = image_png(
             graphic["pixels"], graphic["width"], graphic["height"],
-            graphic["bpp"], palette,
+            graphic["bpp"], palette, graphic.get("stride", 0),
         )
         target = out / "graphics/cities" / f"{city_id:03d}.png.bin"
         files[str(target.relative_to(out))] = write_bytes(target, png)
@@ -517,7 +543,7 @@ def build(source: Path, image: Path, out: Path) -> int:
             )
             png = image_png(
                 decoded["pixels"], decoded["width"], decoded["height"],
-                decoded["bpp"], palette,
+                decoded["bpp"], palette, decoded.get("stride", 0),
             )
             target = out / "resources" / f"{resource_id}.png.bin"
             files[str(target.relative_to(out))] = write_bytes(target, png)

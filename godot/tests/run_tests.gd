@@ -726,12 +726,121 @@ func _test_ui_1990() -> void:
 		"1990 refused submit clears the dialog and returns to the prompt"
 	)
 
+	_test_ui_1990_intro(pack)
 	_test_ui_1990_city(pack)
 	_test_ui_1990_travel(pack)
 	_test_ui_1990_warrant(pack)
 	_test_ui_1990_modals(pack)
 	_test_ui_1990_saves(pack)
 
+	screen.free()
+
+
+## Item 10: splash 2001 e intro CARMEN01–05. A intro é explícita
+## (`start_intro`), então o `setup()` continua abrindo no título; o avanço
+## determinístico (`advance_intro`) mede as fases sem depender do relógio.
+func _test_ui_1990_intro(pack: ResourcePack1990Script) -> void:
+	var screen: GameScreen1990Script = GameScreen1990Script.new()
+	_check(screen.setup(pack, false), "1990 intro restarts from the title")
+	_check(screen.get_state() == 0, "1990 setup still starts on the title")
+	_check(
+		GameScreen1990Script.SPLASH_RESOURCE_ID == 2001,
+		"1990 splash uses resource 2001"
+	)
+	_check(
+		GameScreen1990Script.splash_rect() == Rect2(36, 35, 245, 142),
+		"1990 splash logo sits at (36,35)-(280,176)"
+	)
+
+	screen.start_intro()
+	_check(
+		screen.get_state() == GameScreen1990Script.State.SPLASH,
+		"1990 start_intro enters the splash"
+	)
+	_check(screen.get_intro_phase() == "splash", "1990 intro starts on the splash phase")
+	_check(screen.has_splash_texture(), "1990 splash loads the 2001 texture")
+
+	screen.advance_intro(6.0)
+	_check(
+		screen.get_state() == GameScreen1990Script.State.SPLASH,
+		"1990 splash holds during the measured 12.8 s"
+	)
+	screen.advance_intro(7.0)
+	_check(
+		screen.get_state() == GameScreen1990Script.State.INTRO,
+		"1990 splash ends and the intro begins"
+	)
+	_check(
+		screen.get_intro_phase() == "black",
+		"1990 intro has a short black beat after the splash"
+	)
+
+	screen.advance_intro(0.4)
+	_check(screen.get_intro_phase() == "thief", "1990 intro starts the thief walk")
+	_check(screen.get_intro_pose() == "carmen01", "1990 thief walk starts on CARMEN01")
+	screen.advance_intro(0.4)
+	_check(screen.get_intro_pose() == "carmen02", "1990 thief walk alternates to CARMEN02")
+
+	# Até o fim do ladrão (5,6 s desde o início da fase) e o intervalo medido.
+	screen.advance_intro(5.0)
+	_check(
+		screen.get_intro_phase() == "black",
+		"1990 thief walk is followed by the measured black gap"
+	)
+	screen.advance_intro(5.6)
+	_check(screen.get_intro_phase() == "cops", "1990 black gap leads to the cops walk")
+	_check(screen.get_intro_pose() == "carmen03", "1990 cops walk starts on CARMEN03")
+	screen.advance_intro(0.4)
+	_check(screen.get_intro_pose() == "carmen04", "1990 cops walk cycles to CARMEN04")
+	screen.advance_intro(0.4)
+	_check(screen.get_intro_pose() == "carmen05", "1990 cops walk cycles to CARMEN05")
+
+	screen.advance_intro(4.8)
+	_check(
+		screen.get_state() == GameScreen1990Script.State.TITLE,
+		"1990 intro ends on the title without freezing"
+	)
+	_check(screen.get_intro_phase() == "", "1990 intro clears its phase at the title")
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_state() == GameScreen1990Script.State.SIGN_ON,
+		"1990 title still advances to sign-on after the intro"
+	)
+
+	# Pular: qualquer tecla, clique ou Esc vai direto ao título.
+	screen.start_intro()
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		screen.get_state() == GameScreen1990Script.State.TITLE,
+		"1990 Esc skips the intro to the title"
+	)
+	screen.start_intro()
+	screen.handle_touch(Vector2(160, 100), false)
+	_check(
+		screen.get_state() == GameScreen1990Script.State.TITLE,
+		"1990 click skips the intro to the title"
+	)
+	screen.start_intro()
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_state() == GameScreen1990Script.State.TITLE,
+		"1990 any key skips the intro to the title"
+	)
+
+	# O `_process` do app usa o mesmo avanço; aqui ele é chamado direto para
+	# provar que o splash não fica preso esperando entrada.
+	screen.start_intro()
+	screen._process(13.0)
+	_check(
+		screen.get_state() == GameScreen1990Script.State.INTRO,
+		"1990 _process advances the splash without input"
+	)
+
+	_check(screen.setup(pack, false), "1990 UI restarts after the intro")
+	_check(
+		screen.get_state() == 0 and screen.get_intro_phase() == "",
+		"1990 setup resets the intro and keeps the title contract"
+	)
 	screen.free()
 
 
