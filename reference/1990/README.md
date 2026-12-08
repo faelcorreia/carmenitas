@@ -273,3 +273,65 @@ estão em `reference/1990/ui-layout.md` §3.13 e §7 (G3). A progressão de rank
 `get_rank_thresholds()`. O port expande a tabela em `rank_levels` por caso
 (Rookie 0, Sleuth 1, Private Eye 5, Investigator 12, Ace 20), sem reusar a
 tabela per-caso do 1986.
+
+### 5.10 Atributos do caso (`attribute_thresholds.json`)
+
+A tabela de probabilidade de atributo da testemunha está em `0x1BD9E`, em
+**12 linhas de 5 bytes** (categoria/local 1..12 x atributo hobby, hair,
+feature, vehicle, food). O código a lê em `FUN_1000_2B42` (`0x12C88`) como
+`byte[DS:0x26A9 + 5*categoria + atributo]`, com `categoria` 1-based; com o DS
+base `0x196F0`, a primeira célula lida (categoria 1, atributo 0) é
+`0x1BD9E`, logo depois dos cinco bytes finais da string ` him ` do bloco de
+pronomes (`0x1BD99..0x1BD9D`). As 60 células usadas vão de `0x1BD9E` a
+`0x1BDD9`, são múltiplos de 8 em `0..64` e, transpostas, reproduzem **célula a
+célula** a tabela 1986
+`clue_tables.attribute_thresholds` (5x12). O pack grava
+`attribute_thresholds.json` (`counts.attribute_thresholds = 12`,
+`rows = 12`, `columns = 5`) e o loader expõe
+`has_attribute_thresholds()`/`get_attribute_thresholds()`.
+`GameScreen1990.extend_program_1990` transpõe a tabela para o layout
+attribute-major do motor; se a forma não for 12x5 ou algum valor sair de
+`0..64`/múltiplo de 8, a ponte mantém a tabela 1986. O caminho 1986, o
+`program.json` e os goldens não mudam.
+
+### 5.11 RNG e ordem dos sorteios do caso 1990
+
+O 1990 usa um **LCG de 32 bits**, não o LCG16 do 1986:
+
+```
+state = (state * 0x343FD + 0x269EC3) & 0xFFFFFFFF
+draw  = ((state >> 16) & 0xFFFF) % (max + 1)      # 0..max
+```
+
+O estado fica em `DS:0x3494` (palavra baixa) e `DS:0x3496` (alta);
+`FUN_1000_3FE9` (`0x1356:0x0A89`, linear `0x13FE9`) multiplica por `0x343FD`
+com `FUN_1000_5510`, soma `0x269EC3` e divide a palavra alta por `max+1` em
+`FUN_1000_5544`. O 1986 usa `ror16((state + 0x9248), 3)`
+(`reference/f11-vectors.md` §1); os dois geradores têm larguras e sequências
+diferentes e um estado não é conversível no outro.
+
+**Sorteio de atributo** (dentro de `FUN_1000_2B42`, `0x12C63..0x12D2A`):
+`rng(4)` escolhe o atributo inicial; até cinco tentativas usam
+`rng(255) <= threshold[categoria][atributo]` e avançam o atributo em anel; a
+frase do valor do suspeito sai de `rng(n-1)`. Essa ordem e esses intervalos
+são os mesmos de `_attribute_clue` no motor 1986; só o RNG concreto difere.
+
+**Início do caso** (draws diretos provados):
+- `0x1181D`: cidade, `rng(0x36AA-1)` sobre a lista circular (com as 30
+  cidades, `rng(29)`; índice direto 0..29, não `(draw+1)%30` como no 1986);
+- `0x11870`: tesouro, `rng(count-1)` sobre os itens da cidade escolhida;
+- `0x11C14`: suspeito, `rng(8)+1` (1..9, sem Carmen), quando o campo da
+  cidade em `0x3A7C` é `< 0x1D`.
+
+Não há comparação draw a draw com o DOSBox: a semente do original vem do PIT
+e não é controlável pelo port, que parte de `SESSION_SEED`. A captura de
+testemunha existente (`build/1990/ui/crop_witness.png`, `probe*`) valida a
+composição da fala e o retrato, não os índices sorteados; os vetores acima vêm
+da decompilação.
+
+O port 1990 ainda sorteia cidade -> suspeito -> tesouro com o LCG16, porque
+faltam provas para trocar o núcleo: a ordem dos 30 nós da lista de cidades, a
+construção do grafo de viagem (`FUN_0000_FBF6`, que consome draws antes do
+caso), a ordem completa dos draws da pista da testemunha (categoria em três
+grupos de três, prefixo/fala/atributo e a variante do papel) e o relógio. Esses
+pontos ficam `[unk]`; ver `ui-layout.md` §7 (G14).

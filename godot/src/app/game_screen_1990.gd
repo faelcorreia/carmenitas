@@ -762,7 +762,8 @@ func _build_program_data(source: Dictionary) -> Dictionary:
 		_pack.get_clue_strings(),
 		_pack.get_computer_strings(),
 		_pack.get_outcome_strings(),
-		_pack.get_rank_thresholds()
+		_pack.get_rank_thresholds(),
+		_pack.get_attribute_thresholds()
 	)
 
 
@@ -771,15 +772,23 @@ func _build_program_data(source: Dictionary) -> Dictionary:
 ## e as tabelas da testemunha (papéis, prefixos, respostas genéricas, fala da
 ## cidade do suspeito e atributos) vêm do `clue_strings.json` 1990. O arquivo
 ## `data/program.json` de 1986 não é tocado e o caminho 1986 não chama esta
-## função. `attribute_thresholds` continua o de 1986 (a tabela 1990 de
-## probabilidades não foi extraída; ver BACKLOG).
+## função.
+##
+## `attribute_thresholds` (item 17): a tabela 1990 foi extraída do EXE em
+## `0x1BD9E` (12 categorias x 5 atributos, lida por `FUN_1000_2B42` em
+## `0x12C88` como `byte[DS:0x26A9 + 5*categoria + atributo]`). Ela é a
+## transposta exata da tabela 1986, então o motor continua recebendo o layout
+## attribute-major de 5x12 sem mudança de regra; a igualdade está provada em
+## `reference/1990/README.md` §5.10. Um pack antigo sem o arquivo cai na
+## tabela 1986, que é numericamente a mesma.
 static func extend_program_1990(
 	data: Dictionary,
 	locations: Array,
 	clue_strings: Dictionary = {},
 	computer_strings: Dictionary = {},
 	outcome_strings: Dictionary = {},
-	rank_thresholds: Array = []
+	rank_thresholds: Array = [],
+	attribute_thresholds: Array = []
 ) -> Dictionary:
 	if not computer_strings.is_empty():
 		_apply_computer_strings(data, computer_strings)
@@ -809,8 +818,40 @@ static func extend_program_1990(
 			if clue_strings.has(key):
 				clue_tables[key] = _convert_clue_value(clue_strings.get(key))
 		data["clue_style"] = "1990"
+	# A tabela 1990 é 12x5 (categoria x atributo); o motor espera 5x12
+	# (atributo x categoria). A transposição só entra quando o pack traz a
+	# tabela extraída e o formato confere; senão o programa 1986 fica como
+	# está, e os valores são os mesmos de qualquer forma.
+	var attribute_major: Array = _attribute_thresholds_1990(attribute_thresholds)
+	if not attribute_major.is_empty():
+		clue_tables["attribute_thresholds"] = attribute_major
 	data["clue_tables"] = clue_tables
 	return data
+
+
+## Converte a tabela 1990 (12 linhas de categoria x 5 atributos) no layout do
+## motor (5 atributos x 12 categorias). Valores fora de 0..64 ou não múltiplos
+## de 8 são recusados, como a tabela provada; qualquer formato inesperado
+## devolve `[]` e o chamador mantém a tabela 1986.
+static func _attribute_thresholds_1990(rows: Array) -> Array:
+	if rows.size() != 12:
+		return []
+	var transposed: Array = []
+	for attribute: int in range(5):
+		var column: Array = []
+		for category: int in range(12):
+			var row_value: Variant = rows[category]
+			if typeof(row_value) != TYPE_ARRAY:
+				return []
+			var row: Array = row_value as Array
+			if row.size() != 5:
+				return []
+			var value: int = int(row[attribute])
+			if value < 0 or value > 64 or value % 8 != 0:
+				return []
+			column.append(value)
+		transposed.append(column)
+	return transposed
 
 
 ## Rótulos e mensagens do computador de mandados 1990 no formato que o

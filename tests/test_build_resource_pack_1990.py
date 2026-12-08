@@ -25,6 +25,23 @@ if str(TOOLS) not in sys.path:
 
 import build_resource_pack_1990 as packer  # noqa: E402
 
+# 1986 attribute-major table (5 attributes x 12 locations), from
+# `program.json.clue_tables.attribute_thresholds`. The 1990 image stores the
+# exact transpose at 0x1BD9E (reference/1990/README.md §5.10).
+THRESHOLDS_1986 = [
+    [0, 0, 0, 64, 32, 32, 48, 48, 0, 0, 48, 32],
+    [32, 32, 0, 48, 32, 32, 32, 0, 0, 32, 48, 32],
+    [40, 32, 32, 48, 32, 0, 0, 32, 48, 32, 48, 32],
+    [48, 48, 0, 56, 0, 48, 32, 32, 0, 40, 48, 48],
+    [0, 48, 0, 48, 0, 32, 0, 0, 0, 0, 16, 0],
+]
+
+
+def transpose_1986() -> list[list[int]]:
+    """1990 layout: category rows 1..12 x attribute columns 0..4."""
+    return [[THRESHOLDS_1986[attribute][category] for attribute in range(5)]
+            for category in range(12)]
+
 
 class PureTest(unittest.TestCase):
     def test_unpack_4bpp(self) -> None:
@@ -267,6 +284,38 @@ class PureTest(unittest.TestCase):
         parsed = packer.read_rank_thresholds(Path(handle.name))
         self.assertEqual(parsed["thresholds"], [0, 1, 5, 12, 20, 30])
 
+    def test_reads_synthetic_attribute_thresholds(self) -> None:
+        # Tabela sintética no layout do EXE: 12 linhas de 5 bytes em 0x1BD9E,
+        # a transposta da tabela 1986. Os 5 bytes anteriores (0x1BD99) são o
+        # fim da string " him " e não podem entrar na leitura.
+        import tempfile
+        data = bytearray(0x1BE00)
+        data[0x1BD99:0x1BD9E] = b"im \x00\x00"
+        expected = transpose_1986()
+        for row_index, row in enumerate(expected):
+            start = 0x1BD9E + row_index * 5
+            data[start:start + 5] = bytes(row)
+        handle = tempfile.NamedTemporaryFile(delete=False, suffix=".bin")
+        handle.write(data)
+        handle.close()
+        parsed = packer.read_attribute_thresholds(Path(handle.name))
+        self.assertEqual(parsed["rows"], 12)
+        self.assertEqual(parsed["columns"], 5)
+        self.assertEqual(parsed["thresholds"], expected)
+
+    def test_attribute_threshold_layout_round_trips(self) -> None:
+        # Guarda o layout esperado (12x5 na ordem do EXE, 5x12 no motor) e a
+        # faixa das células. A igualdade com o EXE é conferida no teste de
+        # integração, quando a imagem local está presente.
+        table_1990 = transpose_1986()
+        back = [[table_1990[category][attribute] for category in range(12)]
+                for attribute in range(5)]
+        self.assertEqual(back, THRESHOLDS_1986)
+        self.assertEqual(len(table_1990), 12)
+        self.assertEqual({len(row) for row in table_1990}, {5})
+        self.assertTrue(all(0 <= value <= 64 and value % 8 == 0
+                            for row in table_1990 for value in row))
+
 
 class IntegrationTest(unittest.TestCase):
     def _paths(self) -> tuple[Path, Path, Path]:
@@ -291,7 +340,7 @@ class IntegrationTest(unittest.TestCase):
              "clue_strings": 100, "computer_strings": 13,
              "dossiers": 10, "dossier_strings": 98,
              "options_strings": 5, "outcome_strings": 35,
-             "rank_thresholds": 6},
+             "rank_thresholds": 6, "attribute_thresholds": 12},
         )
         self.assertFalse(manifest["palette_pending"])
         cities = json.loads((first / "cities.json").read_text())
@@ -417,6 +466,10 @@ class IntegrationTest(unittest.TestCase):
         self.assertEqual(outcome["number_ten"], "Ten")
         ranks = json.loads((first / "rank_thresholds.json").read_text())
         self.assertEqual(ranks["thresholds"], [0, 1, 5, 12, 20, 30])
+        attributes = json.loads((first / "attribute_thresholds.json").read_text())
+        self.assertEqual(attributes["rows"], 12)
+        self.assertEqual(attributes["columns"], 5)
+        self.assertEqual(attributes["thresholds"], transpose_1986())
         computer = json.loads((first / "computer_strings.json").read_text())
         self.assertEqual(len(computer), 13)
         self.assertEqual(

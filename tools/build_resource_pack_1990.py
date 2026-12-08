@@ -14,8 +14,9 @@ sign-on/assignment/roster/Hall UI strings read from the ASCII block of that
 image (strings.json), the witness/clue tables (clue_strings.json), the CRIME
 screen labels and result messages (computer_strings.json), the ten villain
 dossier records and labels (dossier_strings.json), the About credits plus
-the Game > New prompt (about_strings.json) and the epilogue/outcome block
-(outcome_strings.json).
+the Game > New prompt (about_strings.json), the epilogue/outcome block
+(outcome_strings.json) and the 12x5 case attribute thresholds
+(attribute_thresholds.json).
 
 Usage:
     python3 -I tools/build_resource_pack_1990.py \
@@ -137,6 +138,20 @@ CLUE_ATTRIBUTE_OFFSETS = {
     # food: seafood, Mexican food
     "food": [[0x19C90], [0x19CAA, 0x19CC8]],
 }
+
+# Attribute threshold table of the 1990 case. Unlike the 1986 image, which
+# stores five attribute rows of twelve u16 category values, the 1990 image
+# stores one byte per cell in category-major order: row = location (1..12),
+# column = attribute (hobby, hair, feature, vehicle, food). The witness
+# function reads byte[DS:0x26A9 + 5*category + attribute] at 0x12C88; the DS
+# base 0x196F0 (entry code, see metadata.json) maps category 1 attribute 0 to
+# file offset 0x1BD9E, so 0x26A9 + 5 is the real array base. The 60 used cells
+# are exact multiples of 8 in 0..64 and are the transpose of the 1986
+# `attribute_thresholds` (reference/1990/README.md §5.10). The bytes before
+# 0x1BD9E belong to the ` him ` pronoun string and are never read.
+ATTRIBUTE_THRESHOLD_OFFSET = 0x1BD9E
+ATTRIBUTE_THRESHOLD_ROWS = 12
+ATTRIBUTE_THRESHOLD_COLUMNS = 5
 
 # Dossier records of the 10 villains (G4). The EXE stores a table of ten u16
 # offsets at 0x19D91; the offsets are relative to the data segment base
@@ -540,6 +555,39 @@ def _read_attribute_phrases(data: bytes) -> list[list[list[str]]]:
     return result
 
 
+def read_attribute_thresholds(image: Path) -> dict:
+    """Read the 12x5 attribute thresholds of the 1990 case.
+
+    The table is category-major (12 rows of 5 bytes) at 0x1BD9E; see the
+    constants above for the address proof and the equivalence with the 1986
+    attribute-major table. Writing the table in the image layout keeps the
+    provenance explicit; the Godot bridge transposes it back.
+    """
+    data = image.read_bytes()
+    end = (
+        ATTRIBUTE_THRESHOLD_OFFSET
+        + ATTRIBUTE_THRESHOLD_ROWS * ATTRIBUTE_THRESHOLD_COLUMNS
+    )
+    if end > len(data):
+        raise SystemExit("attribute threshold table outside the image")
+    rows: list[list[int]] = []
+    for row_index in range(ATTRIBUTE_THRESHOLD_ROWS):
+        start = ATTRIBUTE_THRESHOLD_OFFSET + row_index * ATTRIBUTE_THRESHOLD_COLUMNS
+        row = list(data[start:start + ATTRIBUTE_THRESHOLD_COLUMNS])
+        for column, value in enumerate(row):
+            if value > 64 or value % 8 != 0:
+                raise SystemExit(
+                    "unexpected 1990 attribute threshold %d at %#x"
+                    % (value, start + column)
+                )
+        rows.append(row)
+    return {
+        "rows": ATTRIBUTE_THRESHOLD_ROWS,
+        "columns": ATTRIBUTE_THRESHOLD_COLUMNS,
+        "thresholds": rows,
+    }
+
+
 def read_clue_strings(image: Path) -> dict:
     """Read the witness/clue strings from their documented 1990 offsets.
 
@@ -795,6 +843,11 @@ def build(source: Path, image: Path, out: Path) -> int:
         out / "rank_thresholds.json",
         json.dumps(rank_thresholds, indent=1).encode("utf-8"),
     )
+    attribute_thresholds = read_attribute_thresholds(image)
+    files["attribute_thresholds.json"] = write_bytes(
+        out / "attribute_thresholds.json",
+        json.dumps(attribute_thresholds, indent=1).encode("utf-8"),
+    )
     clue_string_count = (
         len(clue_strings["at_previous_city"])
         + len(clue_strings["at_suspect_city"])
@@ -889,6 +942,7 @@ def build(source: Path, image: Path, out: Path) -> int:
         "options_strings": "options_strings.json",
         "outcome_strings": "outcome_strings.json",
         "rank_thresholds": "rank_thresholds.json",
+        "attribute_thresholds": "attribute_thresholds.json",
         "counts": {
             "cities": len(cities),
             "screens": len(screens),
@@ -904,6 +958,7 @@ def build(source: Path, image: Path, out: Path) -> int:
             "options_strings": len(options_strings),
             "outcome_strings": len(outcome_strings),
             "rank_thresholds": len(rank_thresholds["thresholds"]),
+            "attribute_thresholds": len(attribute_thresholds["thresholds"]),
         },
         "files": files,
     }
@@ -920,7 +975,8 @@ def build(source: Path, image: Path, out: Path) -> int:
           f"dossier_strings={dossier_string_count} "
           f"options_strings={len(options_strings)} "
           f"outcome_strings={len(outcome_strings)} "
-          f"rank_thresholds={len(rank_thresholds['thresholds'])}")
+          f"rank_thresholds={len(rank_thresholds['thresholds'])} "
+          f"attribute_thresholds={len(attribute_thresholds['thresholds'])}")
     return 0
 
 

@@ -358,8 +358,13 @@ Fluxo `[live]`:
 - A fala é composta por prefixo 1990 + sujeito + frase do país + ponto, e
   depois o atributo 1990 com o próprio sujeito e ponto; a captura é o golden
   ("A reliable source told me she left in a plane with a red and blue flag on
-  its wing. She had her driver along."). A tabela de probabilidades de
-  atributo do 1990 não foi extraída; usa-se a de 1986 (`[unk]`). `[live]`
+  its wing. She had her driver along."). `[live]`
+- A tabela de probabilidades de atributo do 1990 foi extraída do EXE em
+  `0x1BD9E` (12 categorias x 5 atributos; leitura em `0x12C88`) e é a
+  transposta exata da tabela 1986. O sorteio do atributo (atributo inicial,
+  até 5 tentativas e frase) segue a mesma ordem do 1986; ver
+  `reference/1990/README.md` §5.10/§5.11. O RNG 1990 é o LCG de 32 bits, mas
+  a ordem completa dos draws ainda não está ligada ao núcleo (G14). `[dec]`
 - A investigação avança o relógio e devolve uma pista (texto do balão) ou a
   visão do suspeito; o cabeçalho é atualizado com o novo horário.
 
@@ -841,7 +846,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 
 | Área | O que reusar |
 | --- | --- |
-| Caso | `case_engine.gd`: sorteio de cidade/suspeito/tesouro, descrição, 3 pistas, esconderijo, suspeito fugindo (`move_suspect`), timeout. |
+| Caso | `case_engine.gd`: modelo de cidade/suspeito/tesouro, descrição, 3 pistas, esconderijo, suspeito fugindo (`move_suspect`), timeout. O **sorteio** não é o do 1986: a ordem provada do 1990 é cidade -> tesouro -> suspeito com LCG de 32 bits (§5.2 e G14). |
 | Pistas | modelo `clues[] {category, location, text}` e a substituição de pronomes. O 1990 acrescenta a 4ª forma (objeto) — o decodificador já expande `0x80..0x83`. |
 | Viagem | `travel_graph.gd` (até 4 vizinhos, sem repetir cidades a ≤4 saltos) e a tabela de horas. |
 | Relógio | `game_clock.gd`: segunda 9h → domingo 17h, avanço por ação/viagem. |
@@ -856,6 +861,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 
 | Item | Por quê |
 | --- | --- |
+| Sorteio e RNG do caso | LCG de 32 bits (`0x343FD`/`0x269EC3`, estado em `DS:0x3494/0x3496`) no lugar do LCG16; draws diretos do início em cidade (`0x1181D`) -> tesouro (`0x11870`) -> suspeito (`0x11C14`). A tabela de atributos 1990 é a transposta da 1986 (`0x1BD9E`), já carregada pelo pack. Ligar isso ao núcleo exige provar a lista de cidades, o grafo de viagem e a ordem da pista; até lá o caminho atual fica (G14). |
 | Layout da cidade | Painéis, ilustração 138×149, header de duas linhas e os 4 botões VGA. |
 | Barra de menu e dropdowns | O 1986 usa teclas (Ctrl-D/Ctrl-F etc.); o 1990 tem menu sempre visível com About/New/Save/Quit, Sound/Joystick, Roster/Hall, Dossiers. |
 | Sign-on no papel | Texto no papel da impressora, diálogo Yes/No, atribuição em 3 páginas na mesma tela. |
@@ -1001,6 +1007,7 @@ falta, com o roteiro de DOSBox:
 | G11 | Ordem/tempo da intro | **Parcial (medido em `probe15`, 0,4 s):** splash 2001 de ≈1,2 s a 14,0 s (≈12,8 s); preto de 0,4 s; ladrão com `CARMEN01/02` de 14,8 s a 20,4 s (≈5,6 s, ≈60 px/s); preto de ≈5,6 s; policiais com `CARMEN03/04/05` de 26,0 s a 30,8 s (≈4,8 s, ≈79 px/s); preto de ≈0,8 s; cartaz da ACME de 31,6 s a 36,4 s (≈4,8 s); título em 36,8 s. Continua `[unk]`: as poses intermediárias dos ciclos (4 poses no ladrão, 5 nos policiais; só 2 e 3 estão nos BMPs), o tick exato (a amostra é de 0,4 s), a resposta a tecla/clique durante a intro e a arte/fonte do cartaz da ACME (não está no pack atual). |
 | G12 | Tabela de nomes de local | **Fechado:** 12 nomes contíguos no EXE em `0x1A558` (Bank … Foreign Ministry), índices 1..12; `locations.json` no pack e `find_location(index)` no loader. Falta só achar o ponteiro explícito se existir. |
 | G13 | Textos das telas 1990 | Confirmar no binário/strings os rótulos exatos (READY., Wait…, Suspect:, cabeçalhos do roster/Hall) e os templates das páginas de atribuição. **Roster/Hall fechados no item 22:** `Acme Detective Roster` `0x1B293`, `Name/Rank/Cases` `0x1B490/95/9A`, `Hall of Fame` `0x1B286` e `The Hall of Fame is empty.` `0x1B464`. **Epílogo/próximo caso fechados no item 15:** `outcome_strings.json` com os sete ramos e `One..Ten` (`0x1B894..0x1BD2E`) e a pergunta `0x1BCCD`. |
+| G14 | Dados do caso e RNG 1990 (item 17) | **Fechado para a tabela de atributos:** 12x5 em `0x1BD9E`, lida em `0x12C88`, transposta exata da 1986; `attribute_thresholds.json` e a ponte `extend_program_1990` já a carregam. **Fechado para o RNG:** LCG de 32 bits (`0x343FD`/`0x269EC3`, estado `DS:0x3494/0x3496`, `FUN_1000_3FE9`), com `draw = (state >> 16) % (max+1)`. **Fechado para os draws diretos do início:** cidade (`0x1181D`, `rng(29)`), tesouro (`0x11870`) e suspeito (`0x11C14`, `rng(8)+1`). **`[unk]`:** a ordem dos 30 nós da lista de cidades, o grafo de viagem (`FUN_0000_FBF6`) que consome draws antes do caso, a ordem completa da pista da testemunha (`0x12B42`: categoria em três grupos de três, prefixo/fala/atributo e variante do papel) e o equivalente 1990 do relógio. Por isso o núcleo 1990 continua com o sorteio/LCG16 do 1986; a troca exige essas provas. |
 
 O roteiro de captura usado nesta análise está em
 `build/1990/ui/probe3_flow.py` … `probe14_roster.py` (reuso de

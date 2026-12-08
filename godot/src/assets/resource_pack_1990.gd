@@ -15,8 +15,10 @@ extends RefCounted
 ## `clue_strings.json` as tabelas da testemunha. `dossier_strings.json` traz os
 ## dez registros de vilão e os rótulos do card (G4); `about_strings.json` traz
 ## os créditos do About Carmen e o prompt do Game > New (G5);
-## `outcome_strings.json` os textos do epílogo/desfecho 1990 (G3); e
-## `rank_thresholds.json` a progressão de rank 1990.
+## `outcome_strings.json` os textos do epílogo/desfecho 1990 (G3);
+## `rank_thresholds.json` a progressão de rank 1990; e
+## `attribute_thresholds.json` a tabela 12x5 de atributos do caso 1990
+## (provada igual à de 1986 transposta; ver `reference/1990/README.md` §5.10).
 ##
 ## Os PNGs são lidos como bytes e decodificados com `Image`, sem depender do
 ## pipeline de importação do editor.
@@ -38,6 +40,7 @@ const DOSSIER_STRINGS_PATH: String = "dossier_strings.json"
 const OPTIONS_STRINGS_PATH: String = "options_strings.json"
 const OUTCOME_STRINGS_PATH: String = "outcome_strings.json"
 const RANK_THRESHOLDS_PATH: String = "rank_thresholds.json"
+const ATTRIBUTE_THRESHOLDS_PATH: String = "attribute_thresholds.json"
 
 var pack_path: String = ""
 var manifest: Dictionary = {}
@@ -59,6 +62,7 @@ var _dossier_strings: Dictionary = {}
 var _options_strings: Dictionary = {}
 var _outcome_strings: Dictionary = {}
 var _rank_thresholds: Array = []
+var _attribute_thresholds: Array = []
 var _texture_cache: Dictionary = {}
 
 
@@ -223,6 +227,21 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 			return false
 		_rank_thresholds = thresholds_value as Array
 
+	# attribute_thresholds.json carries the 12 category rows of 5 attribute
+	# probabilities read from the 1990 image (reference/1990/README.md §5.10).
+	# Optional for older packs; without it the bridge keeps the 1986 table,
+	# which is numerically identical (proven in the same section).
+	if _files.has(ATTRIBUTE_THRESHOLDS_PATH):
+		var attr_value: Variant = _read_json(ATTRIBUTE_THRESHOLDS_PATH)
+		if typeof(attr_value) != TYPE_DICTIONARY:
+			_error("attribute_thresholds.json inválido")
+			return false
+		var rows_value: Variant = (attr_value as Dictionary).get("thresholds", [])
+		if typeof(rows_value) != TYPE_ARRAY:
+			_error("attribute_thresholds.json sem a lista thresholds")
+			return false
+		_attribute_thresholds = rows_value as Array
+
 	var counts_value: Variant = manifest.get("counts", null)
 	if typeof(counts_value) != TYPE_DICTIONARY:
 		_error("manifest.counts inválido")
@@ -264,6 +283,9 @@ func load_pack(path: String = DEFAULT_PACK_PATH) -> bool:
 	if counts.has("rank_thresholds"):
 		if _rank_thresholds.size() != int(counts.get("rank_thresholds", -1)):
 			_error("contagem de rank thresholds não confere com o manifest")
+	if counts.has("attribute_thresholds"):
+		if _attribute_thresholds.size() != int(counts.get("attribute_thresholds", -1)):
+			_error("contagem de attribute thresholds não confere com o manifest")
 	if _palettes.size() != _cities.size():
 		_error("contagem de paletas não confere com as cidades")
 
@@ -287,6 +309,7 @@ func get_counts() -> Dictionary:
 		"options_strings": _options_strings.size(),
 		"outcome_strings": _outcome_strings.size(),
 		"rank_thresholds": _rank_thresholds.size(),
+		"attribute_thresholds": _attribute_thresholds.size(),
 	}
 
 
@@ -387,6 +410,18 @@ func has_rank_thresholds() -> bool:
 
 func get_rank_thresholds() -> Array:
 	return _rank_thresholds.duplicate()
+
+
+## Tabela 1990 de atributos do caso: 12 linhas (categoria/local 1..12) por
+## 5 colunas (hobby, hair, feature, vehicle, food), na ordem do EXE. O
+## `GameScreen1990` transpõe para o formato do motor; o caminho 1986 não lê
+## este arquivo e continua com a tabela do `program.json`.
+func has_attribute_thresholds() -> bool:
+	return not _attribute_thresholds.is_empty()
+
+
+func get_attribute_thresholds() -> Array:
+	return _attribute_thresholds.duplicate(true)
 
 
 ## Dossiês dos 10 vilões (G4): registros e rótulos lidos do bloco ASCII do EXE

@@ -143,8 +143,10 @@ agora com `roster_title`, `roster_name/rank/cases`, `hall_title` e
 (`options_strings.json`: `Options`, `Sound`, `Joystick`, a mensagem e `Ok`) e
 os textos do epílogo/desfecho com as palavras `One..Ten`
 (`outcome_strings.json`: timeout, perseguição, sem mandado, suspeito errado,
-sucesso/promoção e Carmen/Hall) e a progressão de rank 1990
-(`rank_thresholds.json`: `0,1,5,12,20,30`):
+sucesso/promoção e Carmen/Hall), a progressão de rank 1990
+(`rank_thresholds.json`: `0,1,5,12,20,30`) e a tabela de atributos do caso
+1990 (`attribute_thresholds.json`: 12 categorias x 5 atributos, transposta
+exata da tabela 1986; ver `reference/1990/README.md` §5.10):
 
 ```sh
 python3 -I tools/build_resource_pack_1990.py \

@@ -178,11 +178,14 @@ Detalhes:
   (`0x1AE7B`), `wait`/`eliminated`/`no_warrant`/`suspect_one`/`issued`/
   `suspects` (`0x1AE83`..`0x1AF1A`). Os CRs internos de `suspect_one` são as
   quebras de linha da mensagem impressa; o builder remove só os CRs finais.
+- `attribute_thresholds.json`: tabela 12x5 (categoria x atributo) em
+  `0x1BD9E`, lida pelo builder como 60 bytes. É a transposta exata da tabela
+  1986 `attribute_thresholds`; ver `reference/1990/README.md` §5.10.
 - `manifest.json`: `format = carmen-sandiego-1990-resource-pack`, versão 1,
   hashes de `CITIES.DAT`, `CARMEN.DAT` e da imagem descompactada, e `files`
   com tamanho e SHA-256 de toda saída. `counts` traz `cities`, `screens`,
-  `resources`, `locations`, `fonts`, `strings`, `clue_strings` e
-  `computer_strings`.
+  `resources`, `locations`, `fonts`, `strings`, `clue_strings`,
+  `computer_strings` e `attribute_thresholds`.
 - O pack é copiado para `godot/assets/generated-1990/` (ignorado). O loader
   `godot/src/assets/resource_pack_1990.gd` expõe `find_resource(id)`,
   `load_resource_texture(id)`, `find_location(index)`, `find_font(name)`,

@@ -104,6 +104,19 @@ func _run_tests() -> void:
 	quit(0 if _failed == 0 else 1)
 
 
+## JSON decodifica números como float; compara matrizes por valor inteiro.
+func _int_rows(value: Array) -> Array:
+	var rows: Array = []
+	for row_value: Variant in value:
+		if typeof(row_value) != TYPE_ARRAY:
+			return []
+		var row: Array = []
+		for cell: Variant in row_value as Array:
+			row.append(int(cell))
+		rows.append(row)
+	return rows
+
+
 func _check(condition: bool, message: String) -> void:
 	if condition:
 		_passed += 1
@@ -547,6 +560,19 @@ func _test_resource_pack_1990() -> void:
 			and int(pack.get_rank_thresholds()[4]) == 20
 			and int(pack.get_rank_thresholds()[5]) == 30,
 		"1990 rank thresholds come from the EXE"
+	)
+	_check(
+		int(counts.get("attribute_thresholds", -1)) == 12
+			and pack.has_attribute_thresholds()
+			and pack.get_attribute_thresholds().size() == 12,
+		"1990 attribute thresholds come from the EXE"
+	)
+	var attribute_rows: Array = pack.get_attribute_thresholds()
+	_check(
+		attribute_rows.size() == 12
+			and _int_rows([attribute_rows[0]])[0] == [0, 32, 40, 48, 0]
+			and _int_rows([attribute_rows[11]])[0] == [32, 32, 32, 48, 0],
+		"1990 attribute thresholds keep the category-major 12x5 layout"
 	)
 
 	_check(int(counts.get("clue_strings", -1)) == 100, "1990 clue string count is 100")
@@ -2630,9 +2656,36 @@ func _test_ui_1990_city_data(pack: ResourcePack1990Script) -> void:
 	if classic_pack == null or not classic_pack.has_program_data():
 		_check(false, "1986 program data is available to build the 1990 case data")
 		return
+	var classic_program: Dictionary = classic_pack.load_program_data()
 	var program: Dictionary = GameScreen1990Script.extend_program_1990(
-		classic_pack.load_program_data(), pack.get_locations(),
+		classic_program.duplicate(true), pack.get_locations(),
 		pack.get_clue_strings()
+	)
+	var classic_tables: Dictionary = classic_program.get("clue_tables", {}) as Dictionary
+	var classic_thresholds: Array = classic_tables.get("attribute_thresholds", []) as Array
+	var program_with_table: Dictionary = GameScreen1990Script.extend_program_1990(
+		classic_program.duplicate(true), pack.get_locations(),
+		pack.get_clue_strings(), {}, {}, [], pack.get_attribute_thresholds()
+	)
+	var table_1990: Array = (program_with_table.get("clue_tables", {}) as Dictionary).get(
+		"attribute_thresholds", []
+	) as Array
+	_check(
+		classic_thresholds.size() == 5
+			and (classic_thresholds[0] as Array).size() == 12
+			and _int_rows(table_1990) == _int_rows(classic_thresholds),
+		"1990 attribute thresholds transpose to the 1986 5x12 table"
+	)
+	var malformed: Dictionary = GameScreen1990Script.extend_program_1990(
+		classic_program.duplicate(true), pack.get_locations(),
+		pack.get_clue_strings(), {}, {}, [], [[1, 2, 3, 4, 5]]
+	)
+	var malformed_table: Array = (malformed.get("clue_tables", {}) as Dictionary).get(
+		"attribute_thresholds", []
+	) as Array
+	_check(
+		_int_rows(malformed_table) == _int_rows(classic_thresholds),
+		"1990 malformed attribute table keeps the 1986 fallback"
 	)
 	var engine_cities: Array = []
 	for city_value: Variant in pack.get_cities():
