@@ -68,17 +68,25 @@ DOSBox. Não altera código nem assets do port.
   passam a destacar uma linha invertida (fundo preto, texto branco,
   acelerador ciano), como `04_acme_hall` mostra em "Hall of Fame". O Dossiers
   não tem acelerador nos nomes (`06_menu_d`).
-- Abrir por teclado: `Alt+G`, `Alt+O`, `Alt+A`, `Alt+D` (`[live]`). O clique na
-  barra não abriu o menu na automação; só o acelerador foi comprovado. `[unk]`
-  se o clique simples basta (G7).
+- Navegação do dropdown `[live]` (`probe40/n00..n16`): `Down` no estado sem
+  destaque vai ao **primeiro** item e para no último; `Up` volta ao primeiro e
+  depois limpa o destaque (`-1`), sem dar a volta. A mesma regra vale para
+  Game (4 itens) e Options (2 itens).
+- Abrir por teclado: `Alt+G`, `Alt+O`, `Alt+A`, `Alt+D` (`[live]`). O clique
+  nos quatro rótulos da barra **não** abre o menu: testado com botão esquerdo
+  rápido (0,08 s), lento (0,25–0,35 s) e duplo, botão direito simples/duplo e
+  `y=2/5/9` em `probe39/m01..m05`, `probe40/e05_*` e `probe42`; só os
+  aceleradores (e `Esc` para o Game, §3.4) abrem. `[live]`
+- Clique num item de dropdown: o menu **fecha sem escolher o item** e a tela
+  de trás não muda (`probe39/m06..m11`, `probe40/i00..i03`: About e Carmen).
+  A seleção só existe por `Down`/`Up` + `Return`. `[live]`
+- Hover não destaca item; o destaque é só de teclado. `[live]` (`probe40`)
 - `Game → About Carmen…`/`New`/`Save`/`Quit` foram capturados (§3.14, G5):
   About abre uma caixa de créditos em 5 páginas; New abre a pergunta do
   próximo caso no papel, com Yes/No; Save grava silenciosamente no primeiro
   slot livre `GAME%d.SAV`; Quit sai para o DOS sem confirmação visível.
   `Options → Sound/Joystick` foi capturado (`probe14/06_menu_o.png`); Sound
   mostra um `✓` quando ligado e o diálogo de configuração não foi aberto.
-- Não foi observada barra de destaque de item (hover/teclado) nos dropdowns
-  capturados; `[unk]` (G7).
 
 ## 2. Máquina de estados
 
@@ -263,10 +271,14 @@ Fluxo `[live]`:
     padrão nas telas estáticas.
   - **CRIME**: `(277,168)-(319,196)`. Monitor azul com a palavra "CRIME".
 - Foco/seleção `[live]`: a moldura **verde** (~2 px por fora da branca) marca o
-  botão focado. `Left`/`Right`/`Down` percorrem os quatro; `Return` ativa.
-  O foco inicial varia conforme o estado anterior (às vezes SEE, às vezes
-  CRIME); o padrão das telas estáticas é o `?`. `[unk]` a regra exata de foco
-  inicial.
+  botão focado. `Left`/`Right` percorrem os quatro com volta e `Return` ativa;
+  `Space` faz o mesmo que `Right` (anda o foco, **não** ativa) e `Down`/`Up`
+  não mudam o foco (`probe39/c01..c06`). O foco inicial é o **`?` (índice 2)**
+  ao chegar à cidade por clique (`probe40/c00`); por teclado, cada `Space` que
+  sobra depois da última página de atribuição anda um botão, por isso as
+  capturas antigas mostravam às vezes SEE ou CRIME.
+- `Esc` no menu da cidade **alterna o dropdown Game** (abre/fecha); não volta
+  ao título nem esconde o SEE (`probe40/e01..e03`, `probe41/01..04`).
 - Texto do painel direito `[cap]`: origem `(156,20)`, avanço 10 px, largura de
   quebra ~152 px, branco sobre preto. A descrição vem do `CITIES.DAT`
   registro `cidade*100+3`, sorteada entre as três no caso.
@@ -286,7 +298,9 @@ Fluxo `[live]`:
 - Linhas centralizadas em `x≈72`, passo **11 px** (não 13): a tinta começa em
   `y=32`, 43 e 54; a primeira linha é a conexão e não a cidade atual.
   `[live] probe9/03_see`.
-- O botão SEE vira **HIDE**; HIDE/Esc volta ao cabeçalho normal.
+- O botão SEE vira **HIDE**; HIDE (botão/Return) volta ao cabeçalho normal.
+  `Esc` **não** esconde a lista: ele alterna o menu Game e a lista continua
+  visível por trás (`probe41/01..04`). `[live]`
 - Diferença do 1986 `[1986]`: o 1986 desenha uma caixa de conexões no meio da
   tela; o 1990 reusa o **cabeçalho** e a lista sobe sobre a ilustração.
 
@@ -312,9 +326,10 @@ Fluxo `[live]`:
   local de categoria `k` usa o recurso `1200+k` (Hotel→1202, Library→1205,
   Airport→1206, Palace→1209, Foreign Ministry→1212). O ícone do meio é
   desenhado 8 px mais alto (`y=76`) que os das pontas (`y=84`). `[live]`
-- Navegação `[live]`: mouse sobre a linha/ícone; clique escolhe. `Return` no
-  foco funciona em alguns estados; a navegação por setas no popup não foi
-  comprovada (§7, G7).
+- Navegação `[live]` (`probe40/q00..q13`): o popup abre na primeira linha;
+  `Down`/`Up` percorrem as três linhas **com volta** (Down no último vai ao
+  primeiro; Up no primeiro vai ao último) e `Return` confirma a linha focada.
+  O mouse escolhe a linha/ícone (`probe9/03_query`).
 - Modelo de dados `[1986]`: 3 pistas + 1 esconderijo entre os 3 locais. O 1990
   usa a mesma estrutura (3 locais), com conteúdo reescrito e 4 formas de
   pronome no texto.
@@ -378,8 +393,11 @@ Fluxo `[live]`:
   `Return` num atributo troca o valor (`HAIR` → "brown" em `probe14/10`);
   `Return` em COMPUTE executa; `Esc`/CRIME volta à cidade. `Return` num
   atributo não fecha o computador (`10_warrant` continua na tela).
-- `Left/Right` para trocar o valor **não** foi comprovado (§7, G7) e não entra
-  no port. O clique foca a linha; clicar em COMPUTE executa (§4.1).
+- `Left/Right` **andam os valores do atributo focado** (`[live]`,
+  `probe39/w03..w08`): com HAIR focado, `Left` leva de "brown" ao valor vazio,
+  `Right` volta a "brown" e o próximo `Right` vai a "blond"; `Return` também
+  avança um valor. É o mesmo ciclo do `warrant_change` do 1986, e o foco não
+  sai da linha. O clique foca a linha; clicar em COMPUTE executa (§4.1).
 - As 5 linhas são os 5 atributos do suspeito; os valores vêm das pistas
   coletadas. `[1986]` O 1986 chama o quinto de "AUTO"; o 1990 usa "VEHICLE"
   (`0x1AE6F`).
@@ -456,7 +474,7 @@ abriu o roster).
 | Cabeçalho de colunas | topo `y=42`: Name centrado em `x=87`, Rank em `x=204`, Cases em `x=270` |
 | Lista | primeira linha com topo `y=53`, passo **11 px**; Name em `x=14`, Rank alinhado à direita em `x=219`, Cases em `x=272` |
 | Barra de seleção | preta `(14,51)-(289,62)` na primeira linha |
-| Scrollbar | trilho `(290,51)-(304,162)`; polegar cinza `(290,66)-(304,154)`; setas preta e sombra em `x=305..307` |
+| Scrollbar | trilho cinza `(290,59)-(304,154)`; polegar **branco** de 6 px cujo topo vai de `y=59` a `148` conforme a linha selecionada; setas preta e sombra em `x=305..307` |
 | Botões | Delete `(110,167)-(205,179)`, Cancel `(210,167)-(305,179)`; moldura preta 1 px, interior amarelo `(255,255,85)`, rótulo preto e nome da tecla amarelo com contorno preto |
 
 - Abre por cima da cidade; o cabeçalho e os botões da cidade continuam
@@ -465,11 +483,23 @@ abriu o roster).
   (o nome da tecla é amarelo com contorno preto, como um keycap); o título e as
   colunas vêm do bloco ASCII do EXE (`0x1B293`, `0x1B490`, `0x1B495`,
   `0x1B49A`).
-- A primeira linha aparece selecionada na captura. `[unk]` a navegação interna
-  e o efeito de Delete/Ctrl-D no 1990 (G7): o port fecha por Esc/Cancel e deixa
-  o Delete sem ação até nova captura.
+- A primeira linha aparece selecionada na captura. Navegação e Delete `[live]`
+  (`probe39/r01..r13`, `probe40/r00..r14`, `probe41/10..31`):
+  - `Up`/`Down` andam uma linha e **param** nas pontas (não dão a volta);
+  - `PageUp`/`PageDown` andam uma página (10 linhas) e rolam a lista; para
+    cima a seleção fica na primeira linha visível, para baixo na última
+    (`probe39/r05..r06`);
+  - clique numa linha seleciona aquela linha (`probe40/r10..r11`);
+  - `Esc`/clique em Cancel fecham; `Return`, `Space`, letras e a tecla
+    `Delete` sozinha **não** fecham nem apagam (`probe41/20..25`);
+  - `Ctrl-D` e o botão **Delete** apagam a linha selecionada, deslocam a lista,
+    mantêm a barra no próximo registro e gravam na hora no `ACME.DAT`
+    (`probe39/r09`, `probe39/r12`, `probe40/r13`, `probe41/31`);
+  - o polegar branco da scrollbar acompanha o índice selecionado (`probe39`/
+    `probe40`), não o deslocamento da lista.
 - O port reusa o modelo `roster` do `GameFlow`/`save_store` (nome, rank e
-  casos) e o layout acima.
+  casos) e o layout acima. A remoção vive no `GameFlow.roster_remove_at`, que
+  grava o perfil 1990; o caminho 1986 continua no menu F9.
 
 ### 3.11 Hall of Fame
 
@@ -545,9 +575,10 @@ abriu o roster).
   - Não há botão visível. **Qualquer tecla ou clique fecha o card**
     (`probe21`: `x`, espaço, `Return`, `Esc`, `q`, `d` e cliques no centro,
     no retrato, no título e no nome voltam à cidade). O clique num item do
-    dropdown não abriu o card na automação (`probe19/11`,
-    `probe20/13`): o menu fechou e voltou à cidade; só a seleção por teclado
-    (Down + Return) foi provada.
+    dropdown **fecha o menu sem abrir o card** (`probe19/11`,
+    `probe20/13`, confirmado com clique rápido, lento e duplo em
+    `probe39/m09..m11` e `probe40/i02..i03`); só a seleção por teclado
+    (Down + Return) abre o card.
 - Registros do EXE: tabela de 10 offsets u16 em `0x19D91`, relativa ao
   segmento de dados `DS=0x196F` (registro 0 = `0x196F0+0x06B5 = 0x19DA5`).
   Cada registro tem 8 strings ASCII NUL-terminadas, sem tamanho fixo, na
@@ -737,7 +768,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 
 | Tela | Alvos |
 | --- | --- |
-| Barra | rótulos Game/Options/Acme/Dossiers e itens dos dropdowns |
+| Barra | **nenhum**: clique esquerdo (rápido/lento/duplo), direito (simples/duplo) e em `y=2/5/9` não abre o menu; itens de dropdown são fechados sem escolha (`probe39/m01..m11`, `probe40/i00..i03`, `probe42`) |
 | Options | Sound alterna o check; Joystick abre a caixa de mensagem; o Ok do Joystick fecha (`probe37/04_after_click`) |
 | About | o diálogo fecha com `Return`/`Esc`; clique no diálogo não foi testado (`[unk]`) |
 | Título/intro | qualquer ponto |
@@ -748,7 +779,7 @@ com o framebuffer 320×200. Alvos clicáveis:
 | Investigar | 3 ícones e 3 linhas de local |
 | Testemunha/suspeito | qualquer ponto para continuar |
 | Computador | linhas SEX..COMPUTE (COMPUTE executa) |
-| Roster | linhas, scrollbar, Delete/Cancel |
+| Roster | linhas de registro, Delete e Cancel; clicar numa linha seleciona, Delete apaga e Cancel fecha (`probe39/r12`, `probe40/r10..r11`) |
 | Desfecho | qualquer ponto / Yes-No |
 
 ### 4.2 Teclado
@@ -760,21 +791,32 @@ com o framebuffer 320×200. Alvos clicáveis:
   `Y`/`N` **não** responde ao diálogo — as letras caem no campo do nome, que
   continua ativo por trás do diálogo. `[live]`
 - Páginas de atribuição e falas: qualquer tecla.
-- Cidade: `Left`/`Right`/`Down` movem o foco entre os 4 botões; `Return`
-  ativa; `Esc` fecha overlays e volta à cidade.
-- Computador: `Up`/`Down` movem a linha; `Return` em COMPUTE; `Esc` sai.
-- Menus: `Alt+G/O/A/D` abrem; `Esc` fecha. O dropdown Game foi percorrido
-  com `Down`/`Up` + `Return` (`probe27`/`probe29`); a navegação interna dos
-  outros dropdowns e dos popups segue não comprovada (§7, G7).
+- Cidade: `Left`/`Right` movem o foco entre os 4 botões com volta; `Space`
+  anda o foco como `Right` (não ativa); `Down`/`Up` não mudam o foco;
+  `Return` ativa; `Esc` alterna o menu Game (não volta ao título nem esconde
+  o SEE). `probe39/c01..c07`, `probe40/e01..e03`.
+- Investigar: `Down`/`Up` percorrem as 3 linhas com volta; `Return` confirma;
+  `Esc` fecha (`probe40/q00..q13`).
+- Computador: `Up`/`Down` movem a linha; `Left`/`Right` andam o valor do
+  atributo focado; `Return` avança o valor ou executa COMPUTE; `Esc` sai
+  (`probe39/w03..w08`).
+- Menus: `Alt+G/O/A/D` abrem; `Esc` fecha o Game e `Esc` no menu da cidade
+  abre/fecha o Game. `Down`/`Up` percorrem o dropdown de forma linear (param
+  nas pontas) e `Return` escolhe; o clique na barra ou no item não escolhe
+  (`probe40`).
 - Game: About fecha com `Return`/`Esc`; New usa Yes (`Return`/`Y`) e No
   (`N`/`Esc`); Save é silencioso; Quit sai para o DOS.
 - Options (`probe35`/`probe36`): `Alt+O` abre, `Down`/`Up` focam
   Sound/Joystick, `Return` escolhe e fecha. Sound alterna o check; Joystick
   abre a mensagem, que fecha com `Return`, `Esc`, `O` ou clique no Ok (Space
   não fecha).
-- `Ctrl-D` no roster (rótulo do botão Delete); `Esc` cancela.
-- Atalhos globais do 1986 (Ctrl-F Hall, Ctrl-L roster) podem existir no 1990,
-  mas não foram testados (§7, G7).
+- Roster: `Up`/`Down` e `PageUp`/`PageDown` movem a seleção (param nas
+  pontas); `Ctrl-D` e o botão Delete apagam a linha selecionada e gravam;
+  `Delete` sozinho, `Return`, `Space` e letras não fazem nada; `Esc`/Cancel
+  fecham (`probe39`/`probe40`/`probe41`).
+- Atalhos globais do 1986 (`Ctrl-F` Hall, `Ctrl-L` roster, `Ctrl-D` menu de
+  delete) **não existem** no menu da cidade 1990: testados e sem efeito
+  (`probe40/e06_*`).
 
 ### 4.3 Mapeamento para o port (teclado, toque, gamepad)
 
@@ -949,10 +991,10 @@ falta, com o roteiro de DOSBox:
 | G1 | Fontes (corpo e cabeçalho) e a barra | **Fechado para as fontes:** três fontes proporcionais no EXE em `0x18150` (`small`), `0x184F5` (`body`) e `0x18AEC` (`narrow`); formato e prova em `reference/1990/fonts.md`, extração em `tools/decode_1990.py` e `fonts.json` no pack. `body` reproduz barra, cabeçalho e corpo pixel a pixel; `small` a legenda da testemunha e `narrow` o roster. Os ids 10–12 são texto Huffman; 100–101/200–229 seguem sem classificação e não são a fonte. |
 | G2 | Hall da Fama 1990 | **Fechado para o Hall populado:** `probe16/04_hall.png` mede o 3001 recortado em `(35,30)-(284,179)` (250×150; o original corta as 8 colunas da direita), a barra de título `(36,19)-(283,27)` com plaqueta branca `(123,19)-(196,27)`, os nomes na fonte `small` amarela, duas colunas centradas em `x=114/214`, topo `76`, passo `6`, ordem por coluna, e o botão Cancel `(185,163)-(280,175)`. Fecha só com Esc ou clique no Cancel; Return, Space e clique no painel não fecham. Restam `[unk]` o **Hall vazio** (a string `0x1B464` está fechada, mas não há captura para a posição/fonte da mensagem; o port usa `body` branco em `(160,95)`) e a regra interna do grupo Cancel/ESC (o port reusa o botão do roster). |
 | G3 | Desfechos | **Fechado para o timeout e para os textos/ordem dos sete ramos:** `probe_outcome_burst2/t51_*` captura a tela e a impressão contínua do timeout (papel em `x=24`, quebra 92 px, base y=146, topo `max(47,127-10n)`, jaula 1630 em `(172,30)`, Yes/No `(152,174)`/`(236,174)`, pausas de 2 s/1 s). `FUN_1000_17c8` + `outcome_strings.json` provam a ordem dos blocos de perseguição, sem mandado, suspeito errado, sucesso (com/sem promoção) e Carmen/Hall. Restam `[unk]` a posição/cor da manchete "There goes the suspect!" (impressa por `FUN_0000_08f3`, fora do papel) e o uso das figuras 1631/1632 na jaula; o port desenha a manchete como primeiro bloco do papel e a jaula 1630 sem as figuras. |
-| G4 | Dossiê de vilão | **Fechado para o card:** `probe19/01..10_card` e `probe20/01..10_card` medem o painel branco `(21,48)-(294,186)`, a borda B/W/B/W em `x=296..298`/`y=188..190`, a aba do título `(166,36)-(275,47)` com o nome curto em `small` (topo 41, centro 221), o retrato 1301..1310 em `(31,58)` com passe-partout de 2 px, os oito campos em `x=107` (seis primeiros) e `x=31` (Feature/Other), topos `58,70,82,106,118,130,142,166`, passo 10, rótulo `body`/valor `narrow` e quebra antes de `x=294`. Os registros saem da tabela de offsets em `0x19D91` (base `0x196F0`) e estão em `dossier_strings.json`. O fechamento é por qualquer tecla ou clique (`probe21`). Resta `[unk]` a seleção por **clique** num item do dropdown: a automação fechou o menu e voltou à cidade sem abrir o card; só Down+Return foi provado. |
+| G4 | Dossiê de vilão | **Fechado para o card:** `probe19/01..10_card` e `probe20/01..10_card` medem o painel branco `(21,48)-(294,186)`, a borda B/W/B/W em `x=296..298`/`y=188..190`, a aba do título `(166,36)-(275,47)` com o nome curto em `small` (topo 41, centro 221), o retrato 1301..1310 em `(31,58)` com passe-partout de 2 px, os oito campos em `x=107` (seis primeiros) e `x=31` (Feature/Other), topos `58,70,82,106,118,130,142,166`, passo 10, rótulo `body`/valor `narrow` e quebra antes de `x=294`. Os registros saem da tabela de offsets em `0x19D91` (base `0x196F0`) e estão em `dossier_strings.json`. O fechamento é por qualquer tecla ou clique (`probe21`). O clique num item do dropdown **fecha o menu sem abrir o card** (`probe39/m09..m11`, `probe40/i02..i03`); só `Down`+`Return` seleciona. |
 | G5 | About Carmen / New / Save / Quit | **Fechado para os quatro itens:** About é a caixa `(59,39)-(260,94)` com 5 páginas de crédito (fonte `narrow`/`small`, fecho por Return/Esc); New é a pergunta do próximo caso no papel, sem os quatro botões, com Yes/No medidos; Save grava 102 bytes no primeiro `GAME%d.SAV` livre, sem diálogo; Quit sai para o DOS sem confirmação. Textos em `about_strings.json`. Restam `[unk]`: teclas de About além de Return/Esc, o destino exato do cancelamento do New (a captura só mostrou o N ecoado), o uso da string "Do you really want to quit?" (`0x198FF`), a semântica dos campos do `GAME0.SAV` e o sufixo `.SAV` vs `GAME%d.SA`. |
 | G6 | Options (Sound/Joystick) | **Fechado para o comportamento visível:** `probe35` capturou o dropdown no título, sign-on e cidade; Sound começa ligado com o check `0x80` da fonte `body`, alterna e fecha o menu, mantém o estado em memória entre telas e **não** grava em `ACME.DAT`/`DESKTOPD.CFG` (`probe36`/`probe37`; após Quit + relançar, volta ligado). Joystick abre a caixa modal `(79,49)-(240,95)` com "Joystick improperly centered or not present." e o botão Ok `(180,78)`; fecha com Return/Esc/O/clique, não com Space (`probe36/03_after_space`). Textos em `options_strings.json` (`0x1B224/0x1B231/0x1B23A/0x1AA6D/0x1AA5E`). Restam `[unk]`: o efeito audível exato do check (DOSBox rodou com `nosound=true`; o port liga o flag ao `SoundBoard` 1990) e a calibração quando há joystick presente (o ambiente de captura não tinha). |
-| G7 | Interação fina | **Parcial:** `probe14/09_down_*` prova `Down`/`Up` no computador (SEX→…→COMPUTE, sem parar na linha vazia) e `Return` num atributo troca o valor (`HAIR`→"brown"), sem fechar a tela; `probe9/03_depart`/`probe12/03_return` provam `Down`/`Up` e a lista de viagem. `Left/Right` no formulário **não** foi testado e não entra no port. Continuam abertos: clique na barra abre menu? setas em dropdown/popup? foco inicial dos 4 botões? Ctrl-F/Ctrl-L existem? Medir com cliques lentos e teclas. |
+| G7 | Interação fina | **Fechado (`probe39`, `probe40`, `probe41`, `probe42`):** (1) clique nos rótulos da barra **não** abre menu: esquerdo rápido (0,08 s), lento (0,25–0,35 s), duplo, direito simples/duplo e `y=2/5/9`; só `Alt+letra` (e `Esc` para o Game). (2) Clique num item de dropdown **fecha sem escolher**; a seleção é só por teclado. (3) `Down`/`Up` nos dropdowns são lineares, param nas pontas e `Up` no primeiro limpa o destaque (`-1`); no popup de investigar as setas dão a volta nas 3 linhas. (4) O foco inicial dos 4 botões é o **`?`** ao chegar por clique; `Space` anda o foco como `Right` e `Down`/`Up` não movem. (5) `Ctrl-F`, `Ctrl-L` e `Ctrl-D` no menu da cidade **não existem** (sem efeito); `Esc` alterna o menu Game. (6) No computador `Left/Right` andam os valores do atributo (brown→vazio→brown→blond). (7) No roster `Up`/`Down`/`PageUp`/`PageDown` navegam (param nas pontas), clique na linha seleciona, `Delete` sozinho não apaga, `Ctrl-D`/botão Delete apagam e gravam, `Esc`/Cancel fecham. `probe14/09_down_*` e `probe9/03_depart` continuam válidos. `[unk]` restantes: a tecla que dispensa a testemunha/suspeito; o limiar exato da scrollbar se o número de registros passar de 17 (a fórmula foi medida até 17). |
 | G8 | Save/roster 1990 | Inspecionar `GAME1.SA`, `C_FILE_INF` e `ACME.DAT` gerados (tamanho, campos, slots). Só necessário se o port for importar saves originais. |
 | G9 | Coordenadas do mapa 1990 | **Fechado para a viagem:** o registro 0 dá o ponto `(x,y)` do 1003; o marcador é 4×4 em `(x-2,y-2)` e o rótulo `small` em `(x+4,y-3)`, com contorno preto. Quando o rótulo passaria da borda direita, ele vai para a esquerda do marcador (`x-3-largura`), como Port Moresby. Só a cidade atual (branca) e os destinos (amarelos) recebem marcador/rótulo, não as 30. O limiar exato da virada é `[unk]`; o port usa `x+4+largura > 299`. |
 | G10 | Recursos 1500/2002–2005/1004–1008 | Encontrar onde aparecem (armas na cena do crime? reticências de "Wait…"? ícones do dossiê?) por comparação com capturas; se não usados na UI, documentar como não-UI. Os recursos já estão no pack. |
@@ -993,8 +1035,9 @@ clique/tecla no título, esperar o papel (~14 s), digitar o nome, `Return`,
    card de dossiê medidos (G4 fechado para o card; `dossier_strings.json`) e
    desfecho com 1630 e próximo caso. **Item 15 fechou G3 para o timeout e para
    os textos/ordem dos sete ramos** (`outcome_strings.json` + `FUN_1000_17c8`);
-   restam `[unk]` a manchete de perseguição e as figuras 1631/1632. A seleção
-   por clique no dropdown de dossiês segue aberta onde falta captura.
+   restam `[unk]` a manchete de perseguição e as figuras 1631/1632. O clique
+   num item do dropdown de dossiês foi testado no item 16 e só fecha o menu,
+   sem abrir o card (`probe39`/`probe40`).
 7. **Saves**: `variant = "1990"` no `save_store` para não misturar com 1986;
    importar `GAME*.SA`/`ACME.DAT` só se for requisito. — **Feito:** o shell
    anexa `SaveStore(default_root(), "1990")` e carrega o perfil salvo; a

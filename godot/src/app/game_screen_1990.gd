@@ -366,10 +366,12 @@ const NEXT_CASE_TEXT_WIDTH: int = 96
 ## o roster, apesar do nome): moldura preta de 1 px `(9,27)-(310,184)`, interior
 ## branco `(10,28)-(309,183)`, barra de título azul `(11,29)-(308,37)`, colunas
 ## em `y=42`, lista com o primeiro topo em `y=53` e passo 11, barra de seleção
-## preta `(14,51)-(289,62)`. A scrollbar ocupa `x=290..304`, de `y=51` a `162`
-## (polegar cinza em `y=66..154`). Os botões têm moldura preta 1 px em
-## `(110,167)-(205,179)` e `(210,167)-(305,179)`, fundo amarelo; o rótulo é
-## preto e o nome da tecla ("CTRL-D"/"ESC") é amarelo com contorno preto.
+## preta `(14,51)-(289,62)`. A scrollbar ocupa `x=290..304`: trilho cinza
+## `y=59..154` e polegar branco de 6 px cujo topo acompanha o índice
+## selecionado de 59 a 148 (`probe39`/`probe40`; o polegar não é fixo). Os
+## botões têm moldura preta 1 px em `(110,167)-(205,179)` e
+## `(210,167)-(305,179)`, fundo amarelo; o rótulo é preto e o nome da tecla
+## ("CTRL-D"/"ESC") é amarelo com contorno preto.
 const ROSTER_FRAME: Rect2 = Rect2(9, 27, 302, 158)
 const ROSTER_INNER: Rect2 = Rect2(10, 28, 300, 156)
 const ROSTER_TITLE_BAR: Rect2 = Rect2(11, 29, 298, 9)
@@ -387,8 +389,11 @@ const ROSTER_SELECTION: Rect2 = Rect2(14, 51, 276, 12)
 const ROSTER_NAME_X: int = 14
 const ROSTER_RANK_RIGHT_X: int = 219
 const ROSTER_CASES_RIGHT_X: int = 272
-const ROSTER_SCROLL_TRACK: Rect2 = Rect2(290, 51, 15, 111)
-const ROSTER_SCROLL_THUMB: Rect2 = Rect2(290, 66, 15, 89)
+const ROSTER_SCROLL_TROUGH: Rect2 = Rect2(290, 59, 15, 96)
+const ROSTER_SCROLL_THUMB_HEIGHT: int = 6
+const ROSTER_SCROLL_THUMB_TOP: int = 59
+const ROSTER_SCROLL_THUMB_SLIDE: int = 90
+const ROSTER_SCROLL_THUMB_MAX_TOP: int = 148
 const ROSTER_DELETE_RECT: Rect2 = Rect2(110, 167, 96, 13)
 const ROSTER_CANCEL_RECT: Rect2 = Rect2(210, 167, 96, 13)
 const ROSTER_DELETE_LABEL: String = "Delete"
@@ -514,8 +519,13 @@ const TOUCH_ROWS: Array = [
 var state: int = State.TITLE
 var menu_open: String = ""
 ## Foco do dropdown (índice do item). Separado do foco dos 4 botões da cidade
-## (`focus_index`), que continua começando em `?` (índice 2) como no item 20.
+## (`focus_index`), que começa em `?` (índice 2), provado em `probe40/c00`.
 var menu_index: int = -1
+## Roster 1990 (G7): linha selecionada (0-based, na lista inteira) e primeira
+## linha visível. O original abre com a linha 0 e rola a lista quando a seleção
+## passa da décima (`probe39/r05_pagedown`, `probe41/11_down_20`).
+var _roster_index: int = 0
+var _roster_offset: int = 0
 ## Options > Sound: o estado provado é o check do menu (ligado por padrão em
 ## cada lançamento; não há persistência em `ACME.DAT`/`DESKTOPD.CFG`, provado
 ## por `probe35`/`probe37`). O `SoundBoard` 1990 é o dono da reprodução; o
@@ -600,6 +610,8 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_about_elapsed = 0.0
 	quit_requested = false
 	focus_index = 2
+	_roster_index = 0
+	_roster_offset = 0
 	last_action = &""
 	sign_on_dialog = ""
 	_touch_mode = false
@@ -973,12 +985,27 @@ func get_focus_index() -> int:
 	return focus_index
 
 
+## Linha selecionada do roster 1990 (0-based na lista inteira).
+func get_roster_index() -> int:
+	return _roster_index
+
+
+## Primeira linha visível do roster 1990 (0-based).
+func get_roster_offset() -> int:
+	return _roster_offset
+
+
 func get_menu_open() -> String:
 	return menu_open
 
 
 func get_menu_index() -> int:
 	return menu_index
+
+
+## Diálogo modal do menu Game (`""` ou `about`), para os testes de clique.
+func get_menu_dialog() -> String:
+	return menu_dialog
 
 
 ## Itens do dropdown aberto (o Options lê `options_strings.json`).
@@ -1311,12 +1338,15 @@ func handle_key(event: InputEventKey) -> void:
 			return
 		var items: Array = _menu_items(menu_open)
 		var count: int = maxi(1, items.size())
+		# probe40: a navegação é linear e para nas pontas. O menu abre em -1
+		# (sem destaque); Down vai a 0 e para no último; Up volta a 0 e depois
+		# para -1 (não dá a volta).
 		if key == KEY_DOWN:
-			menu_index = 0 if menu_index < 0 else (menu_index + 1) % count
+			menu_index = mini(menu_index + 1, count - 1)
 			queue_redraw()
 			return
 		if key == KEY_UP:
-			menu_index = count - 1 if menu_index < 0 else (menu_index - 1 + count) % count
+			menu_index = maxi(menu_index - 1, -1)
 			queue_redraw()
 			return
 		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
@@ -1324,11 +1354,13 @@ func handle_key(event: InputEventKey) -> void:
 			return
 		return
 	# Modais da cidade. O Hall 1990 fecha só com Esc (probe17/02); Return,
-	# Space e letras não fecham (probe16/06, probe18). O roster mantém o
-	# fechamento por qualquer tecla até a captura da navegação interna (G7).
+	# Space e letras não fecham (probe16/06, probe18). O roster 1990 tem
+	# navegação própria (G7, probe39/probe40/probe41): Esc fecha; Up/Down e
+	# PageUp/PageDown andam; Ctrl-D apaga; Return, Space, letras e Delete não
+	# fazem nada.
 	if state == State.CITY and flow != null:
 		if flow.roster_open:
-			_close_roster()
+			_handle_roster_key(event, key)
 			return
 		if flow.hall_of_fame_open:
 			if key == KEY_ESCAPE:
@@ -1420,10 +1452,23 @@ func _handle_city_key(key: int) -> void:
 		return
 	# Computador: Up/Down percorre as 6 linhas; Return troca o valor de um
 	# atributo (probe14: HAIR vira "brown") ou executa COMPUTE; Esc volta.
-	# Left/Right não foram provados no formulário 1990 (G7) e não existem aqui.
+	# Left/Right percorrem os valores do atributo focado (G7: `probe39/w03..w08`
+	# prova brown -> vazio (Left) -> brown -> blond), como o `warrant_change`.
 	if get_city_overlay() == "warrant":
 		if key == KEY_ESCAPE:
 			_close_city_overlay(&"warrant_close")
+			return
+		if key == KEY_LEFT:
+			if flow.warrant_field_index < 5:
+				flow.warrant_change(-1)
+				last_action = &"warrant_field"
+				queue_redraw()
+			return
+		if key == KEY_RIGHT:
+			if flow.warrant_field_index < 5:
+				flow.warrant_change(1)
+				last_action = &"warrant_field"
+				queue_redraw()
 			return
 		if key == KEY_UP:
 			flow.warrant_move(-1)
@@ -1437,10 +1482,19 @@ func _handle_city_key(key: int) -> void:
 			_confirm_warrant()
 		return
 	# Investigate é modal: Esc fecha, Return confirma a linha focada. As setas
-	# não foram provadas no popup 1990 (G7); o foco muda por clique/toque.
+	# percorrem as três linhas com volta (G7: `probe40/q00..q13`: Down no
+	# último vai ao primeiro e Up no primeiro vai ao último).
 	if _query_open():
 		if key == KEY_ESCAPE:
 			_close_query()
+			return
+		if key == KEY_UP:
+			flow.map_move(-1)
+			queue_redraw()
+			return
+		if key == KEY_DOWN:
+			flow.map_move(1)
+			queue_redraw()
 			return
 		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
 			_confirm_map(flow.map_index)
@@ -1454,10 +1508,10 @@ func _handle_city_key(key: int) -> void:
 		queue_redraw()
 		return
 	if key == KEY_ESCAPE:
-		if get_connections_visible():
-			_hide_connections()
-			return
-		_return_to_title()
+		# G7 (`probe40/e01..e03`, `probe41/01..04`): no menu da cidade Esc
+		# alterna o dropdown Game; ele NÃO esconde o SEE/HIDE (isso é só o
+		# botão) nem volta ao título. O menu aberto é fechado no bloco acima.
+		_open_menu("game")
 		return
 	if key == KEY_LEFT:
 		focus_index = (focus_index - 1 + BUTTONS.size()) % BUTTONS.size()
@@ -1467,8 +1521,120 @@ func _handle_city_key(key: int) -> void:
 		focus_index = (focus_index + 1) % BUTTONS.size()
 		queue_redraw()
 		return
-	if key == KEY_ENTER or key == KEY_SPACE:
+	if key == KEY_SPACE:
+		# G7 (`probe39/c05..c06`): Space anda o foco para o próximo botão
+		# (com volta), como Right; quem ativa é Return. Down/Up não movem o
+		# foco dos quatro botões (`probe39/c03..c04`).
+		focus_index = (focus_index + 1) % BUTTONS.size()
+		queue_redraw()
+		return
+	if key == KEY_ENTER or key == KEY_KP_ENTER:
 		_activate_button(focus_index)
+
+
+## Roster 1990 (G7). Esc fecha; Up/Down e PageUp/PageDown movem a seleção;
+## Ctrl-D apaga a linha selecionada. Return, Space, letras e Delete não fazem
+## nada (`probe41/21..24`), diferente do fechamento por qualquer tecla do 1986.
+func _handle_roster_key(event: InputEventKey, key: int) -> void:
+	if flow == null:
+		return
+	if key == KEY_ESCAPE:
+		_close_roster()
+		return
+	if key == KEY_UP:
+		_roster_move(-1)
+		return
+	if key == KEY_DOWN:
+		_roster_move(1)
+		return
+	if key == KEY_PAGEUP:
+		_roster_page(-1)
+		return
+	if key == KEY_PAGEDOWN:
+		_roster_page(1)
+		return
+	if event.ctrl_pressed and key == KEY_D:
+		_roster_delete_selected()
+
+
+## Quantidade de registros que o roster 1990 desenha (o `get_roster_lines`
+## limita ao máximo de linhas do original, 28).
+func _roster_count() -> int:
+	if flow == null:
+		return 0
+	return flow.get_roster_lines().size()
+
+
+func _roster_max_offset(count: int) -> int:
+	return maxi(0, count - ROSTER_MAX_ROWS)
+
+
+## Mantém a seleção visível rolando o mínimo necessário. A lista de 17
+## registros de `probe39/r05_pagedown` mostra o deslocamento de 2 linhas com a
+## seleção na última visível.
+func _ensure_roster_visible() -> void:
+	var count: int = _roster_count()
+	_roster_offset = clampi(_roster_offset, 0, _roster_max_offset(count))
+	if _roster_index < _roster_offset:
+		_roster_offset = _roster_index
+	elif _roster_index >= _roster_offset + ROSTER_MAX_ROWS:
+		_roster_offset = _roster_index - ROSTER_MAX_ROWS + 1
+	_roster_offset = clampi(_roster_offset, 0, _roster_max_offset(count))
+
+
+## Up/Down param nas pontas (`probe40/r01_up_at_top`, `probe41/11_down_*`).
+func _roster_move(delta: int) -> void:
+	var count: int = _roster_count()
+	if count <= 0:
+		return
+	var new_index: int = clampi(_roster_index + delta, 0, count - 1)
+	if new_index == _roster_index:
+		return
+	_roster_index = new_index
+	_ensure_roster_visible()
+	queue_redraw()
+
+
+## PageUp/PageDown andam uma página (10 linhas). Para baixo a seleção fica na
+## última linha visível (offset = índice - 9); para cima, na primeira
+## (offset = índice), como `probe39/r05` e `r06`.
+func _roster_page(delta: int) -> void:
+	var count: int = _roster_count()
+	if count <= 0:
+		return
+	if delta > 0:
+		_roster_index = mini(_roster_index + ROSTER_MAX_ROWS, count - 1)
+		_roster_offset = clampi(
+			_roster_index - (ROSTER_MAX_ROWS - 1),
+			0,
+			_roster_max_offset(count)
+		)
+	else:
+		_roster_index = maxi(_roster_index - ROSTER_MAX_ROWS, 0)
+		_roster_offset = clampi(
+			_roster_index, 0, _roster_max_offset(count)
+		)
+	queue_redraw()
+
+
+## Ctrl-D / botão Delete: apaga a linha selecionada e grava o perfil. A barra
+## continua visível e passa para o próximo registro (ou para o último, quando
+## o apagado era o fim da lista), como `probe39/r09` e `probe40/r13`.
+func _roster_delete_selected() -> void:
+	var count: int = _roster_count()
+	if count <= 0 or _roster_index < 0 or _roster_index >= count:
+		return
+	if flow == null or not flow.roster_remove_at(_roster_index):
+		return
+	var remaining: int = _roster_count()
+	if remaining <= 0:
+		_roster_index = 0
+		_roster_offset = 0
+	else:
+		_roster_index = mini(_roster_index, remaining - 1)
+		_ensure_roster_visible()
+	last_action = &"roster_delete"
+	queue_redraw()
 
 
 func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
@@ -1492,7 +1658,11 @@ func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
 		return
 	if menu_open != "":
 		var rect: Rect2 = MENU_RECTS.get(menu_open, Rect2())
-		if rect.has_point(local):
+		# G7 (`probe39/m06..m11`, `probe40/i00..i03`): no mouse original o
+		# clique num item só fecha o dropdown, sem escolher; a barra também
+		# não abre menu por clique. No toque o port mantém a adaptação de
+		# escolher o item (não há mouse no original).
+		if is_real_touch and rect.has_point(local):
 			var index: int = int((local.y - rect.position.y - 2.0) / float(MENU_ITEM_STEP))
 			menu_index = clampi(index, 0, maxi(0, _menu_items(menu_open).size() - 1))
 			_choose_menu_item(menu_index)
@@ -1507,14 +1677,37 @@ func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
 			label_width = _body_font.measure_line(_menu_label(index)) + 4
 		var label_rect: Rect2 = Rect2(MENU_X[index] - 2, 0, label_width, 11)
 		if label_rect.has_point(local):
-			_open_menu(MENU_IDS[index])
+			# O clique no rótulo não abriu o menu nas capturas (probe39/m01..m05,
+			# com clique rápido, lento e duplo); o toque mantém o atalho do port.
+			if is_real_touch:
+				_open_menu(MENU_IDS[index])
 			return
 	if state == State.CITY and flow != null:
 		if flow.roster_open:
 			if ROSTER_CANCEL_RECT.has_point(local):
 				_close_roster()
-			# Delete (CTRL-D) não foi provado no 1990 (G7: só o rótulo é
-			# capturado); o clique no botão fica sem efeito até a captura.
+				return
+			if ROSTER_DELETE_RECT.has_point(local):
+				# G7 (`probe39/r12_delete_click`): o botão Delete apaga a linha
+				# selecionada e grava, como Ctrl-D.
+				_roster_delete_selected()
+				return
+			# Clique numa linha seleciona (`probe40/r10`, `r11`); o resto do
+			# painel não fecha o roster.
+			var count: int = _roster_count()
+			if (
+				count > 0
+				and local.x >= ROSTER_NAME_X
+				and local.x < ROSTER_SCROLL_TROUGH.position.x
+			):
+				var row: int = int(
+					(local.y - ROSTER_SELECTION.position.y) / ROSTER_ROW_STEP
+				)
+				if row >= 0 and row < ROSTER_MAX_ROWS:
+					var index: int = _roster_offset + row
+					if index < count:
+						_roster_index = index
+						queue_redraw()
 			return
 		if flow.hall_of_fame_open:
 			# Só o botão Cancel fecha; clique no painel não fecha (probe18).
@@ -1729,18 +1922,6 @@ func _enter_city() -> void:
 	else:
 		_load_city(city_id)
 	last_action = &"city"
-	queue_redraw()
-
-
-func _return_to_title() -> void:
-	if flow != null:
-		flow.return_to_title()
-	state = State.TITLE
-	sign_on_dialog = ""
-	_touch_mode = false
-	_city_panel = ""
-	_map_result_kind = ""
-	last_action = &"title"
 	queue_redraw()
 
 
@@ -1981,6 +2162,8 @@ func _choose_menu_item(index: int) -> void:
 	elif state == State.CITY and flow != null:
 		if menu_open == "acme":
 			if index == 0 and flow.open_roster():
+				_roster_index = 0
+				_roster_offset = 0
 				opened = "roster"
 			elif index == 1 and flow.open_hall_of_fame():
 				opened = "hall"
@@ -2211,14 +2394,6 @@ func _close_query() -> void:
 		return
 	if flow.close_screen():
 		last_action = &"query_close"
-		queue_redraw()
-
-
-func _hide_connections() -> void:
-	if flow == null:
-		return
-	if flow.close_connections():
-		last_action = &"hide"
 		queue_redraw()
 
 
@@ -3098,29 +3273,66 @@ func _draw_roster() -> void:
 	_center_body_line_color(_string("roster_rank"), ROSTER_RANK_CENTER_X, ROSTER_HEADER_TOP, BLACK)
 	_center_body_line_color(_string("roster_cases"), ROSTER_CASES_CENTER_X, ROSTER_HEADER_TOP, BLACK)
 	var records: Array = flow.get_roster_lines() if flow != null else []
-	var shown: int = mini(records.size(), ROSTER_MAX_ROWS)
-	for index: int in range(shown):
+	var total: int = records.size()
+	if total <= 0:
+		_roster_index = 0
+		_roster_offset = 0
+	else:
+		_roster_index = clampi(_roster_index, 0, total - 1)
+		_roster_offset = clampi(_roster_offset, 0, _roster_max_offset(total))
+	var shown: int = mini(total - _roster_offset, ROSTER_MAX_ROWS)
+	for row: int in range(maxi(shown, 0)):
+		var index: int = _roster_offset + row
 		var record: Dictionary = records[index] as Dictionary
-		var top: int = ROSTER_LIST_FIRST_TOP + index * ROSTER_ROW_STEP
+		var top: int = ROSTER_LIST_FIRST_TOP + row * ROSTER_ROW_STEP
 		var color: Color = BLACK
-		if index == 0:
-			draw_rect(ROSTER_SELECTION, BLACK, true)
+		if index == _roster_index:
+			draw_rect(
+				Rect2(
+					ROSTER_SELECTION.position.x,
+					float(top - 2),
+					ROSTER_SELECTION.size.x,
+					ROSTER_SELECTION.size.y
+				),
+				BLACK,
+				true
+			)
 			color = WHITE
 		_draw_narrow_top(
 			str(record.get("name", "")), Vector2(float(ROSTER_NAME_X), float(top)), color
 		)
 		_draw_narrow_right(str(record.get("rank", "")), ROSTER_RANK_RIGHT_X, top, color)
 		_draw_narrow_right(str(int(record.get("cases", 0))), ROSTER_CASES_RIGHT_X, top, color)
-	_draw_roster_scrollbar()
+	_draw_roster_scrollbar(total)
 	_draw_modal_button(ROSTER_DELETE_RECT, ROSTER_DELETE_LABEL, ROSTER_DELETE_KEY)
 	_draw_modal_button(ROSTER_CANCEL_RECT, ROSTER_CANCEL_LABEL, ROSTER_CANCEL_KEY)
 
 
-func _draw_roster_scrollbar() -> void:
-	draw_rect(ROSTER_SCROLL_TRACK, WHITE, true)
+## Topo do polegar branco da scrollbar: acompanha a linha selecionada de 59 a
+## 148, proporcional a `index/(count-1)`. Medido em `probe39`/`probe40`
+## (índices 0, 1, 3, 4, 6, 11 e 16).
+static func roster_scrollbar_top(index: int, count: int) -> int:
+	if count <= 1:
+		return ROSTER_SCROLL_THUMB_TOP
+	var value: int = ROSTER_SCROLL_THUMB_TOP + int(round(
+		float(index) * float(ROSTER_SCROLL_THUMB_SLIDE) / float(count - 1)
+	))
+	return clampi(value, ROSTER_SCROLL_THUMB_TOP, ROSTER_SCROLL_THUMB_MAX_TOP)
+
+
+func _draw_roster_scrollbar(count: int) -> void:
+	# Trilho branco da moldura; o trilho cinza e o polegar branco ficam por
+	# cima, como nas capturas (o polegar é branco, não cinza).
+	draw_rect(Rect2(290, 51, 15, 111), WHITE, true)
+	draw_rect(ROSTER_SCROLL_TROUGH, Color(0.667, 0.667, 0.667), true)
+	var thumb_top: int = roster_scrollbar_top(_roster_index, count)
+	draw_rect(
+		Rect2(290, float(thumb_top), 15, float(ROSTER_SCROLL_THUMB_HEIGHT)),
+		Color(1.0, 1.0, 1.0),
+		true
+	)
 	draw_rect(Rect2(305, 51, 1, 111), BLACK, true)
 	draw_rect(Rect2(306, 52, 2, 111), Color(0.333, 0.333, 0.333), true)
-	draw_rect(ROSTER_SCROLL_THUMB, Color(0.667, 0.667, 0.667), true)
 	draw_colored_polygon(
 		PackedVector2Array([Vector2(293, 57), Vector2(297, 52), Vector2(301, 57)]),
 		BLACK

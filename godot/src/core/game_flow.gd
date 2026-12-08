@@ -552,6 +552,19 @@ func roster_delete_apply() -> bool:
 	return true
 
 
+## Item 16 (G7): remove o registro `index` (0-based) da lista do roster 1990.
+## O 1990 não usa o menu F9 do 1986: Ctrl-D (ou o botão Delete) apaga a linha
+## selecionada e grava o perfil na hora (`probe39/r09_ctrl_d`,
+## `probe39/r12_delete_click`, `probe40/r13_ctrl_d`). O caminho 1986 continua
+## em `roster_delete_apply` e não passa por aqui.
+func roster_remove_at(index: int) -> bool:
+	if index < 0 or index >= get_roster_delete_count():
+		return false
+	roster.remove_at(index)
+	_persist_profile(true)
+	return true
+
+
 func get_outcome_page_text() -> String:
 	if state != State.CITY or screen != Screen.OUTCOME:
 		return ""

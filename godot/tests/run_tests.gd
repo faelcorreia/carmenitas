@@ -855,6 +855,7 @@ func _test_ui_1990() -> void:
 
 	_test_ui_1990_intro(pack)
 	_test_ui_1990_city(pack)
+	_test_ui_1990_fine(pack)
 	_test_ui_1990_travel(pack)
 	_test_ui_1990_warrant(pack)
 	_test_ui_1990_modals(pack)
@@ -1011,10 +1012,19 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 	_check(screen.get_button_label(0) == "HIDE", "1990 SEE button becomes HIDE")
 	_check(flow.get_connections().size() > 0, "1990 SEE list has the flow connections")
 	_check(screen.get_last_action() == &"see", "1990 SEE registers the action")
+	# G7 (`probe41/01..04`): Esc NÃO esconde o SEE; ele alterna o menu Game.
+	# Quem esconde é o botão HIDE (Return).
 	_press_screen(screen, KEY_ESCAPE)
 	_check(
+		screen.get_menu_open() == "game" and flow.connections_visible,
+		"1990 Esc opens the Game menu and keeps SEE visible"
+	)
+	_press_screen(screen, KEY_ESCAPE)
+	_check(screen.get_menu_open() == "", "1990 second Esc closes the Game menu")
+	_press_screen(screen, KEY_ENTER)
+	_check(
 		not flow.connections_visible and screen.get_last_action() == &"hide",
-		"1990 Esc hides the connection list"
+		"1990 HIDE (Return) hides the connection list"
 	)
 	_press_screen(screen, KEY_ENTER)
 	_check(flow.connections_visible, "1990 HIDE toggles back to SEE")
@@ -1114,6 +1124,264 @@ func _make_1990_city_screen(pack: ResourcePack1990Script) -> GameScreen1990Scrip
 		screen.free()
 		return null
 	return screen
+
+
+## Como `_make_1990_city_screen`, mas avança as páginas com clique de mouse.
+## O teste de foco precisa da cidade recém-chegada sem nenhum Space, porque
+## Space anda o foco dos quatro botões (G7, `probe39/c05`).
+func _make_1990_city_screen_clicks(
+	pack: ResourcePack1990Script
+) -> GameScreen1990Script:
+	var screen: GameScreen1990Script = GameScreen1990Script.new()
+	if not screen.setup(pack, false):
+		screen.free()
+		return null
+	var flow: FlowScript = screen.get_flow()
+	if flow == null:
+		screen.free()
+		return null
+	_press_screen(screen, KEY_ENTER)
+	for character: int in [KEY_O, KEY_V, KEY_E, KEY_R]:
+		_press_screen(screen, character)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_ENTER)
+	for _page: int in range(6):
+		if screen.get_state() == 3:
+			break
+		screen.handle_touch(Vector2(160, 100), false)
+	if screen.get_state() != 3 or flow.engine == null:
+		screen.free()
+		return null
+	return screen
+
+
+## Item 16 (G7): foco inicial, Space/setas, Esc/menu, setas nos dropdowns e no
+## popup, Left/Right do CRIME e o roster (navegação, clique, Ctrl-D/Delete).
+## As provas estão em `probe39`, `probe40` e `probe41`.
+func _test_ui_1990_fine(pack: ResourcePack1990Script) -> void:
+	_section("ui_1990_fine")
+
+	var screen: GameScreen1990Script = _make_1990_city_screen_clicks(pack)
+	if screen == null:
+		_check(false, "1990 fine test boots into the city")
+		return
+	var flow: FlowScript = screen.get_flow()
+
+	# probe40/c00: chegando por clique, o foco inicial é o `?` (índice 2).
+	_check(
+		screen.get_focus_index() == 2,
+		"1990 city starts focused on ? (probe40/c00)"
+	)
+	# Space anda o foco (com volta), não ativa; Down/Up não movem.
+	_press_screen(screen, KEY_SPACE)
+	_check(
+		screen.get_focus_index() == 3 and not flow.connections_visible,
+		"1990 Space moves the city focus instead of activating"
+	)
+	_check(
+		screen.get_last_action() != &"crime",
+		"1990 Space does not open the focused button"
+	)
+	_press_screen(screen, KEY_SPACE)
+	_check(screen.get_focus_index() == 0, "1990 Space wraps to SEE")
+	_press_screen(screen, KEY_LEFT)
+	_check(screen.get_focus_index() == 3, "1990 Left wraps back to CRIME")
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_UP)
+	_check(
+		screen.get_focus_index() == 3,
+		"1990 Down/Up do not move the four city buttons"
+	)
+	# probe40/e01..e03 e probe41/01..04: Esc alterna o menu Game e não
+	# esconde o SEE.
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		screen.get_menu_open() == "game",
+		"1990 Esc opens the Game menu on the city"
+	)
+	_press_screen(screen, KEY_ESCAPE)
+	_check(screen.get_menu_open() == "", "1990 Esc closes the Game menu")
+
+	# probe40/n00..n16: Down vai de -1 a 0 e para no último; Up volta a 0 e
+	# depois a -1, sem dar a volta.
+	screen.handle_key(_alt_key(KEY_A))
+	_check(
+		screen.get_menu_open() == "acme" and screen.get_menu_index() == -1,
+		"1990 dropdown opens without a focused item"
+	)
+	_press_screen(screen, KEY_DOWN)
+	_check(screen.get_menu_index() == 0, "1990 first Down focuses the first item")
+	_press_screen(screen, KEY_DOWN)
+	_check(screen.get_menu_index() == 1, "1990 Down moves to the second item")
+	_press_screen(screen, KEY_DOWN)
+	_check(screen.get_menu_index() == 1, "1990 Down stops at the last item")
+	_press_screen(screen, KEY_UP)
+	_check(screen.get_menu_index() == 0, "1990 Up returns to the first item")
+	_press_screen(screen, KEY_UP)
+	_check(screen.get_menu_index() == -1, "1990 Up clears the focus")
+	_press_screen(screen, KEY_UP)
+	_check(screen.get_menu_index() == -1, "1990 Up stays cleared at the top")
+	_press_screen(screen, KEY_ESCAPE)
+
+	# probe40/q00..q13: Up/Down no popup de investigar com volta.
+	screen.set("focus_index", 2)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		flow.screen == FlowScript.Screen.MAP and flow.map_index == 0,
+		"1990 Investigate starts on the first location"
+	)
+	_press_screen(screen, KEY_DOWN)
+	_check(flow.map_index == 1, "1990 popup Down moves to the second location")
+	_press_screen(screen, KEY_DOWN)
+	_check(flow.map_index == 2, "1990 popup Down moves to the third location")
+	_press_screen(screen, KEY_DOWN)
+	_check(flow.map_index == 0, "1990 popup Down wraps to the first location")
+	_press_screen(screen, KEY_UP)
+	_check(flow.map_index == 2, "1990 popup Up wraps to the third location")
+	_press_screen(screen, KEY_UP)
+	_press_screen(screen, KEY_UP)
+	_check(flow.map_index == 0, "1990 popup Up reaches the first location")
+	_press_screen(screen, KEY_UP)
+	_check(flow.map_index == 2, "1990 popup Up wraps again")
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_city_panel() == "witness"
+			and screen.get_last_action() == &"query_location",
+		"1990 Return investigates the arrow-selected location"
+	)
+	_press_screen(screen, KEY_SPACE)
+	_check(screen.get_city_panel() == "", "1990 Space returns from the witness")
+
+	# probe39/w03..w08: Left/Right no CRIME andam os valores do atributo.
+	screen.set("focus_index", 3)
+	_press_screen(screen, KEY_ENTER)
+	_check(screen.get_city_overlay() == "warrant", "1990 CRIME opens for Left/Right")
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_check(flow.warrant_field_index == 2, "1990 Left/Right test focuses HAIR")
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.get_warrant_field_text(2) == "brown", "1990 HAIR starts at brown")
+	_press_screen(screen, KEY_LEFT)
+	_check(flow.get_warrant_field_text(2) == "", "1990 Left goes to the empty value")
+	_press_screen(screen, KEY_RIGHT)
+	_check(flow.get_warrant_field_text(2) == "brown", "1990 Right returns to brown")
+	_press_screen(screen, KEY_RIGHT)
+	_check(flow.get_warrant_field_text(2) == "blond", "1990 Right advances to blond")
+	_press_screen(screen, KEY_LEFT)
+	_check(flow.get_warrant_field_text(2) == "brown", "1990 Left returns to brown")
+	_press_screen(screen, KEY_ESCAPE)
+	_check(screen.get_city_overlay() == "", "1990 Esc leaves the computer")
+
+	# Roster (probe39/r01..r13, probe40/r00..r14, probe41): navegação,
+	# clique na linha, Delete sem efeito e Ctrl-D/Delete apagando e gravando.
+	var store: SaveStoreScript = SaveStoreScript.new(
+		_f8_dir("ui_1990_roster_delete"), "1990"
+	)
+	flow.attach_save_store(store)
+	flow.roster.clear()
+	for index: int in range(12):
+		flow.roster.append({"name": "DET%d" % index, "solved": index})
+	screen.handle_key(_alt_key(KEY_A))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		flow.roster_open and screen.get_roster_index() == 0,
+		"1990 roster opens on the first row"
+	)
+	_press_screen(screen, KEY_UP)
+	_check(screen.get_roster_index() == 0, "1990 roster Up at the top clamps")
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_check(screen.get_roster_index() == 3, "1990 roster Down reaches the fourth row")
+	_press_screen(screen, KEY_PAGEUP)
+	_check(
+		screen.get_roster_index() == 0 and screen.get_roster_offset() == 0,
+		"1990 roster PageUp goes one page up"
+	)
+	_press_screen(screen, KEY_PAGEDOWN)
+	_check(
+		screen.get_roster_index() == 10 and screen.get_roster_offset() == 1,
+		"1990 roster PageDown lands on the last visible row"
+	)
+	_press_screen(screen, KEY_DOWN)
+	_check(
+		screen.get_roster_index() == 11 and screen.get_roster_offset() == 2,
+		"1990 roster scrolls to keep the last row visible"
+	)
+	_press_screen(screen, KEY_DOWN)
+	_check(screen.get_roster_index() == 11, "1990 roster Down at the end clamps")
+	# Clique na segunda linha visível (offset 2 -> índice 3).
+	screen.handle_touch(
+		Vector2(160, GameScreen1990Script.ROSTER_SELECTION.position.y + 11 + 5),
+		false
+	)
+	_check(screen.get_roster_index() == 3, "1990 clicking a roster row selects it")
+	# Return/Space/letra/Delete não fecham nem apagam (probe41/21..24).
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_SPACE)
+	_press_screen(screen, KEY_X)
+	_press_screen(screen, KEY_DELETE)
+	_check(
+		flow.roster_open and flow.roster.size() == 12,
+		"1990 Return/Space/letter/Delete do nothing in the roster"
+	)
+	# Ctrl-D apaga a linha selecionada e grava (DET3).
+	var ctrl_d: InputEventKey = InputEventKey.new()
+	ctrl_d.keycode = KEY_D
+	ctrl_d.ctrl_pressed = true
+	ctrl_d.pressed = true
+	screen.handle_key(ctrl_d)
+	_check(
+		flow.roster.size() == 11
+			and screen.get_roster_index() == 3
+			and screen.get_last_action() == &"roster_delete",
+		"1990 Ctrl-D deletes the selected roster row"
+	)
+	var persisted: Dictionary = store.load_detective()
+	var persisted_names: Array = []
+	for entry: Variant in (persisted.get("roster", []) as Array):
+		if typeof(entry) == TYPE_DICTIONARY:
+			persisted_names.append(str((entry as Dictionary).get("name", "")))
+	_check(
+		not persisted_names.has("DET3")
+			and persisted_names.size() == 11,
+		"1990 Ctrl-D persists the roster without the deleted row"
+	)
+	# O botão Delete faz o mesmo (agora o índice 3 é DET4).
+	screen.handle_touch(
+		GameScreen1990Script.ROSTER_DELETE_RECT.get_center(), false
+	)
+	_check(
+		flow.roster.size() == 10
+			and str((flow.roster[3] as Dictionary).get("name", "")) == "DET5",
+		"1990 Delete button deletes the selected row"
+	)
+	screen.handle_touch(
+		GameScreen1990Script.ROSTER_CANCEL_RECT.get_center(), false
+	)
+	_check(not flow.roster_open, "1990 Cancel closes the roster")
+	# Scrollbar: o polegar branco acompanha o índice (probe39/probe40).
+	_check(
+		GameScreen1990Script.roster_scrollbar_top(0, 17) == 59
+			and GameScreen1990Script.roster_scrollbar_top(11, 17) == 121
+			and GameScreen1990Script.roster_scrollbar_top(16, 17) == 148,
+		"1990 roster scrollbar thumb follows the selected index"
+	)
+
+	# Mouse fiel: clique na barra não abre menu e clique no item só fecha
+	# (probe39/m01..m11, probe40/i00..i03). O toque mantém a adaptação.
+	screen.handle_touch(Vector2(22, 5), false)
+	_check(screen.get_menu_open() == "", "1990 mouse click on the bar does not open a menu")
+	screen.handle_touch(Vector2(22, 5), true)
+	_check(screen.get_menu_open() == "game", "1990 touch on the bar opens the Game menu")
+	screen.handle_touch(Vector2(60, 18), false)
+	_check(
+		screen.get_menu_open() == "" and screen.get_menu_dialog() == "",
+		"1990 mouse click on a dropdown item only closes the menu"
+	)
+
+	screen.free()
 
 
 ## Item 21 (viagem): DEPART desenha a lista de destinos do fluxo e o mapa
@@ -1349,10 +1617,14 @@ func _test_ui_1990_warrant(pack: ResourcePack1990Script) -> void:
 	_check(flow.warrant_field_index == 0, "1990 Down wraps back to SEX")
 	_press_screen(screen, KEY_UP)
 	_check(flow.warrant_field_index == 5, "1990 Up wraps back to COMPUTE")
-	# Left/Right não foram provados (G7): não mudam o formulário.
+	# No COMPUTE (linha 6) Left/Right não há valor para trocar: o formulário
+	# fica parado. Nos atributos elas percorrem os valores (G7, abaixo).
 	_press_screen(screen, KEY_LEFT)
 	_press_screen(screen, KEY_RIGHT)
-	_check(flow.warrant_field_index == 5, "1990 Left/Right leave the form alone (G7)")
+	_check(
+		flow.warrant_field_index == 5,
+		"1990 Left/Right on COMPUTE leave the form alone"
+	)
 
 	# Return num atributo troca o valor (probe14: HAIR -> brown). O foco está
 	# em COMPUTE; três Downs passam por SEX e HOBBY até HAIR.
@@ -1367,6 +1639,21 @@ func _test_ui_1990_warrant(pack: ResourcePack1990Script) -> void:
 		flow.screen == FlowScript.Screen.WARRANT
 			and screen.get_last_action() == &"warrant_field",
 		"1990 changing a field stays in the computer"
+	)
+	# G7 (`probe39/w03..w08`): Left/Right andam os valores do atributo focado,
+	# no mesmo ciclo do `warrant_change`: brown -> vazio -> brown -> blond.
+	_press_screen(screen, KEY_LEFT)
+	_check(flow.get_warrant_field_text(2) == "", "1990 Left clears the HAIR value")
+	_press_screen(screen, KEY_RIGHT)
+	_check(flow.get_warrant_field_text(2) == "brown", "1990 Right restores brown")
+	_press_screen(screen, KEY_RIGHT)
+	_check(flow.get_warrant_field_text(2) == "blond", "1990 Right advances to blond")
+	_press_screen(screen, KEY_LEFT)
+	_check(flow.get_warrant_field_text(2) == "brown", "1990 Left goes back to brown")
+	_check(
+		flow.warrant_field_index == 2
+			and screen.get_last_action() == &"warrant_field",
+		"1990 Left/Right keep the HAIR focus and register the action"
 	)
 	_check(flow.warrant_message.is_empty(), "1990 changing a field does not compute")
 
