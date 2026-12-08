@@ -4,8 +4,8 @@
 1986 em um pacote de recursos carregável pelo projeto Godot e,
 opcionalmente, gera o pack de áudio da versão 1990. O projeto não inclui
 nem baixa nenhum arquivo do jogo: o usuário precisa apontar para a própria
-cópia (por exemplo `wiwics/`, `versions/original-1986-cga/source/` ou
-`versions/enhanced-1990-vga/source/`).
+cópia (por exemplo `assets/originals/1986/`,
+`assets/originals/1986-wiwics/` ou `assets/originals/1990/`).
 
 O conversor é código publicável; a saída contém arte e textos derivados do
 jogo e **não deve ser publicada nem redistribuída** (ver `PUBLISHING.md`).
@@ -18,18 +18,18 @@ jogo e **não deve ser publicada nem redistribuída** (ver `PUBLISHING.md`).
   - `CARMEN.DAT` (recursos gráficos).
 - Para o pack 1990 (opcional): um diretório da versão enhanced com
   `MIDISND.DAT` e `DIGISND.DAT` (por exemplo
-  `versions/enhanced-1990-vga/source/`).
+  `assets/originals/1990/`).
 
 ## Comando
 
 Da raiz do repositório:
 
 ```sh
-python3 -I tools/build_resource_pack.py --source wiwics
+python3 -I tools/build_resource_pack.py --source assets/originals/1986
 
 # pack 1990 opcional (pode ser gerado sozinho, sem --source)
 python3 -I tools/build_resource_pack.py \
-  --audio-1990-source versions/enhanced-1990-vga/source
+  --audio-1990-source assets/originals/1990
 ```
 
 O destino padrão é `godot/assets/generated/`, que é **ignorado pelo git**.
@@ -38,7 +38,7 @@ gerados na mesma execução. Para gerar em outro lugar:
 
 ```sh
 python3 -I tools/build_resource_pack.py \
-  --source versions/original-1986-cga/source \
+  --source assets/originals/1986 \
   --out /tmp/carmen-pack-1986
 ```
 
@@ -121,6 +121,73 @@ mesmo `--source` (ou com cópias idênticas em diretórios diferentes) produzem
 `resources/` e `data/` são recriadas; arquivos alheios não são tocados. Um
 diretório de saída não vazio sem manifest deste conversor é recusado.
 
+## Pack gráfico 1990
+
+`build_resource_pack_1990.py` gera o pack gráfico da versão enhanced, separado
+do 1986 e do áudio 1990:
+
+```sh
+python3 -I tools/build_resource_pack_1990.py \
+  --source assets/originals/1990 \
+  --image assets/extracted/1990/enhanced-1990/CARMEN_ENHANCED_UNPACKED.bin \
+  --out build/1990/pack
+```
+
+Saída (os PNGs usam o sufixo `.bin` pelo mesmo motivo do pack 1986):
+
+```
+<out>/
+├── manifest.json                 # formato, origem, contagens e SHA-256
+├── cities.json                   # 30 cidades com map (registro 0), textos e pistas
+├── palettes.json                 # 30 paletas de cidade (registro +1)
+├── resources.json                # 135 recursos de UI de CARMEN.DAT
+├── locations.json                # 12 nomes de local (índices 1..12)
+├── fonts.json                    # fontes small/body/narrow do EXE
+├── graphics/cities/<id>.png.bin  # 30 ilustrações 138×149
+├── screens/<carmen>.png.bin      # 21 telas BMP
+└── resources/<id>.png.bin        # UI: 1001–1008, 1101–1136, 1201–1212, …
+```
+
+Detalhes:
+
+- `cities.json`: cada entrada tem `map` com `prefix`, `name`, `x`, `y`,
+  `reserved` e `raw`. O registro `cidade*100+0` é
+  `[prefixo][y u8][0][x u16 LE][nome NUL]`; `x`/`y` são pixels do mapa 1003
+  (300×107). O prefixo e o byte reservado ficam documentados como `[unk]`.
+- `resources.json`: lista `id`, `group`, `name`, `width`, `height`, `bpp`,
+  `mode` e `path` de cada imagem de UI. Cada grupo `N00` é a paleta de 99
+  bytes usada por suas imagens `N01..`. Grupos exportados: 1000, 1100, 1200,
+  1300, 1400, 1500, 1600, 2000, 2100, 2200–2500 e 3000 (135 imagens).
+- `locations.json`: os 12 nomes de local lidos em ASCII do EXE em `0x1A558`,
+  na ordem dos índices 1..12 usados pelas categorias do `CITIES.DAT`.
+- `fonts.json`: as três fontes bitmap proporcionais do EXE em `0x18150`
+  (`small`), `0x184F5` (`body`) e `0x18AEC` (`narrow`). Cada fonte tem
+  `first`, `last`, `baseline`, `descender`, `line_height`, `bpp`, `spacing` e
+  `glyphs` (`code`, `height`, `advance`, `step`, `first_ink_row`, `rows` em
+  hex, 1 bpp MSB). O formato e a prova estão em
+  `reference/1990/fonts.md`.
+- `strings.json`: textos ASCII do EXE usados pela UI: sign-on/atribuição
+  (29 entradas), mais o roster/Hall desta fatia — `roster_title` (`0x1B293`),
+  `roster_name` (`0x1B490`), `roster_rank` (`0x1B495`), `roster_cases`
+  (`0x1B49A`), `hall_title` (`0x1B286`) e `hall_empty` (`0x1B464`).
+- `computer_strings.json`: rótulos e mensagens do computador de mandados
+  (CRIME), em ASCII no EXE: `sex`..`vehicle` e `compute` (`0x1AE50`..), `ready`
+  (`0x1AE7B`), `wait`/`eliminated`/`no_warrant`/`suspect_one`/`issued`/
+  `suspects` (`0x1AE83`..`0x1AF1A`). Os CRs internos de `suspect_one` são as
+  quebras de linha da mensagem impressa; o builder remove só os CRs finais.
+- `manifest.json`: `format = carmen-sandiego-1990-resource-pack`, versão 1,
+  hashes de `CITIES.DAT`, `CARMEN.DAT` e da imagem descompactada, e `files`
+  com tamanho e SHA-256 de toda saída. `counts` traz `cities`, `screens`,
+  `resources`, `locations`, `fonts`, `strings`, `clue_strings` e
+  `computer_strings`.
+- O pack é copiado para `godot/assets/generated-1990/` (ignorado). O loader
+  `godot/src/assets/resource_pack_1990.gd` expõe `find_resource(id)`,
+  `load_resource_texture(id)`, `find_location(index)`, `find_font(name)`,
+  `get_fonts()`, além de `find_city`/`load_city_texture`. O núcleo
+  `godot/src/core/bitmap_font_1990.gd` mede e quebra texto com uma fonte.
+- Os ids 10–12 do `CARMEN.DAT` são texto Huffman (promoção); 100–101 e
+  200–229 seguem sem classificação e não são a fonte.
+
 ## Falhas esperadas
 
 O conversor sai com código diferente de zero e mensagem no `stderr` quando:
@@ -142,7 +209,7 @@ Nenhum dado é inventado ou baixado.
 
 Os testes usam apenas fixtures sintéticas criadas em diretório temporário
 pelo próprio teste — nenhum `.CIT`, `.DAT` ou PNG do jogo é versionado e
-`wiwics/` não é necessário:
+`assets/originals/1986/` não é necessário:
 
 ```sh
 python3 -I tests/test_build_resource_pack.py
@@ -154,6 +221,44 @@ extração das tabelas PC speaker e o pack 1990 (container/checksum, codec
 DIGISND, parser/renderização SMF determinística, manifest, aliases, grupo,
 rejeição de DAT inválido e limpeza de saída) — tudo com fixtures sintéticas,
 sem arquivos do original.
+
+## `decode_1990.py` — decodificador 1990
+
+Lê a imagem descompactada do EXE 1990 (produzida por
+`tools/unpack_carmen_enhanced.py`) e a cópia local de `CITIES.DAT`/`CARMEN.DAT`
+para decodificar os formatos enhanced: container, texto Huffman e imagem
+LZSS/RLE. É código publicável; os artefatos derivados ficam em `build/` ou
+`assets/extracted/` (ambos ignorados).
+
+```sh
+python3 -I tools/decode_1990.py --self-test \
+  --image assets/extracted/1990/enhanced-1990/CARMEN_ENHANCED_UNPACKED.bin
+```
+
+Estado: 30/30 cidades com texto e 30/30 ilustrações (19 de modo 3 linear e
+11 de modo 4 em colunas), mais as três fontes bitmap proporcionais do EXE
+(`read_fonts`). O formato está em `reference/1990/README.md` (interno) e o
+das fontes em `reference/1990/fonts.md`. Testes:
+`python3 -I tests/test_decode_1990.py` (fixtures sintéticas; a integração é
+pulada se os arquivos originais não existirem).
+
+## `build_resource_pack_1990.py` — pack 1990
+
+Gera um pacote separado do 1986 com as 30 cidades (textos + ilustrações), as
+21 telas BMP, as 30 paletas por cidade (registro `cidade*100+1` do
+`CITIES.DAT`) e as três fontes. A saída é determinística e vai para um
+diretório ignorado.
+
+```sh
+python3 -I tools/build_resource_pack_1990.py \
+  --source assets/originals/1990 \
+  --image assets/extracted/1990/enhanced-1990/CARMEN_ENHANCED_UNPACKED.bin \
+  --out build/1990/pack
+```
+
+O `palettes.json` tem as 16 cores (8 bits) de cada cidade; o manifesto lista
+contagens (30 cidades, 21 telas), hashes de origem e hashes de cada arquivo de
+saída. Testes: `python3 -I tests/test_build_resource_pack_1990.py`.
 
 ## Carga no Godot
 

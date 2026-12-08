@@ -1,0 +1,217 @@
+{
+  "id": "original-1986-cga",
+  "name": "Where in the World is Carmen Sandiego? (original DOS, CGA)",
+  "copyright": "1986 Broderbund Software",
+  "platform": "DOS, x86 16-bit real mode",
+  "graphics": "CGA 320x200, 2 bpp, palette 1",
+  "audio": "PC speaker (PIT channel 2, port 0x61 gate), note tables in DGROUP",
+  "container": "trailer: u16 0 + u16 count; 8-byte records {u16 id,u32 offset,u16 length}; base=2; +1 trailing checksum byte",
+  "engine_status": "fully decompiled (131 functions) under assets/extracted/1986/",
+  "source_dir": ".",
+  "files": [
+    {
+      "name": "ATHENS.CIT",
+      "size": 5440,
+      "sha256": "e6223b4fdc2a24a4307c035bc15dbc294d678dd82da27414664820cd65f17cde",
+      "role": "city data"
+    },
+    {
+      "name": "BAGHDAD.CIT",
+      "size": 5162,
+      "sha256": "6de9978a95e60c0b8a76d8a3b8e2dd2034809d8aa024907cce8ffec176bbd9cd",
+      "role": "city data"
+    },
+    {
+      "name": "BAMAKO.CIT",
+      "size": 3639,
+      "sha256": "242b7cadf2f77b6272096b45de5efa0fbd4c1faa0afeb06c056f186423ce3850",
+      "role": "city data"
+    },
+    {
+      "name": "BANGKOK.CIT",
+      "size": 4879,
+      "sha256": "07b68023873e8ff1afa8918e812878bfee5dd656ac420c002a077082cfa77f22",
+      "role": "city data"
+    },
+    {
+      "name": "BUDAPEST.CIT",
+      "size": 6401,
+      "sha256": "40afd9472b22fb56e53b47ad5c87b4696703ae8d44eec5364ed110e6d95859f0",
+      "role": "city data"
+    },
+    {
+      "name": "BUENOSAI.CIT",
+      "size": 6057,
+      "sha256": "0ebc3337347281c796c909af6768b23a2c9a604764d06889a2eb27f09462d6a2",
+      "role": "city data"
+    },
+    {
+      "name": "CAIRO.CIT",
+      "size": 6123,
+      "sha256": "fd2c096af91cba5d01e677b2c12463a2b0081959b75a2f41cf349ebb9de369ba",
+      "role": "city data"
+    },
+    {
+      "name": "CARMEN.DAT",
+      "size": 36666,
+      "sha256": "9ecd32132c69632bbacd6ff7bf009669c9cbff5376e27fb34693d23c4f671ab9",
+      "role": "main resource container"
+    },
+    {
+      "name": "CARMEN.EXE",
+      "size": 27059,
+      "sha256": "ae3bf167f6f54b9924bcec75b4ce1d5bb35e40f47f5eea76a093bdefce215e20",
+      "role": "executable"
+    },
+    {
+      "name": "COLOMBO.CIT",
+      "size": 6885,
+      "sha256": "b6231cc33f1312af057c25eb62f39cabe58586cefae4a15c44108f084c0139b3",
+      "role": "city data"
+    },
+    {
+      "name": "DETECTIV.DAT",
+      "size": 288,
+      "sha256": "27bbb736d71886b921b3e300ab9e681f42fcc266fbbe4166bfba62081522889e",
+      "role": "detective save"
+    },
+    {
+      "name": "HALLFAME.DAT",
+      "size": 562,
+      "sha256": "1959d9ed5afecbe1adc7063c6253503bac040a69334001dc8ea57acabc6b9db4",
+      "role": "hall of fame save"
+    },
+    {
+      "name": "ISTANBUL.CIT",
+      "size": 5485,
+      "sha256": "e5a062101d8d19f2468588f048ea6026a0c18266ce5872cbee19c69defd1a128",
+      "role": "city data"
+    },
+    {
+      "name": "KATHMAND.CIT",
+      "size": 5080,
+      "sha256": "4e6f7a2ac7d8e34f9f3a4faf56bffcc1d36007fb04f22104e8a66a001938ff93",
+      "role": "city data"
+    },
+    {
+      "name": "KIGALI.CIT",
+      "size": 6539,
+      "sha256": "feef32af6a426b85e45f66e7aa85ebb650c51f01b0e5352f04a4d5c5479aca4b",
+      "role": "city data"
+    },
+    {
+      "name": "LIMA.CIT",
+      "size": 6137,
+      "sha256": "efb31b512a1d2bfbf446b6280340bf3bf6078d5580cd44982936fb43603ec5cf",
+      "role": "city data"
+    },
+    {
+      "name": "LONDON.CIT",
+      "size": 4873,
+      "sha256": "edcc336ab27c9ec636ad04e752511a037aef3d64b1da8b060968755e8819420b",
+      "role": "city data"
+    },
+    {
+      "name": "MEXICOCI.CIT",
+      "size": 4665,
+      "sha256": "8646bfb60ed62d1e26bfde62f7b5db408e5bcf8350aeac81bbe77b997c46adcd",
+      "role": "city data"
+    },
+    {
+      "name": "MONTREAL.CIT",
+      "size": 5196,
+      "sha256": "f5aa10be5b1789e9f7055a95812dd69cfc1d50cb43dbc83eec242ea0029d7ce4",
+      "role": "city data"
+    },
+    {
+      "name": "MORONI.CIT",
+      "size": 5440,
+      "sha256": "0db9003073230595d203f6e145edcd9b70e5f79fff609e5fd763664afcdd8dfa",
+      "role": "city data"
+    },
+    {
+      "name": "MOSCOW.CIT",
+      "size": 5690,
+      "sha256": "8f97db169c885553bf50b9d6f3a05d0c06d30b4d5f789ed989ffaa301cf594e0",
+      "role": "city data"
+    },
+    {
+      "name": "NEWDELHI.CIT",
+      "size": 5040,
+      "sha256": "348399c6254dd698744b1f44b1184fbb0448107ac94457318717e76ee54bc9d7",
+      "role": "city data"
+    },
+    {
+      "name": "NEWYORK.CIT",
+      "size": 5753,
+      "sha256": "728fd2fe192475073a3163967e162f6198f7caeaa6a573afd6cc2ac1b75196ec",
+      "role": "city data"
+    },
+    {
+      "name": "OSLO.CIT",
+      "size": 5514,
+      "sha256": "b333a3fd6e55f13a21b0f470aa902b42a2682b5c147b16f5c5db81cd5ad20a10",
+      "role": "city data"
+    },
+    {
+      "name": "PARIS.CIT",
+      "size": 5920,
+      "sha256": "2a67f0545692f66d40a586b9f81afd6a2c0afbd1e5b7ffad458c0801700cc1a0",
+      "role": "city data"
+    },
+    {
+      "name": "PEKING.CIT",
+      "size": 6030,
+      "sha256": "8a3f6e1d9546f53a995c6bbd5b83684a5fd03e15b95b776fa17559955857b874",
+      "role": "city data"
+    },
+    {
+      "name": "PORTMORE.CIT",
+      "size": 6884,
+      "sha256": "315f0fed239e82f15db4d4186882b4068c5b142ff600def381707baac738ecb4",
+      "role": "city data"
+    },
+    {
+      "name": "REYKJAVI.CIT",
+      "size": 5711,
+      "sha256": "cea541e0e9caadbb20eb6e24011c795aa2f3e418a4cef9b2e3e6a4b65dfe3735",
+      "role": "city data"
+    },
+    {
+      "name": "RIODEJAN.CIT",
+      "size": 5686,
+      "sha256": "d5e190233b9a1da22ea6a9d1b64530307364068302a2dbd27cb5cb1e98fd6864",
+      "role": "city data"
+    },
+    {
+      "name": "ROME.CIT",
+      "size": 5278,
+      "sha256": "ceddd5740fbc5ab784489db10a649474456b22605388e7940701c8e08e9c8f9d",
+      "role": "city data"
+    },
+    {
+      "name": "SANMARIN.CIT",
+      "size": 5597,
+      "sha256": "4d11cd2e23172e1360886c7ae68bf489cb70f7cecc332d3ab4fab164da3d0531",
+      "role": "city data"
+    },
+    {
+      "name": "SINGAPOR.CIT",
+      "size": 5884,
+      "sha256": "aa9500822dedd442922cd32bf2d2e541059ea6b45459e137cb45c3501ff5f8f0",
+      "role": "city data"
+    },
+    {
+      "name": "SYDNEY.CIT",
+      "size": 4811,
+      "sha256": "c287ced2db6ca454c268bcb36dd9d3c2b4a87fcd7ad8de3931c8d42981a096bb",
+      "role": "city data"
+    },
+    {
+      "name": "TOKYO.CIT",
+      "size": 6328,
+      "sha256": "e110f306858d677da3bacea15dd1710c9c106f38ff504f4bfe3f408a7cd8ceb9",
+      "role": "city data"
+    }
+  ]
+}

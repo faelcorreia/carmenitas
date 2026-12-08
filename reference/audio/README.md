@@ -20,7 +20,7 @@ reprogramado para contar a duração de cada nota. As músicas e efeitos são
 tabelas de pares `{frequência Hz, duração em ticks}` no segmento de dados.
 
 O formato foi recuperado por disassembly estático (`objdump -D -b binary -m
-i8086`) da imagem `reference/unpacked/CARMEN_UNPACKED.BIN`, base 0. A
+i8086`) da imagem `assets/extracted/1986/unpacked/CARMEN_UNPACKED.BIN`, base 0. A
 reprodução é determinística: mesma tabela → mesmo PCM.
 
 ## Formato das notas
@@ -230,7 +230,7 @@ Da raiz do repositório:
 
 ```sh
 # 1. extrai as tabelas do CARMEN.EXE para o pacote (ignorado)
-python3 -I tools/build_resource_pack.py --source wiwics
+python3 -I tools/build_resource_pack.py --source assets/originals/1986
 
 # 2. testes do conversor e do decoder
 python3 -I tests/test_build_resource_pack.py
@@ -281,7 +281,7 @@ máxima 8192 ticks, terminador obrigatório) e grava em `program.json`:
 > Escopo da F13a. A versão 1992 (`F13b`) não é coberta nesta seção; ver a
 > seção «Versão 1992 (deluxe VGA)» adiante. Todos os dados
 > abaixo vêm de disassembly estático de
-> `reference/enhanced-1990/CARMEN_ENHANCED_UNPACKED.bin` (base linear 0) e
+> `assets/extracted/1990/enhanced-1990/CARMEN_ENHANCED_UNPACKED.bin` (base linear 0) e
 > da leitura dos DATs da cópia local; nenhum arquivo do original é
 > versionado.
 
@@ -295,9 +295,9 @@ máxima 8192 ticks, terminador obrigatório) e grava em `program.json`:
 | `DIGISND.DAT` | 82828 | `9994a0d8cefaac95a087ee68720d5764ff969aab17ff0cbaae978b68015552bf` |
 | `DESKTOPD.CFG` | 55 | `3407cf583c99f91a1077c2261f0b113db9b1746b954c55417723e6b9696d0f86` |
 
-Caminho local usado nos comandos: `versions/enhanced-1990-vga/source/`
+Caminho local usado nos comandos: `assets/originals/1990/`
 (ignorado pelo git). O mesmo conteúdo estava em
-`versions/enhanced-1990-vga/source` na análise; qualquer cópia com os hashes
+`assets/originals/1990` na análise; qualquer cópia com os hashes
 acima serve.
 
 ## Container DAT (confirmado)
@@ -641,12 +641,12 @@ Da raiz do repositório:
 ```sh
 # só o pack 1990 (o --source 1986 é opcional)
 python3 -I tools/build_resource_pack.py \
-  --audio-1990-source versions/enhanced-1990-vga/source
+  --audio-1990-source assets/originals/1990
 
 # os dois packs juntos
 python3 -I tools/build_resource_pack.py \
-  --source wiwics \
-  --audio-1990-source versions/enhanced-1990-vga/source
+  --source assets/originals/1986 \
+  --audio-1990-source assets/originals/1990
 
 # testes do conversor (inclui fixtures sintéticas 1990)
 python3 -I tests/test_build_resource_pack.py
@@ -672,7 +672,7 @@ import sys
 sys.path.insert(0, "tools")
 import carmen_audio_1990 as a
 for name in ("MIDISND.DAT", "DIGISND.DAT"):
-    data = open("versions/enhanced-1990-vga/source/" + name, "rb").read()
+    data = open("assets/originals/1990/" + name, "rb").read()
     records = a.parse_dat(data, name)
     print(name, len(records), [r.record_id for r in records])
     for r in records[:1]:
@@ -727,7 +727,7 @@ altera o padrão 1986 nem o pack 1990.
 
 ## Fontes e hashes
 
-Cópia local em `versions/deluxe-1992-vga/source/` (fora do git):
+Cópia local em `assets/originals/1992/` (fora do git):
 
 | arquivo | bytes | SHA-256 |
 | --- | ---: | --- |
@@ -1003,20 +1003,20 @@ silencioso para continuar sendo um WAV PCM válido.
 ```sh
 # descompactar o CARMEN.EXE do deluxe (imagem em build/, ignorado pelo git)
 python3 -I tools/unpack_carmen_deluxe.py \
-    --source versions/deluxe-1992-vga/source/CARMEN.EXE \
+    --source assets/originals/1992/CARMEN.EXE \
     --out build/deluxe-1992/CARMEN_UNPACKED.BIN
 # imprime: unpacked=142671 sha256=b4dc24fd...
 
 # pack 1992 (ignorado pelo git)
 python3 -I tools/build_resource_pack.py \
-    --audio-1992-source versions/deluxe-1992-vga/source \
+    --audio-1992-source assets/originals/1992 \
     --audio-1992-out godot/assets/generated/audio-1992
 
 # 1986 + 1990 + 1992 juntos
 python3 -I tools/build_resource_pack.py \
-    --source wiwics \
-    --audio-1990-source versions/enhanced-1990-vga/source \
-    --audio-1992-source versions/deluxe-1992-vga/source
+    --source assets/originals/1986 \
+    --audio-1990-source assets/originals/1990 \
+    --audio-1992-source assets/originals/1992
 
 # testes sintéticos (inclui fixtures 1992)
 python3 -I tests/test_build_resource_pack.py
@@ -1089,7 +1089,8 @@ Aproximado/desconhecido:
 
 O `CARMEN.EXE` do deluxe é empacotado. `tools/unpack_carmen_deluxe.py` valida
 o MZ e o cabeçalho privado em `0x21F60`, exige `--source`/`--out` explícitos,
-recusa escrever dentro do repositório fora de `build/` ou `reference/`, e
+recusa escrever dentro do repositório fora de `build/`, `assets/extracted/` ou
+fora da árvore, e
 produz a imagem determinística de 142671 bytes com SHA-256
 `b4dc24fd9a976ccbcaa7bcc423ad818188a491a361780be7ec3edbe62543ed3c`
 (tabela de relocação no cabeçalho + `0x12D`). A imagem descompactada é

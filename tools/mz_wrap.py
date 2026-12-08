@@ -14,7 +14,7 @@ Entry/stack can be supplied explicitly:
 
 Or read from the packer's private 18-byte header in the packed EXE:
 
-    python3 -I tools/mz_wrap.py --packed versions/.../CARMEN.EXE \
+    python3 -I tools/mz_wrap.py --packed assets/originals/.../CARMEN.EXE \
         --private-offset 0x21F60 \
         --image build/deluxe-1992/CARMEN_UNPACKED.BIN \
         --out build/rea/deluxe_wrapped.exe

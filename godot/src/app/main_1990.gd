@@ -1,0 +1,79 @@
+extends Control
+
+## Standalone app shell for the Enhanced 1990 slice. It mirrors `main.gd` but
+## loads `ResourcePack1990` and the new `GameScreen1990`. The 1986 scene remains
+## the project's main scene; this one is run explicitly until the hot swap.
+
+const ScreenScalerScript = preload("res://src/app/screen_scaler.gd")
+const ResourcePack1990Script = preload("res://src/assets/resource_pack_1990.gd")
+const BASE_SIZE: Vector2i = Vector2i(320, 200)
+
+@onready var _game_viewport: SubViewport = %GameViewport
+@onready var _screen_texture: TextureRect = %ScreenTexture
+@onready var _placeholder: Control = %PlaceholderScreen
+@onready var _game_screen: Control = %GameScreen
+
+var _pack: ResourcePack1990Script = null
+var _game_active: bool = false
+
+
+func _ready() -> void:
+	_screen_texture.texture = _game_viewport.get_texture()
+	_screen_texture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	get_viewport().size_changed.connect(_apply_layout)
+	_apply_layout()
+	_load_game()
+
+
+func _load_game() -> void:
+	if not ResourcePack1990Script.pack_exists():
+		_game_screen.visible = false
+		return
+	_pack = ResourcePack1990Script.new()
+	if not _pack.load_pack():
+		_game_screen.visible = false
+		for message: String in _pack.errors:
+			push_warning("pacote 1990: %s" % message)
+		return
+	var setup_ok: bool = bool(_game_screen.call("setup", _pack))
+	_game_active = setup_ok
+	_game_screen.visible = setup_ok
+	_placeholder.visible = not setup_ok
+
+
+func _apply_layout() -> void:
+	apply_layout_for(Vector2i(get_viewport_rect().size))
+
+
+func apply_layout_for(window_size: Vector2i) -> void:
+	var fit: Rect2 = ScreenScalerScript.fit_rect(window_size, BASE_SIZE)
+	_screen_texture.position = fit.position
+	_screen_texture.size = fit.size
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey:
+		var key_event: InputEventKey = event as InputEventKey
+		if key_event.pressed and not key_event.echo and _game_active:
+			_game_screen.call("handle_key", key_event)
+	elif event is InputEventScreenTouch:
+		var touch_event: InputEventScreenTouch = event as InputEventScreenTouch
+		if touch_event.pressed:
+			_forward_pointer(touch_event.position, true)
+	elif event is InputEventMouseButton:
+		var mouse_event: InputEventMouseButton = event as InputEventMouseButton
+		if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT:
+			_forward_pointer(mouse_event.position, false)
+
+
+func _forward_pointer(screen_position: Vector2, is_real_touch: bool) -> void:
+	if not _game_active:
+		return
+	var screen_rect: Rect2 = _screen_texture.get_global_rect()
+	if not screen_rect.has_point(screen_position):
+		return
+	var local: Vector2 = (screen_position - screen_rect.position) * Vector2(
+		float(BASE_SIZE.x) / screen_rect.size.x,
+		float(BASE_SIZE.y) / screen_rect.size.y
+	)
+	_game_screen.call("handle_touch", local, is_real_touch)

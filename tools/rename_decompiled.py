@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gera uma copia legivel do pseudocodigo do Ghidra com nomes de funcoes.
 
-O pseudocodigo original em reference/ghidra-unpacked/ nao e o codigo-fonte
+O pseudocodigo original em assets/extracted/1986/ghidra-unpacked/ nao e o codigo-fonte
 original e nao deve ser publicado. Este script apenas troca os identificadores
 FUN_1000_xxxx por nomes descritivos e adiciona uma linha de papel da funcao.
 
@@ -9,13 +9,13 @@ Uso:
     python3 -I tools/rename_decompiled.py
 
 Entrada:
-    reference/function-names.json
-    reference/ghidra-unpacked/functions/*.c
+    assets/extracted/1986/function-names.json
+    assets/extracted/1986/ghidra-unpacked/functions/*.c
 
 Saida:
-    reference/ghidra-named/functions/*.c
-    reference/ghidra-named/index.json
-    reference/ghidra-named/FUNCTIONS.md
+    assets/extracted/1986/ghidra-named/functions/*.c
+    assets/extracted/1986/ghidra-named/index.json
+    assets/extracted/1986/ghidra-named/FUNCTIONS.md
 """
 from __future__ import annotations
 
@@ -25,9 +25,9 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "reference" / "ghidra-unpacked"
-DST = ROOT / "reference" / "ghidra-named"
-NAMES = ROOT / "reference" / "function-names.json"
+SRC = ROOT / "assets" / "extracted" / "1986" / "ghidra-unpacked"
+DST = ROOT / "assets" / "extracted" / "1986" / "ghidra-named"
+NAMES = ROOT / "assets" / "extracted" / "1986" / "function-names.json"
 
 
 def main() -> None:

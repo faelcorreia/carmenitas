@@ -1,0 +1,109 @@
+{
+  "id": "deluxe-1992-vga",
+  "name": "Where in the World is Carmen Sandiego? Deluxe Edition 1.1",
+  "copyright": "1992 Broderbund Software (SETUP.CFG)",
+  "platform": "DOS, x86 16-bit real mode",
+  "graphics": "VGA (CARMEN.DAT 1.1 MB)",
+  "audio": "MIDI (44 SMF) + MT-32 (60 SMF) + Adlib/OPL (88 banks) + digitised (184 chunks) + AUDIO.DAT clue data",
+  "container": "grouped DNS container: u16 n_groups + {tag[4],u16 offset}; DNS group u16 count + 11-byte records {u16 id,u32 offset,u16 length,u16 type,u8 pad}; base=2; +1 trailing byte",
+  "engine_status": "candidate / not analysed; different container generation from Enhanced",
+  "source_dir": ".",
+  "files": [
+    {
+      "name": "AUDIO.DAT",
+      "size": 159105,
+      "sha256": "449a9f944714f4ae80a11ef11cac3f101e08f444e365eabc0c91368b64760a0a",
+      "role": "audio-clue container"
+    },
+    {
+      "name": "CARMEN.DAT",
+      "size": 1161849,
+      "sha256": "4de1167934471341ec442d9b324f71399adc666fdbc6d784142f01b054250d33",
+      "role": "main resource container"
+    },
+    {
+      "name": "CARMEN.EXE",
+      "size": 142895,
+      "sha256": "9484b8db80135e6a645fabf40f229eee33aa8219ffc37421f1c4c5863ff2d6b4",
+      "role": "executable"
+    },
+    {
+      "name": "CONEDIT.COM",
+      "size": 10996,
+      "sha256": "5f0fa281c3b1274d5d24972218dfed9cf475945d7bdf0e88196db2bd546b18af",
+      "role": "country editor"
+    },
+    {
+      "name": "CONFIG.DAT",
+      "size": 28,
+      "sha256": "0c8a51b9fb17cadfdf8c8148fd98a00f0cc29a521d2f3b85dc22f848585639de",
+      "role": "sound/config selection"
+    },
+    {
+      "name": "COUNTRY.DAT",
+      "size": 1973665,
+      "sha256": "5a2871a78e705108aaa8777be316ac714bca2c6ac261bccdbb3a1d2bc1f26539",
+      "role": "country data"
+    },
+    {
+      "name": "DANGER.DAT",
+      "size": 228686,
+      "sha256": "26b6098088674dc2c8974b6337eb939e3959ddb39757080fc6d483da0e2b2ecc",
+      "role": "danger data"
+    },
+    {
+      "name": "DIGISND.DAT",
+      "size": 1153217,
+      "sha256": "f3e3feae4c7ff7909e519688edfbf3aac6d746e07efaa60c7c45f49c81338d64",
+      "role": "digitised audio container"
+    },
+    {
+      "name": "ENDS.DAT",
+      "size": 349196,
+      "sha256": "9c9a5ab6fa704003fe0169f35781c20f424042413b1f9824426bfeaa093f88af",
+      "role": "ending data"
+    },
+    {
+      "name": "HENCH.DAT",
+      "size": 377913,
+      "sha256": "4e5dea445b478a48da8b23fcb194f96d47ceb2a5dd5b3a05ae1381c132fd6840",
+      "role": "henchman data"
+    },
+    {
+      "name": "IBM_SND.DAT",
+      "size": 17970,
+      "sha256": "0399027019ab023908694dd9736420822b0224d1c7acd965f9365d108c98797f",
+      "role": "Adlib/OPL instrument container"
+    },
+    {
+      "name": "MIDISND.DAT",
+      "size": 52617,
+      "sha256": "a932c90959ae4791aa2535816488f5ba73ff0cb9ad247178f4c90a1fe8606f9c",
+      "role": "MIDI music container"
+    },
+    {
+      "name": "MT32SND.DAT",
+      "size": 12881,
+      "sha256": "3d7d1b604ff802a693781dbf7d63a6548c7925030b7d762dc0486a7c59850b87",
+      "role": "MT-32 MIDI container"
+    },
+    {
+      "name": "SETUP.CFG",
+      "size": 825,
+      "sha256": "25835d8ac4c057a65db77f4981ce81817a486b817342a84325b392cf53b58f7e",
+      "role": "setup metadata"
+    },
+    {
+      "name": "SETUP.DAT",
+      "size": 28,
+      "sha256": "33e5e3884cec352494beb6d4b4246e4e08562d9dbc5b41db0bde1b1ddb04da79",
+      "role": "setup data"
+    },
+    {
+      "name": "SETUP.EXE",
+      "size": 35498,
+      "sha256": "e74a236875aea7a048e108d590cffd5d93eeb4289bd3b089c10633eb04cf59c6",
+      "role": "setup executable"
+    }
+  ]
+}

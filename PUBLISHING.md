@@ -10,20 +10,26 @@ ou artefato derivado do jogo original é publicado.
 ## Entra no repositório público
 
 - `godot/` — projeto Godot (cenas, GDScript, shaders, export presets), exceto
-  `godot/assets/generated/` e `godot/.godot/`.
+  `godot/assets/generated*/` e `godot/.godot/`; os READMEs dos packs entram.
 - `tools/` — conversores e extratores (o código; não a saída deles).
 - `tests/` — testes com fixtures sintéticos.
 - `docs/` — documentação técnica escrita pelo projeto, revisada.
+- `reference/` — apenas documentação versionada, sem assets (ver abaixo).
+- `assets/README.md` e os READMEs/manifests de `assets/originals/` e
+  `assets/extracted/`, que só descrevem nomes e hashes.
 - `README.md`, `LICENSE`, `NOTICE`, `PUBLISHING.md`.
 
 ## Nunca entra
 
-- `versions/`, `wiwics/` — arquivos originais do usuário.
-- `reference/` — imagens descompactadas, `.CIT` em JSON, strings, código
-  decompilado, dumps do Ghidra, listagens e manifests com conteúdo extraído.
-  Exceção somente se revisada e sem assets: `reference/diffs-1986-1990.md`.
-- `build/`, `godot/.godot/`, `godot/assets/generated/` — saídas de conversão e
-  de export.
+- `assets/originals/**` — arquivos originais do usuário (EXE, DAT, CIT, BMP).
+  Só os `README.md` e os `manifest.json` de procedência entram.
+- `assets/extracted/**` — imagens descompactadas, `.CIT` em JSON, strings,
+  código decompilado, dumps do Ghidra e capturas. Só os `README.md` entram.
+- `build/` — saídas de conversão, capturas e análise.
+- `godot/.godot/`, `godot/assets/generated*/` — packs gerados; só os READMEs
+  entram.
+- `reference/1990/` — notas de formato em análise; entra na fase 2, quando
+  revisada. As demais notas de `reference/` são documentação sem assets.
 - Qualquer build jogável (web ou desktop) que contenha assets convertidos.
 - Qualquer cópia do `CARMEN.EXE` ou de imagens/textos extraídos.
 
@@ -40,8 +46,9 @@ Regra prática: o **conversor** é publicável; a **saída** dele não é.
 
 ## Checklist antes de tornar o repositório público
 
-1. `git status` não lista nada de `versions/`, `wiwics/`, `reference/`,
-   `build/` ou `godot/assets/generated/`.
+1. `git status` não lista nada de `assets/originals/` (exceto README e
+   manifest), `assets/extracted/` (exceto README), `build/`,
+   `godot/assets/generated*/` (exceto README) nem `reference/1990/`.
 2. Nenhum `.EXE`, `.BIN`, `.DAT`, `.CIT`, `.BMP` ou `.PNG` original/derivado no
    índice do git.
 3. README explica a obtenção dos dados pelo usuário e o comando do conversor.

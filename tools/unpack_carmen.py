@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Statically unpack wiwics/CARMEN.EXE.
+"""Statically unpack assets/originals/1986/CARMEN.EXE.
 
 The distribution EXE is wrapped by a small self-relocating packer whose stub
 lives at the end of the file. The stub reads a backwards RLE stream:
@@ -24,9 +24,9 @@ image.  It also fixes every data reference in the program (suspect table,
 attribute labels, message strings), all of which were off by one before.
 
 This script never executes the target. Output:
-    reference/unpacked/CARMEN_UNPACKED.BIN
-    reference/unpacked/packed-metadata.json
-    reference/unpacked/relocations.json
+    assets/extracted/1986/unpacked/CARMEN_UNPACKED.BIN
+    assets/extracted/1986/unpacked/packed-metadata.json
+    assets/extracted/1986/unpacked/relocations.json
 """
 from __future__ import annotations
 
@@ -35,8 +35,8 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXE = ROOT / "wiwics" / "CARMEN.EXE"
-OUT = ROOT / "reference" / "unpacked"
+EXE = ROOT / "assets" / "originals" / "1986" / "CARMEN.EXE"
+OUT = ROOT / "assets" / "extracted" / "1986" / "unpacked"
 
 MZ_HEADER = 0x200
 LOAD_LINEAR = 0x10000
@@ -149,7 +149,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "CARMEN_UNPACKED.BIN").write_bytes(image)
     meta = {
-        "target": "wiwics/CARMEN.EXE",
+        "target": "assets/originals/1986/CARMEN.EXE",
         "packed_size": len(data),
         "unpacked_size": len(image),
         "mz_header": {

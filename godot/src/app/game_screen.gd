@@ -29,7 +29,7 @@ const TOUCH_ROWS: Array = [
 ]
 
 ## Recuo, linha a linha, do canto arredondado dos painéis do chrome 1986.
-## Medido em `reference/captures/signon.png` (F10a §1): as bordas externas são
+## Medido em `assets/extracted/1986/captures/signon.png` (F10a §1): as bordas externas são
 ## retas; só os cantos do interior preto são arredondados.
 const PANEL_CORNER_INSETS: Array = [6, 3, 2, 1, 1, 1, 0]
 const CLASSIC_HEADER_CENTER_X: int = 88
@@ -718,7 +718,7 @@ func _draw() -> void:
 
 
 func _draw_title() -> void:
-	# Geometria de `reference/captures/title.png` (F10a §2): logo colado no topo
+	# Geometria de `assets/extracted/1986/captures/title.png` (F10a §2): logo colado no topo
 	# em x=24, créditos alinhados à esquerda em x=120 com passo de 10 px,
 	# copyright centralizado em x=160 e globo em x=20, y=148.
 	if _logo_texture != null:
@@ -734,7 +734,7 @@ func _draw_title() -> void:
 
 
 func _draw_sign_on() -> void:
-	# Geometria de `reference/captures/signon.png` (F10a §1 e §3).
+	# Geometria de `assets/extracted/1986/captures/signon.png` (F10a §1 e §3).
 	_draw_classic_chrome()
 	if _terminal_texture != null:
 		draw_texture(_terminal_texture, Vector2(20.0, 32.0))

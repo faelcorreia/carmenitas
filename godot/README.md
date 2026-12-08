@@ -22,7 +22,8 @@ godot/
 ├── src/core/              # RefCounted puro: RNG, relógio, caso, fluxo, saves, áudio
 ├── src/app/               # SubViewport 320×200, tela do jogo, entrada, som
 ├── src/assets/            # loader opcional do pacote gerado (ResourcePack)
-├── assets/generated/      # pacote do conversor (ignorado pelo git; opcional)
+├── assets/generated/      # pacote 1986 (ignorado pelo git; opcional)
+├── assets/generated-1990/ # pacote 1990 (ignorado pelo git; opcional)
 └── tests/run_tests.gd     # runner headless com exit code
 ```
 
@@ -68,11 +69,12 @@ inteira (desktop, celular retrato/paisagem) e smoke de carregamento da cena.
 
 ## Pacote de recursos (opcional)
 
-As imagens e os dados do jogo não são versionados. Para carregá-los, gere o
-pacote localmente com a sua cópia dos arquivos originais:
+As imagens e os dados do jogo não são versionados. A cópia do usuário vai em
+`assets/originals/1986/` (ver `assets/README.md`); o conversor lê de lá e
+escreve o pacote. Para carregá-lo, gere o pacote localmente:
 
 ```sh
-python3 -I tools/build_resource_pack.py --source wiwics
+python3 -I tools/build_resource_pack.py --source assets/originals/1986
 ```
 
 O pacote vai para `godot/assets/generated/` (ignorado pelo git). O loader
@@ -86,6 +88,57 @@ importador do editor e faz o export Web empacotar os bytes originais (veja
 Quando `godot/assets/generated/` não existe, o runner imprime `SKIP` na seção
 `resource_pack` e os demais testes continuam passando. Detalhes de formato e
 do conversor em `tools/README.md`.
+
+### Pack 1990 (opcional)
+
+O pack 1990 é separado (`assets/generated-1990/`) e usa outro loader,
+`src/assets/resource_pack_1990.gd` (`ResourcePack1990`). Ele traz as 30
+cidades (textos, itens, pistas, ilustrações e ponto de mapa), as 21 telas BMP,
+as 30 paletas por cidade, os 135 recursos de UI do `CARMEN.DAT`, os 12 nomes
+de local, as três fontes proporcionais (`fonts.json`: `small`, `body`,
+`narrow`), as tabelas da testemunha (`clue_strings.json`: prefixos, respostas
+genéricas, falas da cidade do suspeito, 36 papéis e frases de atributo), os
+rótulos/mensagens do CRIME (`computer_strings.json`: SEX..VEHICLE, COMPUTE,
+READY. e o resultado do mandado) e os textos de roster/Hall (`strings.json`,
+agora com `roster_title`, `roster_name/rank/cases`, `hall_title` e
+`hall_empty` lidos do EXE):
+
+```sh
+python3 -I tools/build_resource_pack_1990.py \
+  --source assets/originals/1990 \
+  --image assets/extracted/1990/enhanced-1990/CARMEN_ENHANCED_UNPACKED.bin \
+  --out build/1990/pack
+# copie build/1990/pack/ para godot/assets/generated-1990/ se quiser carregar no app
+```
+
+Sem o pack, o runner imprime `SKIP` na seção `resource_pack_1990`. Com ele,
+os testes validam manifesto, hashes, 30 cidades, 21 telas, 30 paletas,
+135 recursos, 12 locais e 3 fontes, além do carregamento de todas as texturas.
+
+### Slice jogável 1990
+
+O shell 1990 tem cena própria (`src/app/main_1990.tscn`), separada do 1986:
+
+```sh
+xvfb-run -a godot --path godot res://src/app/main_1990.tscn
+```
+
+Ele desenha a barra global, o título (`2101`), a cidade estática (Athens 100),
+o painel de texto e os quatro botões. O pack traz as três fontes bitmap 1990
+(`small`, `body`, `narrow`); a barra usa `body` com aceleradores vermelhos e a
+cidade usa `body`/`small`, medidos por `src/core/bitmap_font_1990.gd`. O shell
+também abre o roster/Hall pelo menu Acme, o dropdown Dossiers (10 vilões) e o
+desfecho/página do próximo caso. Os saves usam `SaveStore` com
+`variant = "1990"` (arquivos `carmen-1990-*`), separados do 1986.
+
+Snapshot headless (estados: `title`, `sign_on`, `yesno`, `assignment`, `city`,
+`see`, `query`, `witness`, `suspect`, `witness_capture`, `travel`, `warrant`,
+`warrant_result`, `acme`, `roster`, `hall`, `dossiers`, `dossier_card`, `outcome`):
+
+```sh
+xvfb-run -a godot --path godot --script res://tests/snapshot_1990.gd \
+  -- --out build/1990/ui/ui1990_city.png --state city
+```
 
 ## Áudio
 
@@ -125,7 +178,7 @@ por arquivo. Nenhum áudio do original é versionado.
 
 ```sh
 python3 -I tools/build_resource_pack.py \
-  --audio-1990-source versions/enhanced-1990-vga/source
+  --audio-1990-source assets/originals/1990
 ```
 
 O pack é opcional e **não muda o padrão**:
@@ -157,7 +210,7 @@ do binário. Nenhum áudio do original é versionado.
 
 ```sh
 python3 -I tools/build_resource_pack.py \
-  --audio-1992-source versions/deluxe-1992-vga/source
+  --audio-1992-source assets/originals/1992
 ```
 
 - padrão continua `carmen/audio_pack="1986"`;

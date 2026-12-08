@@ -9,7 +9,17 @@ Não investigar nem implementar a fatia na sessão principal. Executar direto:
 3. Aguardar o relatório do subagente, revisar o resultado, atualizar o status da fatia no `BACKLOG.md` e só então passar para a próxima.
 4. Uma fatia por subagente. Não misturar fatias nem antecipar a fase 1.
 
-Se o subagente devolver uma decisão de design em aberto, levar a pergunta ao usuário — não decidir sozinho nem reimplementar por conta própria.
+Se o subagente devolver uma decisão de design em aberto, a sessão decide pela padrão e registra
+`Decidido (pela sessão, por padrão): <decisão>, <motivo curto>`; só arquitetura sobe ao usuário.
+
+## Perguntas ao usuário
+
+- O usuário define **arquitetura**; o resto é decisão da sessão.
+- Minúcia de código — nome, formato, caminho, string, endereço, versão de dado, layout de
+  arquivo — nunca vira pergunta: decide pela padrão e registra no item ou no commit.
+- Arquitetura já está definida neste arquivo e no `PLANO.md`: só pergunte quando a decisão
+  contrariar o que está escrito ou abrir caminho de desenho novo.
+- O usuário revisa e corrige; decisão menor errada se corrige em commit, não em pergunta.
 
 ## Regras do projeto
 
@@ -35,7 +45,7 @@ Se o subagente devolver uma decisão de design em aberto, levar a pergunta ao us
   `--snapshot` e `--filter-output`/`--token-count`; o dossiê cru nunca entra no
   contexto.
 - Imagens DOS flat base 0 entram no REA via `tools/mz_wrap.py`; o wrapper, os
-  snapshots e o pseudocódigo ficam em `build/`/`reference/` e não são
+  snapshots e o pseudocódigo ficam em `build/` e `assets/extracted/` e não são
   publicados nem versionados.
 - Fallback manual (`objdump`/Ghidra direto) só quando o REA não cobrir o
   formato ou a pergunta.

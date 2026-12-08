@@ -2,7 +2,7 @@
 
 > Documento interno. Não contém assets, textos nem pseudocódigo do jogo
 > original. Imagens, wrappers, snapshots e pseudocódigo gerados são artefatos
-> derivados: ficam em `build/` ou `reference/` (ignorados) e nunca são
+> derivados: ficam em `build/` ou `assets/extracted/` (ignorados) e nunca são
 > publicados ou versionados.
 
 ## Quando usar
@@ -38,7 +38,7 @@ projeto continuam sendo a evidência. O REA não executa o alvo.
 
    ```bash
    python3 -I tools/mz_wrap.py \
-       --packed versions/deluxe-1992-vga/source/CARMEN.EXE \
+       --packed assets/originals/1992/CARMEN.EXE \
        --image build/deluxe-1992/CARMEN_UNPACKED.BIN \
        --out build/rea/deluxe_wrapped.exe
    ```
@@ -127,10 +127,10 @@ Use `objdump -D -b binary -m i8086` ou o Ghidra direto quando:
 Deluxe 1992, condição de `flight`: imagem `0x9A6A` → linear `0x19A6A`. O REA
 mostrou a distância Euclidiana ao quadrado, o índice `[DS:0x2108]`, os limites
 em `DS:0x1F98`/`DS:0x1F9A` (`0x3C`/`0x48`) e os buckets 0/1/2 → cues
-30/31/32. Detalhes e contagens em `reference/rea-evaluation.md` (ignorado).
+30/31/32. Detalhes e contagens em `reference/rea-evaluation.md`.
 
 ## Publicação
 
 Wrapper, snapshot, pseudocódigo, assembly e qualquer imagem descompactada são
-derivados do jogo original. Mantenha em `build/`/`reference/` e nunca publique,
+derivados do jogo original. Mantenha em `build/`/`assets/extracted/` e nunca publique,
 verse ou redistribua.

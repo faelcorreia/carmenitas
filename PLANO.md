@@ -37,9 +37,9 @@ individual fiel antes de qualquer hot swap.
 | Binário DOS | 1986 descompactado e analisado (131 funções decompiladas/renomeadas); 1990 enhanced descompactado (F1). |
 | Lógica de caso | Paridade total com o 1986 (F11): LCG16, grafo por sessão, relógio, mandado, pistas, desfechos e ranks, com vetores dourados e amostra no DOSBox. |
 | Dados de cidade | 30 `.CIT` extraídos para JSON; formato documentado. |
-| Gráficos | **Decodificados.** 92 imagens únicas (30 cidades + 62 recursos únicos de `CARMEN.DAT`; 73 registros, com aliases), formato e pipeline documentados em `reference/graphics/README.md`. |
+| Gráficos | **Decodificados.** 92 imagens únicas (30 cidades + 62 recursos únicos de `CARMEN.DAT`; 73 registros, com aliases), formato e pipeline documentados em `assets/extracted/1986/graphics/README.md`. |
 | Áudio | 1986 PC speaker decodificado (F7/F12); packs 1990 (F13a) e 1992 (F13b) opcionais decodificados e integrados; eventos 1992 sem prova documentados. |
-| Versões | 1986 (referência), 1990 enhanced (imagem e áudio analisados) e 1992 deluxe (fontes coletadas) em `versions/`. |
+| Versões | 1986 (referência), 1990 enhanced (imagem e áudio analisados) e 1992 deluxe (fontes coletadas) em `assets/originals/`. |
 | Port | Godot 4.7 jogável de ponta a ponta; telas do F5 com geometria exata (F10a–F10c; `PASS` do checker fica na F10d); saves v3; áudio 1990/1992 opcional. |
 
 Stack decidida (31/10/2026): **Godot 4.7**, GDScript com tipagem estática,
@@ -134,7 +134,7 @@ Todas opcionais, com o modo clássico sempre disponível.
 ## Referências internas
 
 - `reference/README.md` — binário, decompilação, lógica de caso.
-- `reference/graphics/README.md` — formato gráfico, RLE, paleta, blits,
+- `assets/extracted/1986/graphics/README.md` — formato gráfico, RLE, paleta, blits,
   inventário de recursos.
-- `reference/cit/README.md` — formato dos arquivos de cidade.
+- `assets/extracted/1986/cit/README.md` — formato dos arquivos de cidade.
 - `tools/decode_graphics.py` — decoder e gerador dos PNGs.

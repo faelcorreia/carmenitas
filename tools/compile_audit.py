@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "reference" / "ghidra-named" / "functions"
+SRC = ROOT / "assets" / "extracted" / "1986" / "ghidra-named" / "functions"
 OUT = ROOT / "build" / "compile-audit"
 
 SHIM = r"""

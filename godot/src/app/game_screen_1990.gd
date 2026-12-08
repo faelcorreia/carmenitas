@@ -1,0 +1,2688 @@
+extends Control
+
+## Shell jogável do Carmen Sandiego Enhanced 1990.
+##
+## Desenha a barra global, o título (recurso 2101), o sign-on no papel da arte
+## 1001 e a atribuição nas mesmas telas, usando a lógica de estados do
+## `game_flow.gd` (`TITLE`, `SIGN_ON`, `ASSIGNMENT`, `CITY`). A geometria vem de
+## `reference/1990/ui-layout.md`; o texto vem das strings ASCII do EXE
+## (`strings.json` do pack) e o cabeçalho/rank usam o `program.json` de 1986
+## enquanto o pack 1990 ainda não tem dados de programa próprios.
+##
+## A cidade desenha SEE/HIDE, Investigate, viagem (1003) e computador in-place
+## (1001/1002). O item 22 acrescentou os menus Acme (roster/Hall), o dropdown
+## Dossiers com o card 1300, o desfecho/página do próximo caso (arte 1600) e o
+## `SaveStore` com `variant = "1990"`. G2/G3/G4 seguem abertos onde falta
+## captura e estão registrados no `BACKLOG.md`.
+##
+## O 1986 (`game_screen.gd`) continua intacto; esta cena é uma entrada separada
+## até o hot swap. O teclado gráfico é uma cópia consciente do teclado de toque
+## do 1986 (mesmas teclas, geometria 1990); a dívida está registrada no item 19
+## do `BACKLOG.md`.
+
+const ResourcePack1990Script = preload("res://src/assets/resource_pack_1990.gd")
+const ResourcePackScript = preload("res://src/assets/resource_pack.gd")
+const BitmapFont1990Script = preload("res://src/core/bitmap_font_1990.gd")
+const FlowScript = preload("res://src/core/game_flow.gd")
+const SaveStoreScript = preload("res://src/core/save_store.gd")
+
+const SCREEN_SIZE: Vector2i = Vector2i(320, 200)
+const WHITE: Color = Color(0.988, 0.988, 0.988)
+const BLACK: Color = Color(0.0, 0.0, 0.0)
+const GREEN: Color = Color(0.15, 0.85, 0.25)
+const TEXT: Color = Color(0.95, 0.95, 0.9)
+const DIALOG_YELLOW: Color = Color(1.0, 1.0, 0.0)
+const DIALOG_RED: Color = Color(0.72, 0.0, 0.0)
+## Amarelo e azul das telas 1990 (255,255,85 e 0,0,170 nas capturas): rótulos
+## do computador, cidades do mapa e barra de foco.
+const UI_YELLOW: Color = Color(1.0, 1.0, 0.333)
+const UI_BLUE: Color = Color(0.0, 0.0, 0.667)
+
+enum State { TITLE, SIGN_ON, ASSIGNMENT, CITY }
+
+## Semente fixa da sessão 1990. O caso é sorteado pelo `GameFlow` com o mesmo
+## LCG do 1986; a seed fixa mantém snapshots e testes determinísticos.
+const SESSION_SEED: int = 1990
+
+## Geometria do sign-on/atribuição (`ui-layout.md` §3.3).
+const HEADER_FRAME: Rect2 = Rect2(1, 12, 146, 30)
+const HEADER_INNER: Rect2 = Rect2(4, 16, 138, 22)
+const LEFT_FRAME: Rect2 = Rect2(1, 43, 146, 156)
+const ART_RECT: Rect2 = Rect2(4, 46, 138, 149)
+const RIGHT_FRAME: Rect2 = Rect2(149, 13, 170, 155)
+const RIGHT_INNER: Rect2 = Rect2(152, 16, 162, 148)
+const HEADER_CENTER_X: float = 73.0
+## Papel medido nas capturas `probe4/05_wait.png` e `probe8/03_yesno.png`:
+## branco externo em x=15..123, corpo útil x=23..122 e perfurações em x=18..19,
+## x=22 e x=123. O texto começa em x=24 e a largura útil é 98 px (fonte
+## `narrow`, a que casa com a largura escura da captura).
+const PAPER_X: int = 15
+const PAPER_W: int = 109
+const PAPER_BOTTOM: int = 147
+const PAPER_LAST_LINE_TOP: int = 138
+const PAPER_TOP_MARGIN: int = 11
+const PAPER_TOP_MIN: int = 47
+const PAPER_MAX_LINES: int = 10
+const PAPER_TEXT_X: int = 24
+const PAPER_TEXT_WIDTH: int = 98
+const PAPER_LINE_STEP: int = 10
+const FOOTER_CENTER_X: float = 234.0
+const FOOTER_LINE1_Y: int = 178
+const FOOTER_LINE2_Y: int = 188
+const DIALOG_YES_RECT: Rect2 = Rect2(152, 174, 81, 18)
+const DIALOG_NO_RECT: Rect2 = Rect2(236, 174, 82, 18)
+
+const BUTTONS: Array[String] = ["see", "depart", "query", "crime"]
+const BUTTON_X: Array[int] = [148, 191, 234, 277]
+const BUTTON_Y: int = 168
+const BUTTON_W: int = 43
+const BUTTON_H: int = 29
+const BUTTON_LABELS: Array[String] = ["SEE", "DEPART", "", ""]
+
+## SEE/HIDE (`ui-layout.md` §3.5), medido em `probe9/03_see.png` (Paris, 3
+## destinos) e conferido na lista de 4 destinos do BMP `CARMEN10`: a moldura
+## branca de 2 px vai de `x=8` a `135`; o topo fica em `y=28` e a base em
+## `y=33+11n`; o texto começa em `y=32`, passo 11, centrado em `x=72`.
+const SEE_BOX_X: int = 8
+const SEE_BOX_W: int = 128
+const SEE_BOX_TOP: int = 28
+const SEE_LINE_FIRST_TOP: int = 32
+const SEE_LINE_STEP: int = 11
+const SEE_CENTER_X: float = 72.0
+
+## Investigar (`ui-layout.md` §3.6), medido em `probe9/03_query.png` e
+## `probe12/05_return2.png`: popup modal com moldura branca de 2 px em
+## `(69,70)-(250,177)`, interior preto `(71,72)-(248,175)`; os três ícones do
+## grupo 1200 ficam em `x=75/133/191`, com o do meio 8 px mais alto (topos
+## `y=84/76/84`); as linhas de local começam em `y=140`, passo 11, centradas em
+## `x=160`; a barra de foco branca cobre `(110,139)-(209,149)`.
+const QUERY_FRAME: Rect2 = Rect2(69, 70, 182, 108)
+const QUERY_INNER: Rect2 = Rect2(71, 72, 178, 104)
+const QUERY_ICON_X: Array[int] = [75, 133, 191]
+const QUERY_ICON_Y: Array[int] = [84, 76, 84]
+const QUERY_ICON_W: int = 54
+const QUERY_ICON_H: int = 32
+const QUERY_LINE_FIRST_TOP: int = 140
+const QUERY_LINE_STEP: int = 11
+const QUERY_CENTER_X: float = 160.0
+const QUERY_BAR: Rect2 = Rect2(110, 139, 100, 11)
+
+## Testemunha/suspeito (`ui-layout.md` §3.7), medido em `CARMEN09.png`:
+## retrato 34x54 em `(156,98)`, balão branco arredondado `(202,80)-(309,145)`,
+## texto preto em `x=208`, primeira linha em `y=84`, passo 10 e quebra ~95 px;
+## papel em `x=156`, topo `y=155` (fonte `small`, só maiúsculas). O corpo do
+## suspeito (`CARMEN12.png`) fica com a base no rodapé do painel, centrado em
+## `x=207`; o 1407 de 46x42 casa em `(184,122)`.
+const WITNESS_PORTRAIT_X: int = 156
+const WITNESS_PORTRAIT_Y: int = 98
+const WITNESS_BALLOON: Rect2 = Rect2(202, 80, 108, 66)
+const WITNESS_TEXT_X: int = 208
+const WITNESS_TEXT_FIRST_TOP: int = 84
+const WITNESS_TEXT_STEP: int = 10
+## `CARMEN09` usa a fonte `narrow` no balão: a linha "and blue flag on its"
+## mede 95 px e a captura a mantém inteira, então a quebra é 96..100; o corpo
+## do balão dá 100 px até a borda direita em x=309.
+const WITNESS_TEXT_WIDTH: int = 100
+const WITNESS_ROLE_X: int = 156
+const WITNESS_ROLE_Y: int = 155
+const CITY_PANEL_CENTER_X: float = 207.0
+const CITY_PANEL_BOTTOM: int = 163
+
+## Viagem (ui-layout §3.9), medido em `probe9/03_depart.png` (3 destinos) e
+## confirmado no BMP `CARMEN10` (4 destinos). A caixa da lista tem moldura
+## branca de 2 px em `x=8..135`, topo `y=28` e base `y=33+11n`; a barra de foco
+## é branca em `(11,31+11i)-(132,41+11i)`, o texto (fonte `body`) começa em
+## `y=32+11i`, centrado em `x=72`. O mapa é o recurso 1003 em
+## `(10,85)-(309,191)` dentro da moldura `(8,83)-(311,193)`.
+const TRAVEL_BOX_X: int = 8
+const TRAVEL_BOX_W: int = 128
+const TRAVEL_BOX_TOP: int = 28
+const TRAVEL_BAR_X: int = 11
+const TRAVEL_BAR_W: int = 122
+const TRAVEL_FIRST_BAR_TOP: int = 31
+const TRAVEL_LINE_STEP: int = 11
+const TRAVEL_TEXT_FIRST_TOP: int = 32
+const TRAVEL_CENTER_X: float = 72.0
+const TRAVEL_MAP_FRAME: Rect2 = Rect2(8, 83, 304, 111)
+const TRAVEL_MAP_IMAGE: Rect2 = Rect2(10, 85, 300, 107)
+const TRAVEL_MAP_CENTER: Vector2 = Vector2(10, 85)
+## Rótulo do mapa: marcador 4x4 em `(x-2,y-2)` do ponto e texto na fonte
+## `small` em `(x+4,y-3)`; quando o texto passaria da borda direita, o original
+## o desenha à esquerda do marcador (`x-3-largura`), como em Port Moresby.
+const TRAVEL_MARKER_HALF: int = 2
+const TRAVEL_LABEL_DX: int = 4
+const TRAVEL_LABEL_DY: int = -3
+const TRAVEL_LABEL_FLIP_GAP: int = 3
+const TRAVEL_MAP_WIDTH: int = 300
+
+## Computador de mandados (ui-layout §3.8), medido em `probe14/08_computer.png`
+## (SEX focado) e `probe14/10_warrant.png` (HAIR focado com "brown"): arte 1001
+## em `(4,46)`, 1002 em `(152,16)`, READY. em `(24,128)` na fonte `narrow`;
+## formulário no monitor com rótulos em `x=174`, cap-top `24+11i` (SEX..VEHICLE),
+## COMPUTE em `90` (a linha 6 fica vazia, como no decompilado), valor em
+## `x=228`, tudo na fonte `body`. A barra de foco cobre `(170,23+11i)-(295,33+11i)`
+## e, em COMPUTE, `(170,89)-(295,99)`.
+const MONITOR_ART: Rect2 = Rect2(152, 16, 162, 148)
+const WARRANT_LABEL_X: int = 174
+const WARRANT_VALUE_X: int = 228
+const WARRANT_FIRST_TOP: int = 24
+const WARRANT_ROW_STEP: int = 11
+const WARRANT_COMPUTE_TOP: int = 90
+const WARRANT_BAR_X: int = 170
+const WARRANT_BAR_W: int = 126
+const WARRANT_BAR_FIRST_TOP: int = 23
+const WARRANT_BAR_COMPUTE_TOP: int = 89
+const READY_TEXT_X: int = 24
+## Papel da impressora: branco de `x=16..129` na parte alta (`y=117..136`) e
+## `x=23..122` na parte baixa, que já vem da arte 1001. Guias pretas contínuas
+## em `x=22` e `x=123`; perfurações `x=18..19` e `x=126..127` em `y=paper_top+2`
+## a cada 5 px (captura `probe14/08_computer`). A última linha fica em `y=128`;
+## o papel cresce para cima como no sign-on quando o resultado ocupa mais
+## linhas.
+const PRINTER_PAPER_X: int = 16
+const PRINTER_PAPER_W: int = 114
+const PRINTER_PAPER_BOTTOM: int = 137
+const PRINTER_LAST_LINE_TOP: int = 128
+const PRINTER_LINE_STEP: int = 10
+const PRINTER_MAX_LINES: int = 8
+
+const MENU_LABELS: Array[String] = ["Game", "Options", "Acme", "Dossiers"]
+const MENU_X: Array[int] = [5, 41, 91, 127]
+const MENU_IDS: Array[String] = ["game", "options", "acme", "dossiers"]
+## Os 10 vilões do dropdown `Dossiers`, na ordem da captura
+## `probe14/06_menu_d` (que casa com `program.json.suspects`). O shell não
+## desenha acelerador neles: no EXE as entradas não têm a marca `\t`/`/`.
+const DOSSIER_NAMES: Array[String] = [
+	"Carmen Sandiego",
+	"Merey LaRoc",
+	"Dazzle Annie",
+	"Lady Agatha",
+	"Len Bulk",
+	"Scar Graynolt",
+	"Nick Brunch",
+	"Fast Eddie B",
+	"Ihor Ihorovich",
+	"Katherine Drib",
+]
+const MENU_ITEMS: Dictionary = {
+	"game": ["About Carmen...", "New", "Save", "Quit"],
+	"options": ["Sound", "Joystick"],
+	"acme": ["Detective Roster", "Hall of Fame"],
+	"dossiers": DOSSIER_NAMES,
+}
+## Dropdowns medidos nas capturas: moldura preta de 1 px; o interior branco é
+## deslocado 1 px. Item de 11 px, texto com o topo do glifo 1 px abaixo do topo
+## da linha; o item focado inverte (fundo preto, texto branco, acelerador ciano)
+## e o não focado tem acelerador vermelho sublinhado. Game/Options usam o mesmo
+## desenho; a largura foi corrigida pelas capturas `probe14/06_menu_{g,o}`.
+const MENU_RECTS: Dictionary = {
+	"game": Rect2(4, 11, 119, 46),
+	"options": Rect2(40, 11, 64, 24),
+	"acme": Rect2(90, 11, 115, 24),
+	"dossiers": Rect2(126, 11, 113, 112),
+}
+const MENU_ITEM_STEP: int = 11
+const MENU_TEXT_INSET: int = 10
+
+## Roster (ui-layout.md §3.10), medido em `probe14/05_hall.png` (o arquivo tem
+## o roster, apesar do nome): moldura preta de 1 px `(9,27)-(310,184)`, interior
+## branco `(10,28)-(309,183)`, barra de título azul `(11,29)-(308,37)`, colunas
+## em `y=42`, lista com o primeiro topo em `y=53` e passo 11, barra de seleção
+## preta `(14,51)-(289,62)`. A scrollbar ocupa `x=290..304`, de `y=51` a `162`
+## (polegar cinza em `y=66..154`). Os botões têm moldura preta 1 px em
+## `(110,167)-(205,179)` e `(210,167)-(305,179)`, fundo amarelo; o rótulo é
+## preto e o nome da tecla ("CTRL-D"/"ESC") é amarelo com contorno preto.
+const ROSTER_FRAME: Rect2 = Rect2(9, 27, 302, 158)
+const ROSTER_INNER: Rect2 = Rect2(10, 28, 300, 156)
+const ROSTER_TITLE_BAR: Rect2 = Rect2(11, 29, 298, 9)
+const ROSTER_TITLE_CENTER_X: float = 159.5
+const ROSTER_TITLE_TOP: int = 29
+const ROSTER_SEPARATOR_Y: int = 39
+const ROSTER_HEADER_TOP: int = 42
+const ROSTER_NAME_CENTER_X: float = 87.0
+const ROSTER_RANK_CENTER_X: float = 204.0
+const ROSTER_CASES_CENTER_X: float = 270.0
+const ROSTER_LIST_FIRST_TOP: int = 53
+const ROSTER_ROW_STEP: int = 11
+const ROSTER_MAX_ROWS: int = 10
+const ROSTER_SELECTION: Rect2 = Rect2(14, 51, 276, 12)
+const ROSTER_NAME_X: int = 14
+const ROSTER_RANK_RIGHT_X: int = 219
+const ROSTER_CASES_RIGHT_X: int = 272
+const ROSTER_SCROLL_TRACK: Rect2 = Rect2(290, 51, 15, 111)
+const ROSTER_SCROLL_THUMB: Rect2 = Rect2(290, 66, 15, 89)
+const ROSTER_DELETE_RECT: Rect2 = Rect2(110, 167, 96, 13)
+const ROSTER_CANCEL_RECT: Rect2 = Rect2(210, 167, 96, 13)
+const ROSTER_BUTTON_LABEL_TOP: int = 169
+const ROSTER_DELETE_LABEL: String = "Delete"
+const ROSTER_DELETE_KEY: String = "CTRL-D"
+const ROSTER_CANCEL_LABEL: String = "Cancel"
+const ROSTER_CANCEL_KEY: String = "ESC"
+const ROSTER_BUTTON_KEY_GAP: int = 3
+
+## Hall (`ui-layout.md` §3.11). Sem captura no 1990: a moldura 3001 (258x150)
+## é centrada em `(31,25)`, como medido no recurso; os nomes seguem o modelo de
+## duas colunas do 1986 e a mensagem de vazio vem do EXE. A geometria fina é
+## `[unk]` (G2) e está registrada no BACKLOG.
+const HALL_FRAME: Rect2 = Rect2(31, 25, 258, 150)
+## Área azul entre as colunas do 3001: local x=40/118, topo local y=48
+## (absoluto `71/149` e `73`). Duas colunas como no 1986.
+const HALL_LEFT_X: int = 71
+const HALL_RIGHT_X: int = 149
+const HALL_ROW_FIRST_TOP: int = 73
+const HALL_ROW_STEP: int = 11
+const HALL_EMPTY_CENTER_X: float = 160.0
+const HALL_EMPTY_TOP: int = 95
+
+## Dossiê (`ui-layout.md` §3.12). O dropdown é `[live]`; o card não foi
+## capturado (G4), então usa a mesma moldura modal do roster e uma coluna de
+## atributos do programa 1986 como ponte documentada. O retrato é 1301..1310.
+const DOSSIER_FRAME: Rect2 = ROSTER_FRAME
+const DOSSIER_INNER: Rect2 = ROSTER_INNER
+const DOSSIER_TITLE_BAR: Rect2 = ROSTER_TITLE_BAR
+const DOSSIER_PORTRAIT: Rect2 = Rect2(20, 50, 64, 76)
+const DOSSIER_FIELD_X: int = 96
+const DOSSIER_VALUE_X: int = 160
+const DOSSIER_FIELD_TOP: int = 54
+const DOSSIER_FIELD_STEP: int = 11
+const DOSSIER_PORTRAIT_FIRST_ID: int = 1301
+
+## Desfecho (`ui-layout.md` §3.13, G3 aberto). Sem captura 1990: página cheia
+## preta, arte 1630 (JAIL, 124x121) à esquerda quando há prisão e texto no
+## painel direito; a posição exata é `[unk]`. O texto vem das páginas do fluxo,
+## uma por tecla, e a pergunta do próximo caso fica na mesma página.
+const OUTCOME_ART: Rect2 = Rect2(8, 16, 124, 121)
+const OUTCOME_TEXT_X: int = 140
+const OUTCOME_TEXT_TOP: int = 20
+const OUTCOME_TEXT_WIDTH: int = 172
+const OUTCOME_NEXT_TEXT_X: int = 16
+const OUTCOME_NEXT_TEXT_WIDTH: int = 288
+const OUTCOME_FOOTER_TOP: int = 178
+
+## Teclado gráfico de toque: mesmas linhas do 1986, com a geometria do rodapé
+## 1990 (a primeira linha começa em y=148, logo abaixo da linha de entrada).
+const TOUCH_ROWS: Array = [
+	"ABCDEFGHIJ",
+	"KLMNOPQRST",
+	"UVWXYZ",
+]
+
+var state: int = State.TITLE
+var menu_open: String = ""
+## Foco do dropdown (índice do item). Separado do foco dos 4 botões da cidade
+## (`focus_index`), que continua começando em `?` (índice 2) como no item 20.
+var menu_index: int = -1
+var focus_index: int = 2
+var last_action: StringName = &""
+var city_id: int = 100
+var flow: FlowScript = null
+var saves: SaveStoreScript = null
+var sign_on_dialog: String = ""
+
+## Estado da tela da cidade. `_city_panel` é o conteúdo do painel direito
+## (`""` = descrição, `witness`, `suspect`); `_map_result_kind` guarda o
+## `kind` devolvido por `flow.map_confirm()` para o desenho da testemunha ou do
+## suspeito. O desfecho usa o `flow.screen` (`OUTCOME`/`NEXT_CASE`).
+var _city_panel: String = ""
+var _map_result_kind: String = ""
+## Dossiê aberto pelo dropdown: o `GameFlow` é o dono dos nomes/atributos; o
+## shell guarda só o índice selecionado. `_dossier_open` sobrevive ao menu.
+var _dossier_open: bool = false
+var _dossier_index: int = 0
+
+var _pack: ResourcePack1990Script = null
+var _title_texture: Texture2D = null
+var _city_texture: Texture2D = null
+var _desk_texture: Texture2D = null
+var _monitor_texture: Texture2D = null
+var _map_texture: Texture2D = null
+var _hall_texture: Texture2D = null
+var _jail_texture: Texture2D = null
+var _computer_strings: Dictionary = {}
+var _city_name: String = ""
+var _city_description: String = ""
+var _font: Font = null
+var _body_font: BitmapFont1990Script = null
+var _small_font: BitmapFont1990Script = null
+var _narrow_font: BitmapFont1990Script = null
+var _strings: Dictionary = {}
+var _paper_lines: Array = []
+var _assignment_appended: int = 0
+var _touch_mode: bool = false
+
+
+## `load_profile` separa o app do runner: o app carrega roster/Hall persistidos
+## do variant 1990; os testes de UI passam `false` e mantêm o caso determinístico.
+func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
+	_pack = pack
+	menu_open = ""
+	menu_index = -1
+	focus_index = 2
+	last_action = &""
+	sign_on_dialog = ""
+	_touch_mode = false
+	_dossier_open = false
+	_dossier_index = 0
+	_font = ThemeDB.fallback_font
+	if pack.has_fonts():
+		_body_font = _load_font(pack, "body")
+		_small_font = _load_font(pack, "small")
+		_narrow_font = _load_font(pack, "narrow")
+	_title_texture = pack.load_resource_texture(2101)
+	_desk_texture = pack.load_resource_texture(1001)
+	_monitor_texture = pack.load_resource_texture(1002)
+	_map_texture = pack.load_resource_texture(1003)
+	_hall_texture = pack.load_resource_texture(3001)
+	_jail_texture = pack.load_resource_texture(1630)
+	if pack.has_strings():
+		_strings = pack.get_strings()
+	if pack.has_computer_strings():
+		_computer_strings = pack.get_computer_strings()
+	if not _start_flow():
+		push_warning("1990: program.json de 1986 ausente ou inválido; sem sign-on")
+	else:
+		_attach_saves(load_profile)
+		_load_city(city_id)
+	queue_redraw()
+	return _title_texture != null
+
+
+## Saves 1990: mesmo esquema do 1986, arquivos `carmen-1990-*` no mesmo root.
+## O perfil salvo é roster + Hall; o caso é gravado/retomado pelos mesmos
+## `_autosave_case`/`restore_saved_case` do fluxo.
+func _attach_saves(load_profile: bool) -> void:
+	if flow == null:
+		return
+	saves = SaveStoreScript.new(SaveStoreScript.default_root(), "1990")
+	flow.attach_save_store(saves)
+	if load_profile:
+		flow.load_saved_profile()
+
+
+func _load_font(pack: ResourcePack1990Script, name: String) -> BitmapFont1990Script:
+	var data: Dictionary = pack.find_font(name)
+	if data.is_empty():
+		return null
+	var font: BitmapFont1990Script = BitmapFont1990Script.new()
+	font.load_font(data)
+	font.build_atlas()
+	return font
+
+
+# -- fluxo -----------------------------------------------------------------
+
+func _start_flow() -> bool:
+	var source: Dictionary = _load_program_source()
+	if source.is_empty():
+		return false
+	var program_data: Dictionary = _build_program_data(source)
+	var cities: Array = []
+	for city_value: Variant in _pack.get_cities():
+		if typeof(city_value) != TYPE_DICTIONARY:
+			continue
+		var city: Dictionary = city_value as Dictionary
+		var id: int = int(city.get("id", -1))
+		if id < 0:
+			continue
+		cities.append({"stem": str(id), "name": str(city.get("name", str(id)))})
+	flow = FlowScript.new()
+	flow.configure(program_data)
+	flow.set_case_data(build_city_case_data(_pack))
+	if not flow.start(SESSION_SEED, cities):
+		flow = null
+		return false
+	state = flow.state
+	_touch_mode = false
+	sign_on_dialog = ""
+	_city_panel = ""
+	_map_result_kind = ""
+	if flow.city_stem.is_valid_int():
+		city_id = int(flow.city_stem)
+	return true
+
+
+## Monta o mapa de cidades no formato do `CaseEngine` 1986 a partir do pack
+## 1990. Fica estático para o runner conferir as 30 cidades sem passar pela
+## cena; o caminho 1986 (`game_screen.gd`) continua lendo os JSON `.CIT`.
+static func build_city_case_data(pack: ResourcePack1990Script) -> Dictionary:
+	var result: Dictionary = {}
+	if pack == null:
+		return result
+	for city_value: Variant in pack.get_cities():
+		if typeof(city_value) != TYPE_DICTIONARY:
+			continue
+		var city: Dictionary = city_value as Dictionary
+		var id: int = int(city.get("id", -1))
+		if id < 0:
+			continue
+		result[str(id)] = ResourcePack1990Script.case_city_data(city)
+	return result
+
+
+## O pack 1990 ainda não tem dados de programa próprios. Usa o `program.json`
+## 1986 (ranks, suspeitos, nomes de dia, strings de suporte) e troca somente os
+## textos do sign-on/atribuição pelas strings originais do EXE 1990.
+func _load_program_source() -> Dictionary:
+	var path: String = ResourcePackScript.DEFAULT_PACK_PATH.path_join(
+		ResourcePackScript.PROGRAM_DATA_PATH
+	)
+	if not FileAccess.file_exists(path):
+		return {}
+	var text: String = FileAccess.get_file_as_string(path)
+	if text.is_empty():
+		return {}
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {}
+	return parsed as Dictionary
+
+
+func _build_program_data(source: Dictionary) -> Dictionary:
+	var data: Dictionary = source.duplicate(true)
+	var strings_value: Variant = data.get("strings", {})
+	var strings: Dictionary = {}
+	if typeof(strings_value) == TYPE_DICTIONARY:
+		strings = (strings_value as Dictionary).duplicate(true)
+	var overrides: Dictionary = _flow_string_overrides()
+	for key_value: Variant in overrides.keys():
+		var key: String = str(key_value)
+		strings[key] = str(overrides.get(key, ""))
+	data["strings"] = strings
+	return extend_program_1990(
+		data,
+		_pack.get_locations(),
+		_pack.get_clue_strings(),
+		_pack.get_computer_strings()
+	)
+
+
+## Ponte 1990 (itens 20/22) sobre os dados de programa 1986: os nomes de local
+## vêm do pack, as três formas de pronome do 1986 ganham a 4.ª (objeto, `@3`)
+## e as tabelas da testemunha (papéis, prefixos, respostas genéricas, fala da
+## cidade do suspeito e atributos) vêm do `clue_strings.json` 1990. O arquivo
+## `data/program.json` de 1986 não é tocado e o caminho 1986 não chama esta
+## função. `attribute_thresholds` continua o de 1986 (a tabela 1990 de
+## probabilidades não foi extraída; ver BACKLOG).
+static func extend_program_1990(
+	data: Dictionary,
+	locations: Array,
+	clue_strings: Dictionary = {},
+	computer_strings: Dictionary = {}
+) -> Dictionary:
+	if not computer_strings.is_empty():
+		_apply_computer_strings(data, computer_strings)
+	var clue_tables_value: Variant = data.get("clue_tables", {})
+	if typeof(clue_tables_value) != TYPE_DICTIONARY:
+		return data
+	var clue_tables: Dictionary = (clue_tables_value as Dictionary).duplicate(true)
+	clue_tables["locations"] = locations.duplicate()
+	clue_tables["pronouns"] = {
+		"male": ["He", "he", "his", "him"],
+		"female": ["She", "she", "her", "her"],
+	}
+	if not clue_strings.is_empty():
+		for key: String in [
+			"roles",
+			"at_previous_city",
+			"at_suspect_city",
+			"generic",
+			"attribute_phrases",
+		]:
+			if clue_strings.has(key):
+				clue_tables[key] = _convert_clue_value(clue_strings.get(key))
+		data["clue_style"] = "1990"
+	data["clue_tables"] = clue_tables
+	return data
+
+
+## Rótulos e mensagens do computador de mandados 1990 no formato que o
+## `GameFlow` consome. O 1986 mantém AUTO e as mensagens próprias; este caminho
+## só roda quando o pack 1990 traz `computer_strings.json`. As três mensagens
+## são montadas com os separadores que o fluxo acrescenta, para o papel da
+## impressora receber os parágrafos do original:
+## resultado 1 = eliminação + "No warrant has been issued."; 2 = o modelo com
+## o nome duas vezes; 3 = "Wait..." + "Suspects:" + nomes.
+static func _apply_computer_strings(data: Dictionary, strings: Dictionary) -> void:
+	var labels: Array = []
+	for key: String in ["sex", "hobby", "hair", "feature", "vehicle"]:
+		var label: String = str(strings.get(key, "")).strip_edges()
+		if not label.is_empty():
+			labels.append(label)
+	if labels.size() == 5:
+		data["warrant_labels"] = labels
+	# As mensagens vivem em `data.strings`, que é o dicionário que o
+	# `GameFlow._string()` lê no `configure`; o resto do programa 1986 fica
+	# intacto.
+	var target_value: Variant = data.get("strings", {})
+	var target: Dictionary = {}
+	if typeof(target_value) == TYPE_DICTIONARY:
+		target = (target_value as Dictionary).duplicate(true)
+	var eliminated: String = str(strings.get("eliminated", "")).strip_edges()
+	var no_warrant: String = str(strings.get("no_warrant", "")).strip_edges()
+	if not eliminated.is_empty() and not no_warrant.is_empty():
+		target["warrant_eliminated"] = eliminated + "\r\r" + no_warrant + "\r"
+	var wait: String = str(strings.get("wait", "")).strip_edges()
+	if not wait.is_empty():
+		target["warrant_wait"] = wait + "\r"
+	var suspects: String = str(strings.get("suspects", "")).strip_edges()
+	if not suspects.is_empty():
+		target["warrant_suspects"] = suspects
+	var one_template: String = str(strings.get("suspect_one", "")).strip_edges()
+	if not one_template.is_empty():
+		target["warrant_one_template"] = one_template + "\r"
+	var issued: String = str(strings.get("issued", "")).strip_edges()
+	if not issued.is_empty():
+		target["warrant_issued"] = issued
+	data["strings"] = target
+	data["warrant_style"] = "1990"
+
+
+## Converte os tokens 1990 (`0x80..0x83`) em `@0..@3` em qualquer nível das
+## tabelas de pista. Papéis, prefixos e respostas não têm tokens; os atributos
+## têm (`\x80had\x82driver along` → `@0 had @2 driver along`).
+static func _convert_clue_value(value: Variant) -> Variant:
+	if typeof(value) == TYPE_ARRAY:
+		var result: Array = []
+		for item: Variant in value as Array:
+			result.append(_convert_clue_value(item))
+		return result
+	if typeof(value) == TYPE_STRING:
+		return ResourcePack1990Script.convert_clue_tokens(str(value))
+	return value
+
+
+## Monta as chaves que `GameFlow._build_pages()` espera a partir dos templates
+## 1990, sem texto literal novo: cada pedaço sai de um `%s`/`%Fs` da string
+## original. O fluxo 1986 não lê este dicionário.
+func _flow_string_overrides() -> Dictionary:
+	var result: Dictionary = {}
+
+	var identified: String = _string("sign_on_identified")
+	var identified_parts: PackedStringArray = identified.split("%s")
+	result["sign_on_identified"] = str(identified_parts[0])
+	result["sign_on_period"] = (
+		str(identified_parts[1]) if identified_parts.size() > 1 else "."
+	) + "\r\r"
+	result["sign_on_rank"] = _string("sign_on_rank").get_slice("%Fs", 0)
+
+	var stolen_prefix: String = _string("assignment_treasure_stolen").get_slice("%s", 0)
+	result["assignment_flash"] = (
+		_string("assignment_flash") + "\r\r" + stolen_prefix
+	)
+	result["assignment_treasure"] = (
+		"\r" + _string("assignment_treasure").get_slice("%s", 0)
+	)
+
+	var suspect_template: String = _string("assignment_suspect_template")
+	result["assignment_male"] = (
+		suspect_template.replace("%s", _string("assignment_suspect_male")) + "\r"
+	)
+	result["assignment_female"] = (
+		suspect_template.replace("%s", _string("assignment_suspect_female")) + "\r"
+	)
+
+	var track: String = _string("assignment_track")
+	var track_parts: PackedStringArray = track.split("%s")
+	result["assignment_header"] = (
+		"\r" + _string("assignment_header") + "\r"
+		+ (str(track_parts[0]) if track_parts.size() > 0 else "")
+	)
+	if track_parts.size() >= 4:
+		result["assignment_his"] = (
+			track_parts[1] + _string("pronoun_his") + track_parts[2]
+			+ _string("pronoun_him") + track_parts[3] + "\r"
+		)
+		result["assignment_her"] = (
+			track_parts[1] + _string("pronoun_her_possessive") + track_parts[2]
+			+ _string("pronoun_her_objective") + track_parts[3] + "\r"
+		)
+	else:
+		result["assignment_his"] = ""
+		result["assignment_her"] = ""
+
+	result["assignment_deadline"] = (
+		"\r" + _string("assignment_deadline") + "\r\r"
+		+ _string("assignment_good_luck").get_slice("%Fs", 0)
+	)
+	result["assignment_space"] = " "
+	return result
+
+
+func get_state() -> int:
+	return state
+
+
+func get_last_action() -> StringName:
+	return last_action
+
+
+func get_city_id() -> int:
+	return city_id
+
+
+func get_focus_index() -> int:
+	return focus_index
+
+
+func get_menu_open() -> String:
+	return menu_open
+
+
+func get_menu_index() -> int:
+	return menu_index
+
+
+func get_saves() -> SaveStoreScript:
+	return saves
+
+
+func is_dossier_open() -> bool:
+	return _dossier_open
+
+
+func get_dossier_index() -> int:
+	return _dossier_index
+
+
+func get_dossier_name() -> String:
+	if flow == null or not _dossier_open:
+		return ""
+	return str(flow.get_suspect_record(_dossier_index).get("name", ""))
+
+
+## Retrato do vilão: grupo 1300 (64x76), 1301..1310 na ordem do dropdown.
+func get_dossier_portrait_id() -> int:
+	if not _dossier_open:
+		return 0
+	return DOSSIER_PORTRAIT_FIRST_ID + _dossier_index
+
+
+func get_flow() -> FlowScript:
+	return flow
+
+
+func get_sign_on_dialog() -> String:
+	return sign_on_dialog
+
+
+func get_paper_line_count() -> int:
+	return _paper_lines.size()
+
+
+## SEE/HIDE ativo (o dono é o `GameFlow.connections_visible`).
+func get_connections_visible() -> bool:
+	return flow != null and flow.connections_visible
+
+
+## Painel direito atual da cidade: `""`, `witness` ou `suspect`.
+func get_city_panel() -> String:
+	return _city_panel
+
+
+## `kind` devolvido pela última investigação (`suspicious`, `henchman`,
+## `suspect_fled`, ...), para testes e para o desfecho futuro.
+func get_map_result_kind() -> String:
+	return _map_result_kind
+
+
+## Subestado da cidade: `travel`, `warrant` ou `""` (hub normal). O dono é o
+## `GameFlow.screen`; o shell só desenha o overlay correspondente.
+func get_city_overlay() -> String:
+	if flow == null or state != State.CITY:
+		return ""
+	var name: String = flow.get_screen_name()
+	if name == "travel" or name == "warrant":
+		return name
+	return ""
+
+
+## `READY.` e as linhas do resultado no papel da impressora. O `GameFlow` é o
+## dono da mensagem (`warrant_message`); aqui só se acrescenta o READY. e se
+## quebram as linhas na largura do papel.
+func get_warrant_transcript_lines() -> Array:
+	var lines: Array = []
+	if _computer_strings.has("ready"):
+		lines.append(str(_computer_strings.get("ready", "")))
+	if flow == null or flow.warrant_message.is_empty():
+		return lines
+	for raw: String in flow.warrant_message.split("\r", true):
+		var wrapped: PackedStringArray = _wrap_printer_line(raw)
+		for line: String in wrapped:
+			lines.append(line)
+	while lines.size() > 1 and str(lines[lines.size() - 1]).is_empty():
+		lines.pop_back()
+	return lines
+
+
+func get_computer_string(key: String) -> String:
+	return str(_computer_strings.get(key, ""))
+
+
+## Cap-top de uma linha do formulário (0..4 = SEX..VEHICLE, 5 = COMPUTE). A
+## linha 6 do widget do original fica vazia; por isso COMPUTE está em 90 e não
+## em 79 (probe14/09_down_4: barra em 89..99).
+static func warrant_row_top(index: int) -> int:
+	if index >= 5:
+		return WARRANT_COMPUTE_TOP
+	return WARRANT_FIRST_TOP + index * WARRANT_ROW_STEP
+
+
+## Barra de foco de uma linha: branca, 126x11, um pixel acima do cap-top
+## (`23+11i` nas linhas 0..4 e `89` em COMPUTE).
+static func warrant_bar_rect(index: int) -> Rect2:
+	var top: int = WARRANT_BAR_COMPUTE_TOP
+	if index < 5:
+		top = WARRANT_BAR_FIRST_TOP + index * WARRANT_ROW_STEP
+	return Rect2(WARRANT_BAR_X, float(top), WARRANT_BAR_W, 11)
+
+
+## Marcador de cidade no mapa (coordenadas locais do 1003): quadrado 4x4 com
+## borda preta e miolo 2x2 branco/amarelo, canto em `(x-2,y-2)` do ponto.
+static func map_marker_rect(point: Vector2i) -> Rect2:
+	return Rect2(
+		float(point.x - TRAVEL_MARKER_HALF),
+		float(point.y - TRAVEL_MARKER_HALF),
+		4,
+		4
+	)
+
+
+## Barra de foco de um destino: branca `(11,31+11i)-(132,41+11i)`.
+static func travel_bar_rect(index: int) -> Rect2:
+	return Rect2(
+		TRAVEL_BAR_X,
+		TRAVEL_FIRST_BAR_TOP + index * TRAVEL_LINE_STEP,
+		TRAVEL_BAR_W,
+		TRAVEL_LINE_STEP
+	)
+
+
+## Moldura da lista de destinos: `(8,28)` com altura `6+11n` (`n=3` termina em
+## 66 e `n=4` em 77, como nas capturas e no BMP `CARMEN10`).
+static func travel_box_rect(count: int) -> Rect2:
+	return Rect2(
+		TRAVEL_BOX_X,
+		TRAVEL_BOX_TOP,
+		TRAVEL_BOX_W,
+		6 + TRAVEL_LINE_STEP * maxi(count, 0)
+	)
+
+
+## Interior preto da lista: 2 px de moldura, altura `2+11n`.
+static func travel_interior_rect(count: int) -> Rect2:
+	return Rect2(
+		TRAVEL_BOX_X + 2,
+		TRAVEL_BOX_TOP + 2,
+		TRAVEL_BOX_W - 4,
+		2 + TRAVEL_LINE_STEP * maxi(count, 0)
+	)
+
+
+## Origem do rótulo (fonte `small`, coordenadas locais do mapa). O padrão é
+## `(x+4,y-3)`; se o texto passar da borda direita, vai para a esquerda do
+## marcador em `x-3-largura`, como Port Moresby na captura.
+static func map_label_origin(point: Vector2i, text_width: int) -> Vector2i:
+	var x: int = point.x + TRAVEL_LABEL_DX
+	if x + text_width > TRAVEL_MAP_WIDTH - 1:
+		x = point.x - TRAVEL_LABEL_FLIP_GAP - text_width
+	return Vector2i(x, point.y + TRAVEL_LABEL_DY)
+
+
+## Rótulo do botão na posição `index`; o primeiro vira HIDE com o SEE aberto.
+func get_button_label(index: int) -> String:
+	if index == 0 and get_connections_visible():
+		return "HIDE"
+	if index < 0 or index >= BUTTON_LABELS.size():
+		return ""
+	return BUTTON_LABELS[index]
+
+
+# -- entrada ---------------------------------------------------------------
+
+func handle_key(event: InputEventKey) -> void:
+	var key: int = int(event.keycode)
+	if key == KEY_NONE:
+		key = int(event.physical_keycode)
+	if event.alt_pressed:
+		if key == KEY_G:
+			_open_menu("game")
+			return
+		if key == KEY_O:
+			_open_menu("options")
+			return
+		if key == KEY_A:
+			_open_menu("acme")
+			return
+		if key == KEY_D:
+			_open_menu("dossiers")
+			return
+	if menu_open != "":
+		if key == KEY_ESCAPE:
+			menu_open = ""
+			menu_index = -1
+			queue_redraw()
+			return
+		var items: Array = _menu_items(menu_open)
+		var count: int = maxi(1, items.size())
+		if key == KEY_DOWN:
+			menu_index = 0 if menu_index < 0 else (menu_index + 1) % count
+			queue_redraw()
+			return
+		if key == KEY_UP:
+			menu_index = count - 1 if menu_index < 0 else (menu_index - 1 + count) % count
+			queue_redraw()
+			return
+		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
+			_choose_menu_item(menu_index)
+			return
+		return
+	# Roster/Hall são modais que esperam qualquer tecla (0x28A8 no 1986); o
+	# 1990 não tem captura de navegação interna, então qualquer tecla fecha.
+	if state == State.CITY and flow != null:
+		if flow.roster_open:
+			_close_roster()
+			return
+		if flow.hall_of_fame_open:
+			_close_hall()
+			return
+		if _dossier_open:
+			if key == KEY_ESCAPE:
+				_close_dossier()
+			return
+	match state:
+		State.TITLE:
+			_start_sign_on()
+		State.SIGN_ON:
+			_handle_sign_on_key(event, key)
+		State.ASSIGNMENT:
+			_advance_assignment()
+		State.CITY:
+			_handle_city_key(key)
+
+
+func _handle_sign_on_key(event: InputEventKey, key: int) -> void:
+	if flow == null:
+		return
+	if flow.sign_on_waiting_key:
+		flow.dismiss_sign_on_notice()
+		queue_redraw()
+		return
+	if sign_on_dialog != "":
+		if key == KEY_ENTER or key == KEY_KP_ENTER:
+			_answer_new_here(true)
+			return
+		if key == KEY_BACKSPACE:
+			flow.backspace_name()
+			queue_redraw()
+			return
+		_type_sign_on_character(event, key)
+		return
+	if key == KEY_BACKSPACE:
+		flow.backspace_name()
+		queue_redraw()
+		return
+	if key == KEY_ENTER or key == KEY_KP_ENTER:
+		_submit_sign_on()
+		return
+	_type_sign_on_character(event, key)
+
+
+func _type_sign_on_character(event: InputEventKey, key: int) -> void:
+	if flow == null:
+		return
+	if event.unicode > 0:
+		if flow.type_character(String.chr(int(event.unicode))):
+			queue_redraw()
+		return
+	if key >= KEY_A and key <= KEY_Z:
+		flow.type_character(String.chr(key))
+	elif key >= KEY_0 and key <= KEY_9:
+		flow.type_character(String.chr(key))
+	elif key == KEY_SPACE:
+		flow.type_character(" ")
+	queue_redraw()
+
+
+func _handle_city_key(key: int) -> void:
+	if flow != null:
+		if flow.screen == FlowScript.Screen.OUTCOME:
+			_advance_outcome()
+			return
+		if flow.screen == FlowScript.Screen.NEXT_CASE:
+			_handle_next_case_key(key)
+			return
+	# Viagem: Up/Down percorre os destinos, Return confirma, Esc volta à
+	# cidade (§3.9). O foco inicial é o primeiro destino.
+	if get_city_overlay() == "travel":
+		if key == KEY_ESCAPE:
+			_close_city_overlay(&"travel_close")
+			return
+		if key == KEY_UP:
+			flow.travel_move(-1)
+			queue_redraw()
+			return
+		if key == KEY_DOWN:
+			flow.travel_move(1)
+			queue_redraw()
+			return
+		if key == KEY_ENTER or key == KEY_KP_ENTER:
+			_confirm_travel()
+		return
+	# Computador: Up/Down percorre as 6 linhas; Return troca o valor de um
+	# atributo (probe14: HAIR vira "brown") ou executa COMPUTE; Esc volta.
+	# Left/Right não foram provados no formulário 1990 (G7) e não existem aqui.
+	if get_city_overlay() == "warrant":
+		if key == KEY_ESCAPE:
+			_close_city_overlay(&"warrant_close")
+			return
+		if key == KEY_UP:
+			flow.warrant_move(-1)
+			queue_redraw()
+			return
+		if key == KEY_DOWN:
+			flow.warrant_move(1)
+			queue_redraw()
+			return
+		if key == KEY_ENTER or key == KEY_KP_ENTER:
+			_confirm_warrant()
+		return
+	# Investigate é modal: Esc fecha, Return confirma a linha focada. As setas
+	# não foram provadas no popup 1990 (G7); o foco muda por clique/toque.
+	if _query_open():
+		if key == KEY_ESCAPE:
+			_close_query()
+			return
+		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
+			_confirm_map(flow.map_index)
+			return
+		return
+	# Testemunha/suspeito: qualquer tecla volta ao painel normal (estado da
+	# tabela de `ui-layout.md` §2.2).
+	if _city_panel != "":
+		_city_panel = ""
+		last_action = &"city_panel_back"
+		queue_redraw()
+		return
+	if key == KEY_ESCAPE:
+		if get_connections_visible():
+			_hide_connections()
+			return
+		_return_to_title()
+		return
+	if key == KEY_LEFT:
+		focus_index = (focus_index - 1 + BUTTONS.size()) % BUTTONS.size()
+		queue_redraw()
+		return
+	if key == KEY_RIGHT:
+		focus_index = (focus_index + 1) % BUTTONS.size()
+		queue_redraw()
+		return
+	if key == KEY_ENTER or key == KEY_SPACE:
+		_activate_button(focus_index)
+
+
+func handle_touch(local: Vector2, is_real_touch: bool = true) -> void:
+	if not Rect2(Vector2.ZERO, Vector2(SCREEN_SIZE)).has_point(local):
+		return
+	if menu_open != "":
+		var rect: Rect2 = MENU_RECTS.get(menu_open, Rect2())
+		if rect.has_point(local):
+			var index: int = int((local.y - rect.position.y - 2.0) / float(MENU_ITEM_STEP))
+			menu_index = clampi(index, 0, maxi(0, _menu_items(menu_open).size() - 1))
+			_choose_menu_item(menu_index)
+			return
+		menu_open = ""
+		menu_index = -1
+		queue_redraw()
+		return
+	for index: int in range(MENU_X.size()):
+		var label_width: int = 40
+		if _body_font != null:
+			label_width = _body_font.measure_line(MENU_LABELS[index]) + 4
+		var label_rect: Rect2 = Rect2(MENU_X[index] - 2, 0, label_width, 11)
+		if label_rect.has_point(local):
+			_open_menu(MENU_IDS[index])
+			return
+	if state == State.CITY and flow != null:
+		if flow.roster_open:
+			if ROSTER_CANCEL_RECT.has_point(local):
+				_close_roster()
+			# Delete (CTRL-D) não foi provado no 1990 (G7: só o rótulo é
+			# capturado); o clique no botão fica sem efeito até a captura.
+			return
+		if flow.hall_of_fame_open:
+			_close_hall()
+			return
+		if _dossier_open:
+			# O card fecha por Esc; o clique não tem alvo capturado.
+			return
+	match state:
+		State.TITLE:
+			_start_sign_on()
+		State.SIGN_ON:
+			_handle_sign_on_touch(local, is_real_touch)
+		State.ASSIGNMENT:
+			_advance_assignment()
+		State.CITY:
+			_handle_city_touch(local)
+
+
+func _handle_sign_on_touch(local: Vector2, is_real_touch: bool) -> void:
+	if sign_on_dialog != "":
+		if DIALOG_YES_RECT.has_point(local):
+			_answer_new_here(true)
+		elif DIALOG_NO_RECT.has_point(local):
+			_answer_new_here(false)
+		return
+	if not _touch_mode:
+		# Só toque real abre o teclado. Clique de mouse no sign-on é consumido
+		# sem digitar, como no 1986 (F15).
+		if is_real_touch:
+			_touch_mode = true
+			queue_redraw()
+		return
+	for key_rect: Rect2 in _touch_key_rects():
+		if key_rect.has_point(local):
+			var label: String = _touch_label_at(key_rect)
+			if label == "DEL":
+				flow.backspace_name()
+			elif label == "ENTER":
+				_submit_sign_on()
+				return
+			elif label == "SPACE":
+				flow.type_character(" ")
+			elif label.length() == 1:
+				flow.type_character(label)
+			queue_redraw()
+			return
+
+
+func _handle_city_touch(local: Vector2) -> void:
+	if flow != null:
+		if flow.screen == FlowScript.Screen.OUTCOME:
+			_advance_outcome()
+			return
+		if flow.screen == FlowScript.Screen.NEXT_CASE:
+			if DIALOG_YES_RECT.has_point(local):
+				_answer_next_case(true)
+			elif DIALOG_NO_RECT.has_point(local):
+				_answer_next_case(false)
+			return
+	# Viagem: a linha de destino é o alvo do clique (§4.1); confirma direto.
+	if get_city_overlay() == "travel" and flow != null:
+		for index: int in range(flow.get_travel_count()):
+			if _travel_line_rect(index).has_point(local):
+				flow.travel_index = index
+				_confirm_travel()
+				return
+		return
+	# Computador: clicar numa linha foca; clicar em COMPUTE executa (§4.1) e
+	# clicar em CRIME fecha a tela (§3.8).
+	if get_city_overlay() == "warrant" and flow != null:
+		for index: int in range(6):
+			if warrant_bar_rect(index).grow(2).has_point(local):
+				flow.warrant_field_index = index
+				if index >= 5:
+					_confirm_warrant()
+					return
+				last_action = &"warrant_focus"
+				queue_redraw()
+				return
+		if Rect2(BUTTON_X[3], BUTTON_Y, BUTTON_W, BUTTON_H).has_point(local):
+			_close_city_overlay(&"warrant_close")
+		return
+	if _query_open():
+		var clue_count: int = flow.get_clue_count()
+		for index: int in range(mini(clue_count, 3)):
+			if _query_line_rect(index).has_point(local):
+				_confirm_map(index)
+				return
+			if _query_icon_rect(index).has_point(local):
+				_confirm_map(index)
+				return
+		return
+	if _city_panel != "":
+		_city_panel = ""
+		last_action = &"city_panel_back"
+		queue_redraw()
+		return
+	for index: int in range(BUTTON_X.size()):
+		var rect: Rect2 = Rect2(BUTTON_X[index], BUTTON_Y, BUTTON_W, BUTTON_H)
+		if rect.has_point(local):
+			focus_index = index
+			_activate_button(index)
+			return
+
+
+# -- transições do fluxo ---------------------------------------------------
+
+func _start_sign_on() -> void:
+	if flow == null:
+		return
+	if not flow.advance_to_sign_on():
+		return
+	state = State.SIGN_ON
+	sign_on_dialog = ""
+	_touch_mode = false
+	_paper_lines.clear()
+	_assignment_appended = 0
+	last_action = &"sign_on"
+	queue_redraw()
+
+
+func _submit_sign_on() -> void:
+	if flow == null:
+		return
+	flow.detective_name = flow.detective_name.strip_edges()
+	if flow.detective_name.is_empty():
+		return
+	if flow.has_detective(flow.detective_name):
+		_enter_assignment(_sign_on_lines())
+	else:
+		sign_on_dialog = "new_here"
+		last_action = &"sign_on_new_here"
+		queue_redraw()
+
+
+func _answer_new_here(yes: bool) -> void:
+	if flow == null or sign_on_dialog != "new_here":
+		return
+	if yes:
+		var lines: Array = _sign_on_lines()
+		if not lines.is_empty():
+			lines[lines.size() - 1] = str(lines[lines.size() - 1]) + " Y"
+		_enter_assignment(lines)
+		return
+	# Ramo "No" não capturado (G8): volta ao prompt com o nome limpo e sem
+	# inventar a pergunta de retomada de save.
+	sign_on_dialog = ""
+	flow.detective_name = ""
+	flow.sign_on_input_fresh = false
+	last_action = &"sign_on_no"
+	queue_redraw()
+
+
+func _enter_assignment(transcript: Array) -> void:
+	if flow == null:
+		return
+	if not flow.submit_name():
+		# Hall/roster cheio (G8, não capturado): não deixa o diálogo preso.
+		# O fluxo mantém o aviso em `sign_on_paper`; o shell volta ao prompt
+		# sem inventar o texto de recusa.
+		sign_on_dialog = ""
+		last_action = &"sign_on_refused"
+		queue_redraw()
+		return
+	sign_on_dialog = ""
+	state = State.ASSIGNMENT
+	_paper_lines = []
+	for line: Variant in transcript:
+		_paper_lines.append(str(line))
+	_assignment_appended = 0
+	last_action = &"assignment"
+	_sync_assignment_text()
+	queue_redraw()
+
+
+func _advance_assignment() -> void:
+	if flow == null:
+		return
+	flow.advance()
+	if flow.state == State.ASSIGNMENT:
+		_sync_assignment_text()
+		last_action = &"assignment_page"
+		queue_redraw()
+		return
+	if flow.state == State.CITY:
+		_enter_city()
+
+
+func _sync_assignment_text() -> void:
+	if flow == null:
+		return
+	while (
+		_assignment_appended <= flow.page_index
+		and _assignment_appended < flow.pages.size()
+	):
+		var page_text: String = str(flow.pages[_assignment_appended])
+		_paper_lines.append_array(_wrap_lines(page_text))
+		_assignment_appended += 1
+
+
+func _enter_city() -> void:
+	state = State.CITY
+	_touch_mode = false
+	_city_panel = ""
+	_map_result_kind = ""
+	if flow != null and flow.city_stem.is_valid_int():
+		_load_city(int(flow.city_stem))
+	else:
+		_load_city(city_id)
+	last_action = &"city"
+	queue_redraw()
+
+
+func _return_to_title() -> void:
+	if flow != null:
+		flow.return_to_title()
+	state = State.TITLE
+	sign_on_dialog = ""
+	_touch_mode = false
+	_city_panel = ""
+	_map_result_kind = ""
+	last_action = &"title"
+	queue_redraw()
+
+
+func _load_city(id: int) -> void:
+	if _pack == null:
+		return
+	var city: Dictionary = _pack.find_city(id)
+	if city.is_empty():
+		return
+	city_id = id
+	_city_texture = _pack.load_city_texture(id)
+	_city_name = str(city.get("name", ""))
+	_city_description = ""
+	# O motor é a autoridade da descrição depois que o caso começou (sorteio
+	# entre as três da cidade); antes disso o hub usa a primeira.
+	if flow != null and flow.engine != null and flow.engine.get_city_stem() == str(id):
+		_city_description = flow.engine.city_description
+	if _city_description.is_empty():
+		var descriptions_value: Variant = city.get("descriptions", [])
+		if typeof(descriptions_value) == TYPE_ARRAY:
+			var descriptions: Array = descriptions_value as Array
+			if not descriptions.is_empty():
+				_city_description = str(descriptions[0])
+
+
+# -- menus -----------------------------------------------------------------
+
+func _open_menu(menu_id: String) -> void:
+	if not MENU_ITEMS.has(menu_id):
+		last_action = StringName("menu:%s" % menu_id)
+		menu_open = ""
+		menu_index = -1
+		queue_redraw()
+		return
+	menu_open = menu_id
+	# A captura `probe14/01_acme` abre o dropdown sem item destacado; o foco só
+	# aparece depois de Down/Up.
+	menu_index = -1
+	queue_redraw()
+
+
+func _menu_items(menu_id: String) -> Array:
+	# O Dossiers é dado do programa: a tabela `suspects` é a fonte dos 10 nomes.
+	# A lista capturada fica como referência/fallback quando o fluxo ainda não
+	# existe (título ou pack sem programa).
+	if menu_id == "dossiers" and flow != null:
+		var suspects: Array = []
+		for index: int in range(flow.get_suspect_count()):
+			var name: String = str(flow.get_suspect_record(index).get("name", ""))
+			if not name.is_empty():
+				suspects.append(name)
+		if suspects.size() == DOSSIER_NAMES.size():
+			return suspects
+	var value: Variant = MENU_ITEMS.get(menu_id, [])
+	if typeof(value) != TYPE_ARRAY:
+		return []
+	return value as Array
+
+
+func _choose_menu_item(index: int) -> void:
+	var items: Array = _menu_items(menu_open)
+	if index < 0 or index >= items.size():
+		return
+	var item: String = str(items[index])
+	var opened: String = ""
+	if state == State.CITY and flow != null:
+		if menu_open == "acme":
+			if index == 0 and flow.open_roster():
+				opened = "roster"
+			elif index == 1 and flow.open_hall_of_fame():
+				opened = "hall"
+		elif menu_open == "dossiers":
+			_dossier_open = true
+			_dossier_index = clampi(index, 0, maxi(flow.get_suspect_count() - 1, 0))
+			opened = "dossier"
+	last_action = StringName(opened) if not opened.is_empty() else StringName(
+		"menu:%s:%s" % [menu_open, item]
+	)
+	menu_open = ""
+	menu_index = -1
+	queue_redraw()
+
+
+func _close_roster() -> void:
+	if flow != null and flow.close_roster():
+		last_action = &"roster_close"
+		queue_redraw()
+
+
+func _close_hall() -> void:
+	if flow != null and flow.close_hall_of_fame():
+		last_action = &"hall_close"
+		queue_redraw()
+
+
+func _close_dossier() -> void:
+	if _dossier_open:
+		_dossier_open = false
+		last_action = &"dossier_close"
+		queue_redraw()
+
+
+func _activate_button(index: int) -> void:
+	if index < 0 or index >= BUTTONS.size():
+		return
+	# SEE/HIDE: o dono do estado é o `GameFlow`; o botão 0 alterna.
+	if index == 0:
+		if flow != null and not flow.city_menu_activate(0).is_empty():
+			last_action = &"hide" if not flow.connections_visible else &"see"
+		queue_redraw()
+		return
+	# ?: abre o Investigate (popup de 3 locais).
+	if index == 2:
+		if flow != null and flow.city_menu_activate(2) == "map":
+			last_action = &"query"
+		queue_redraw()
+		return
+	# DEPART: a tela de viagem substitui a ilustração e o cabeçalho; o dono do
+	# grafo é o `GameFlow` (`travel_confirm`).
+	if index == 1:
+		if flow != null:
+			_city_panel = ""
+			flow.close_connections()
+			if flow.city_menu_activate(1) == "travel":
+				last_action = &"travel"
+		queue_redraw()
+		return
+	# CRIME: computador de mandados in-place; o `GameFlow` guarda o foco e o
+	# resultado (`warrant_compute`).
+	if index == 3:
+		if flow != null:
+			_city_panel = ""
+			flow.close_connections()
+			if flow.city_menu_activate(3) == "warrant":
+				last_action = &"warrant"
+		queue_redraw()
+		return
+	last_action = StringName(BUTTONS[index])
+	queue_redraw()
+
+
+func _query_open() -> bool:
+	return flow != null and flow.screen == FlowScript.Screen.MAP
+
+
+## Desfecho: cada tecla/clique avança a etapa ou a página pelo dono
+## (`GameFlow.outcome_advance`). Quando as páginas acabam, o fluxo entra em
+## `NEXT_CASE`; o shell passa a desenhar a pergunta do próximo caso.
+func _advance_outcome() -> void:
+	if flow == null or flow.screen != FlowScript.Screen.OUTCOME:
+		return
+	flow.outcome_advance()
+	last_action = (
+		&"next_case" if flow.screen == FlowScript.Screen.NEXT_CASE else &"outcome"
+	)
+	queue_redraw()
+
+
+## Próximo caso: Return/Y começa o caso seguinte, N/Esc volta ao título (o dono
+## do estado é `GameFlow.next_case_answer`). A pergunta não pode prender o fluxo
+## enquanto o layout 1990 do desfecho está `[unk]` (G3).
+func _handle_next_case_key(key: int) -> void:
+	if key == KEY_Y or key == KEY_ENTER or key == KEY_KP_ENTER:
+		_answer_next_case(true)
+	elif key == KEY_N or key == KEY_ESCAPE:
+		_answer_next_case(false)
+
+
+func _answer_next_case(yes: bool) -> void:
+	if flow == null or flow.screen != FlowScript.Screen.NEXT_CASE:
+		return
+	if not flow.next_case_answer(yes):
+		return
+	if yes:
+		flow.refresh_assignment_pages()
+		state = State.ASSIGNMENT
+		sign_on_dialog = ""
+		_touch_mode = false
+		_paper_lines.clear()
+		_assignment_appended = 0
+		_sync_assignment_text()
+		last_action = &"next_case_yes"
+	else:
+		state = State.TITLE
+		sign_on_dialog = ""
+		_touch_mode = false
+		_city_panel = ""
+		_map_result_kind = ""
+		_paper_lines.clear()
+		last_action = &"next_case_no"
+	queue_redraw()
+
+
+func _close_query() -> void:
+	if flow == null:
+		return
+	if flow.close_screen():
+		last_action = &"query_close"
+		queue_redraw()
+
+
+func _hide_connections() -> void:
+	if flow == null:
+		return
+	if flow.close_connections():
+		last_action = &"hide"
+		queue_redraw()
+
+
+## Fecha Viagem/Computador pelo dono (`GameFlow.close_screen`) e volta ao hub.
+func _close_city_overlay(action: StringName) -> void:
+	if flow == null:
+		return
+	if flow.close_screen():
+		last_action = action
+		queue_redraw()
+
+
+## Confirma o destino focado. O `GameFlow` avança o relógio e troca a cidade;
+## o shell recarrega textura, nome e descrição da nova cidade.
+func _confirm_travel() -> void:
+	if flow == null or get_city_overlay() != "travel":
+		return
+	if not flow.travel_confirm():
+		return
+	_city_panel = ""
+	_map_result_kind = ""
+	if flow.city_stem.is_valid_int():
+		_load_city(int(flow.city_stem))
+	last_action = &"travel_confirm"
+	queue_redraw()
+
+
+## Return numa linha de atributo troca o valor (probe14: HAIR -> brown); em
+## COMPUTE chama o fluxo, que calcula o mandado e imprime o resultado.
+func _confirm_warrant() -> void:
+	if flow == null or get_city_overlay() != "warrant":
+		return
+	if flow.warrant_field_index < 5:
+		flow.warrant_change(1)
+		last_action = &"warrant_field"
+		queue_redraw()
+		return
+	flow.warrant_compute()
+	last_action = &"warrant_compute"
+	queue_redraw()
+
+
+func _travel_line_rect(index: int) -> Rect2:
+	return Rect2(
+		TRAVEL_BOX_X,
+		float(30 + index * TRAVEL_LINE_STEP),
+		TRAVEL_BOX_W,
+		float(TRAVEL_LINE_STEP)
+	)
+
+
+## Investiga o local escolhido no popup, como o clique/Return do original.
+## `map_confirm` volta ao menu da cidade e deixa a fala no `map_message`; o
+## painel direito passa a mostrar testemunha ou suspeito conforme o `kind`.
+func _confirm_map(index: int) -> void:
+	if flow == null or not _query_open():
+		return
+	flow.map_index = index
+	var result: Dictionary = flow.map_confirm()
+	_map_result_kind = str(result.get("kind", ""))
+	_city_panel = ""
+	if _map_result_kind == "suspect_fled":
+		_city_panel = "suspect"
+	elif _map_result_kind == "henchman" or _map_result_kind == "suspicious":
+		_city_panel = "witness"
+	last_action = &"query_location"
+	queue_redraw()
+
+
+func _query_line_rect(index: int) -> Rect2:
+	var top: int = QUERY_LINE_FIRST_TOP + index * QUERY_LINE_STEP - 1
+	return Rect2(QUERY_INNER.position.x, float(top), QUERY_INNER.size.x, 12.0)
+
+
+func _query_icon_rect(index: int) -> Rect2:
+	if index < 0 or index >= QUERY_ICON_X.size():
+		return Rect2()
+	return Rect2(
+		QUERY_ICON_X[index],
+		QUERY_ICON_Y[index],
+		QUERY_ICON_W,
+		QUERY_ICON_H
+	)
+
+
+# -- desenho ---------------------------------------------------------------
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, Vector2(SCREEN_SIZE)), BLACK, true)
+	if _font == null:
+		_font = ThemeDB.fallback_font
+	match state:
+		State.TITLE:
+			_draw_title()
+		State.SIGN_ON:
+			_draw_sign_on()
+		State.ASSIGNMENT:
+			_draw_assignment()
+		State.CITY:
+			_draw_city()
+	if state == State.CITY and flow != null:
+		if flow.roster_open:
+			_draw_roster()
+		elif flow.hall_of_fame_open:
+			_draw_hall()
+		elif _dossier_open:
+			_draw_dossier()
+	_draw_menu_bar()
+	if menu_open != "":
+		_draw_menu()
+
+
+func _draw_title() -> void:
+	if _title_texture != null:
+		draw_texture_rect(_title_texture, Rect2(0, 12, 320, 188), false)
+
+
+func _draw_sign_on() -> void:
+	_draw_sign_on_base()
+	_draw_paper(_sign_on_lines(), true)
+	if sign_on_dialog != "":
+		_draw_dialog()
+		return
+	if _touch_mode:
+		_draw_touch_keyboard()
+
+
+func _draw_assignment() -> void:
+	_draw_sign_on_base()
+	_draw_paper(_paper_lines, false)
+	_draw_footer()
+
+
+## Base comum do sign-on e da atribuição: cabeçalho, arte 1001 no painel
+## esquerdo e painel direito preto.
+func _draw_sign_on_base() -> void:
+	draw_rect(HEADER_FRAME, WHITE, true)
+	draw_rect(HEADER_INNER, BLACK, true)
+	_center_body_line(_string("headquarters"), HEADER_CENTER_X, 17)
+	var header_time: String = ""
+	if flow != null:
+		header_time = flow.get_header_time_text()
+	_center_body_line(header_time, HEADER_CENTER_X, 28)
+	draw_rect(LEFT_FRAME, WHITE, true)
+	if _desk_texture != null:
+		draw_texture_rect(_desk_texture, ART_RECT, false)
+	draw_rect(RIGHT_FRAME, WHITE, true)
+	draw_rect(RIGHT_INNER, BLACK, true)
+
+
+## Papel do sign-on/atribuição. O texto cresce para cima a partir de
+## `PAPER_BOTTOM`; quando passa de `PAPER_MAX_LINES`, as linhas mais antigas
+## saem pelo topo (o papel rola). `show_cursor` desenha o cursor de bloco na
+## linha digitada, não na última linha do diálogo.
+func _draw_paper(lines: Array, show_cursor: bool) -> void:
+	var count: int = lines.size()
+	var shown: int = mini(count, PAPER_MAX_LINES)
+	var dropped: int = count - shown
+	# A última linha fica sempre em PAPER_LAST_LINE_TOP; o papel cresce para
+	# cima com uma margem de 11 px até o limite físico em PAPER_TOP_MIN
+	# (capturas `probe8/01_signon_ready`, `probe8/02_typed` e `probe4/05_wait`).
+	var text_top: int = PAPER_LAST_LINE_TOP - (shown - 1) * PAPER_LINE_STEP
+	if shown <= 0:
+		text_top = PAPER_LAST_LINE_TOP
+	var paper_top: int = maxi(PAPER_TOP_MIN, text_top - PAPER_TOP_MARGIN)
+	draw_rect(
+		Rect2(PAPER_X, paper_top, PAPER_W, PAPER_BOTTOM - paper_top),
+		WHITE,
+		true
+	)
+	# Perfurações laterais do papel, medidas na captura: colunas em x=18..19,
+	# x=22 e x=123, com passo de 5 px. O texto (x=24..122) não as toca.
+	var hole_y: int = paper_top + 1
+	while hole_y < PAPER_BOTTOM - 2:
+		draw_rect(Rect2(PAPER_X + 3, hole_y, 2, 2), BLACK, true)
+		draw_rect(Rect2(PAPER_X + 7, hole_y, 1, 2), BLACK, true)
+		draw_rect(Rect2(PAPER_X + PAPER_W - 1, hole_y, 1, 2), BLACK, true)
+		hole_y += 5
+	for index: int in range(shown):
+		var line: String = str(lines[dropped + index])
+		if line.is_empty():
+			continue
+		if _narrow_font != null:
+			_narrow_font.draw_text(
+				self,
+				Vector2(PAPER_TEXT_X, text_top + index * PAPER_LINE_STEP),
+				line,
+				BLACK
+			)
+		elif _body_font != null:
+			_body_font.draw_text(
+				self,
+				Vector2(PAPER_TEXT_X, text_top + index * PAPER_LINE_STEP),
+				line,
+				BLACK
+			)
+		else:
+			_draw_text(line, Vector2(PAPER_TEXT_X, text_top + index * PAPER_LINE_STEP + 7), 7, BLACK)
+	if not show_cursor or flow == null:
+		return
+	var prompt_lines: int = _wrap_lines(_string("sign_on_prompt")).size()
+	var cursor_line: int = prompt_lines - dropped
+	if cursor_line < 0 or cursor_line >= shown:
+		return
+	var typed: String = ""
+	if not flow.sign_on_input_fresh:
+		typed = flow.detective_name
+	if typed.is_empty():
+		return
+	var measured: int = 0
+	if _narrow_font != null:
+		measured = _narrow_font.measure_line(typed)
+	elif _body_font != null:
+		measured = _body_font.measure_line(typed)
+	_draw_block_cursor(PAPER_TEXT_X + measured, text_top + cursor_line * PAPER_LINE_STEP)
+
+
+func _draw_block_cursor(x: int, y: int) -> void:
+	draw_rect(Rect2(x + 1, y + 1, 4, 7), BLACK, true)
+	draw_rect(Rect2(x + 2, y + 2, 2, 5), WHITE, true)
+
+
+func _draw_footer() -> void:
+	_center_narrow_line(_string("footer_continue_line1"), FOOTER_CENTER_X, FOOTER_LINE1_Y)
+	_center_narrow_line(_string("footer_continue_line2"), FOOTER_CENTER_X, FOOTER_LINE2_Y)
+
+
+func _center_narrow_line(text: String, center_x: float, top: int) -> void:
+	if text.is_empty():
+		return
+	if _narrow_font != null:
+		var measured: float = float(_narrow_font.measure_line(text))
+		_narrow_font.draw_text(
+			self,
+			Vector2(center_x - measured * 0.5, float(top)),
+			text,
+			TEXT
+		)
+		return
+	_center_body_line(text, center_x, top)
+
+
+func _draw_dialog() -> void:
+	_draw_dialog_button(DIALOG_YES_RECT, "Yes")
+	_draw_dialog_button(DIALOG_NO_RECT, "No")
+
+
+func _draw_dialog_button(rect: Rect2, label: String) -> void:
+	draw_rect(rect, DIALOG_YELLOW, true)
+	var measured: int = 0
+	if _body_font != null:
+		measured = _body_font.measure_line(label)
+	var x: float = rect.position.x + (rect.size.x - float(measured)) * 0.5
+	var y: float = rect.position.y + 5.0
+	if _body_font != null:
+		_body_font.draw_text(self, Vector2(x, y), label, DIALOG_RED)
+	else:
+		_draw_text(label, Vector2(x, y + 7.0), 7, DIALOG_RED)
+
+
+func _sign_on_lines() -> Array:
+	var lines: Array = []
+	lines.append_array(_wrap_lines(_string("sign_on_prompt")))
+	if flow != null and not flow.sign_on_input_fresh and not flow.detective_name.is_empty():
+		lines.append(flow.detective_name)
+	if sign_on_dialog == "new_here":
+		# Captura `probe4/05_wait`: parágrafo em branco depois do nome, aviso,
+		# outro parágrafo em branco e a pergunta com o `(Y/N)`.
+		lines.append("")
+		lines.append_array(_wrap_lines(_string("sign_on_no_record")))
+		lines.append("")
+		lines.append_array(_wrap_lines(_string("sign_on_new_here")))
+		lines.append(_string("sign_on_yes_no"))
+	return lines
+
+
+func _wrap_lines(raw: String) -> Array:
+	var result: Array = []
+	if raw.is_empty():
+		return result
+	if _narrow_font != null:
+		for line: String in _narrow_font.wrap_text(raw, PAPER_TEXT_WIDTH):
+			result.append(line)
+		return result
+	if _body_font != null:
+		for line: String in _body_font.wrap_text(raw, PAPER_TEXT_WIDTH):
+			result.append(line)
+		return result
+	for part: String in raw.replace("\r", "\n").split("\n", true):
+		result.append(part)
+	return result
+
+
+func _draw_city() -> void:
+	if flow != null and flow.screen == FlowScript.Screen.OUTCOME:
+		_draw_outcome()
+		return
+	if flow != null and flow.screen == FlowScript.Screen.NEXT_CASE:
+		_draw_next_case()
+		return
+	_draw_city_base()
+	var overlay: String = get_city_overlay()
+	if overlay == "travel":
+		_draw_travel()
+		return
+	if overlay == "warrant":
+		_draw_warrant()
+		return
+	# A lista de conexões sobe sobre o cabeçalho e o topo da ilustração; no
+	# 1986 ela fica no meio da tela (§3.5).
+	if get_connections_visible():
+		_draw_connections()
+	# O Investigate é modal e cobre inclusive o topo dos botões (§3.6).
+	if _query_open():
+		_draw_query()
+
+
+## Chrome da cidade: cabeçalho, ilustração, painel direito e os 4 botões. A
+## Viagem e o Computador desenham por cima deste base (§3.8/§3.9).
+func _draw_city_base() -> void:
+	draw_rect(Rect2(1, 12, 145, 29), WHITE, true)
+	draw_rect(Rect2(3, 14, 141, 25), BLACK, true)
+	# SEE esconde a data: o cabeçalho mostra só o nome da cidade (§3.5).
+	_center_body_line(_city_name, 73.0, 18)
+	if not get_connections_visible():
+		var header_time: String = ""
+		if flow != null:
+			header_time = flow.get_header_time_text()
+		else:
+			header_time = "Monday, 9 a.m."
+		_center_body_line(header_time, 73.0, 28)
+	draw_rect(Rect2(1, 43, 145, 155), WHITE, true)
+	draw_rect(Rect2(3, 45, 141, 151), BLACK, true)
+	if _city_texture != null:
+		draw_texture_rect(_city_texture, Rect2(4, 46, 138, 149), false)
+	draw_rect(Rect2(149, 13, 170, 155), WHITE, true)
+	draw_rect(Rect2(152, 16, 162, 148), BLACK, true)
+	_draw_city_panel()
+	for index: int in range(BUTTONS.size()):
+		_draw_button(index)
+
+
+## Painel direito da cidade: descrição, testemunha ou suspeito.
+func _draw_city_panel() -> void:
+	if _city_panel == "witness":
+		_draw_witness()
+		return
+	if _city_panel == "suspect":
+		_draw_suspect()
+		return
+	if _body_font != null:
+		var description_lines: PackedStringArray = _body_font.wrap_text(
+			_city_description, 152
+		)
+		for index: int in range(description_lines.size()):
+			_body_font.draw_text(
+				self,
+				Vector2(156, 20 + index * _body_font.line_height),
+				description_lines[index],
+				TEXT
+			)
+	else:
+		_draw_wrapped(_city_description, Vector2(156, 20), 152.0, 8)
+
+
+## Viagem (§3.9): a ilustração da cidade é apagada, a lista de destinos ocupa
+## o cabeçalho esquerdo e o mapa 1003 cobre o miolo; a descrição do painel
+## direito e os 4 botões continuam visíveis nas bordas.
+func _draw_travel() -> void:
+	if flow == null:
+		return
+	draw_rect(Rect2(4, 46, 138, 149), BLACK, true)
+	_draw_travel_list()
+	_draw_travel_map()
+
+
+## Lista de destinos: moldura `(8,28)-(135,33+11n)`, barra de foco branca
+## `(11,31+11i)-(132,41+11i)`, texto `body` centrado em `x=72`, topo `32+11i`.
+func _draw_travel_list() -> void:
+	var entries: Array = flow.get_travel_entries()
+	var count: int = entries.size()
+	if count <= 0:
+		return
+	draw_rect(travel_box_rect(count), WHITE, true)
+	draw_rect(travel_interior_rect(count), BLACK, true)
+	var focused: int = clampi(flow.travel_index, 0, count - 1)
+	for index: int in range(count):
+		if index == focused:
+			draw_rect(travel_bar_rect(index), WHITE, true)
+		var name: String = str((entries[index] as Dictionary).get("name", ""))
+		var color: Color = BLACK if index == focused else WHITE
+		_center_body_line_color(
+			name, TRAVEL_CENTER_X, TRAVEL_TEXT_FIRST_TOP + index * TRAVEL_LINE_STEP, color
+		)
+
+
+## Mapa 1003 na moldura `(8,83)-(311,193)` com a imagem em `(10,85)`. Só a
+## cidade atual e os destinos recebem marcador e rótulo (capturas
+## `probe9/03_depart` e `probe12/03_return`; o resto do mapa fica limpo).
+func _draw_travel_map() -> void:
+	draw_rect(TRAVEL_MAP_FRAME, WHITE, true)
+	if _map_texture != null:
+		draw_texture_rect(_map_texture, TRAVEL_MAP_IMAGE, false)
+	# A borda direita do painel no base do item 20 é mais larga que a captura;
+	# a faixa que o mapa cobre é preenchida de preto como no original.
+	draw_rect(Rect2(312, 83, 7, 111), BLACK, true)
+	if flow == null or _pack == null:
+		return
+	if flow.city_stem.is_valid_int():
+		var current: Dictionary = _pack.find_city(int(flow.city_stem))
+		if not current.is_empty():
+			_draw_map_city(str(current.get("name", "")), current.get("map", {}), true)
+	for entry_value: Variant in flow.get_travel_entries():
+		if typeof(entry_value) != TYPE_DICTIONARY:
+			continue
+		var entry: Dictionary = entry_value as Dictionary
+		var stem: String = str(entry.get("stem", ""))
+		if not stem.is_valid_int():
+			continue
+		var city: Dictionary = _pack.find_city(int(stem))
+		if city.is_empty():
+			continue
+		_draw_map_city(str(city.get("name", "")), city.get("map", {}), false)
+
+
+## Marcador 4x4 e rótulo em caixa alta na fonte `small` com contorno preto. A
+## cidade atual é branca; os destinos são amarelos.
+func _draw_map_city(name: String, map: Dictionary, current: bool) -> void:
+	if name.is_empty() or map.is_empty():
+		return
+	var point: Vector2i = Vector2i(int(map.get("x", 0)), int(map.get("y", 0)))
+	var marker: Rect2 = map_marker_rect(point)
+	var marker_screen: Vector2 = marker.position + TRAVEL_MAP_CENTER
+	draw_rect(Rect2(marker_screen, marker.size), BLACK, true)
+	var fill: Color = WHITE if current else UI_YELLOW
+	draw_rect(
+		Rect2(marker_screen + Vector2(1, 1), Vector2(2, 2)), fill, true
+	)
+	var text: String = name.to_upper()
+	var width: int = 0
+	if _small_font != null:
+		width = _small_font.measure_line(text)
+	else:
+		width = 5 * text.length()
+	var origin: Vector2i = map_label_origin(point, width)
+	var position: Vector2 = Vector2(
+		float(origin.x) + TRAVEL_MAP_CENTER.x,
+		float(origin.y) + TRAVEL_MAP_CENTER.y
+	)
+	var color: Color = WHITE if current else UI_YELLOW
+	_draw_small_outlined(text, position, color)
+
+
+## Texto da fonte `small` com contorno preto de 1 px (8 vizinhos), como os
+## rótulos do mapa na captura.
+func _draw_small_outlined(text: String, position: Vector2, color: Color) -> void:
+	for dy: int in range(-1, 2):
+		for dx: int in range(-1, 2):
+			if dx == 0 and dy == 0:
+				continue
+			_draw_small_top(text, position + Vector2(dx, dy), BLACK)
+	_draw_small_top(text, position, color)
+
+
+## Computador de mandados (§3.8): arte 1001 à esquerda com READY./resultado no
+## papel e arte 1002 à direita com o formulário de 5 atributos + COMPUTE. O
+## cabeçalho, a descrição e os botões do base continuam nas bordas.
+func _draw_warrant() -> void:
+	if flow == null:
+		return
+	if _desk_texture != null:
+		draw_texture_rect(_desk_texture, Rect2(4, 46, 138, 149), false)
+	if _monitor_texture != null:
+		draw_texture_rect(_monitor_texture, MONITOR_ART, false)
+	_draw_printer()
+	_draw_warrant_form()
+
+
+## Papel da impressora: READY. e o resultado do `GameFlow`, alinhados por baixo
+## em `y=128` e crescendo para cima (mesmo modelo do papel do sign-on). O
+## resultado do COMPUTE não tem captura; a posição no papel vem do decompilado
+## (`FUN_0000_df8f` imprime READY. e `FUN_0000_e001` os avisos) e é a lacuna
+## registrada no BACKLOG.
+func _draw_printer() -> void:
+	var lines: Array = get_warrant_transcript_lines()
+	if lines.is_empty():
+		lines.append("")
+	var count: int = maxi(lines.size(), 1)
+	var shown: int = mini(count, PRINTER_MAX_LINES)
+	var dropped: int = count - shown
+	var text_top: int = PRINTER_LAST_LINE_TOP - (shown - 1) * PRINTER_LINE_STEP
+	var paper_top: int = maxi(47, text_top - 11)
+	draw_rect(
+		Rect2(
+			PRINTER_PAPER_X,
+			paper_top,
+			PRINTER_PAPER_W,
+			PRINTER_PAPER_BOTTOM - paper_top
+		),
+		WHITE,
+		true
+	)
+	# Guias contínuas em x=22/x=123 e perfurações x=18..19/x=126..127.
+	draw_rect(Rect2(22, paper_top, 1, PRINTER_PAPER_BOTTOM - paper_top), BLACK, true)
+	draw_rect(Rect2(123, paper_top, 1, PRINTER_PAPER_BOTTOM - paper_top), BLACK, true)
+	var hole_y: int = paper_top + 2
+	while hole_y < PRINTER_PAPER_BOTTOM - 1:
+		draw_rect(Rect2(18, hole_y, 2, 2), BLACK, true)
+		draw_rect(Rect2(126, hole_y, 2, 2), BLACK, true)
+		hole_y += 5
+	for index: int in range(shown):
+		var line: String = str(lines[dropped + index])
+		if line.is_empty():
+			continue
+		var position: Vector2 = Vector2(
+			READY_TEXT_X, float(text_top + index * PRINTER_LINE_STEP)
+		)
+		if _narrow_font != null:
+			_narrow_font.draw_text(self, position, line, BLACK)
+		else:
+			_draw_text(line, position + Vector2(0, 7), 7, BLACK)
+
+
+## Formulário no monitor: 6 linhas (SEX..VEHICLE + COMPUTE), rótulo em `x=174`,
+## valor em `x=228`, barra branca na linha focada e texto azul nela; fora do
+## foco, rótulo e valor são amarelos.
+func _draw_warrant_form() -> void:
+	if flow == null:
+		return
+	for index: int in range(6):
+		var focused: bool = flow.warrant_field_index == index
+		if focused:
+			draw_rect(warrant_bar_rect(index), WHITE, true)
+		var color: Color = UI_BLUE if focused else UI_YELLOW
+		var top: int = warrant_row_top(index)
+		if index < 5:
+			var label: String = flow.get_warrant_field_label(index) + ":"
+			_body_font_top(label, Vector2(WARRANT_LABEL_X, float(top)), color)
+			var value: String = flow.get_warrant_field_text(index)
+			if not value.is_empty():
+				# O valor usa a fonte `narrow` (5 px): em `10_warrant`,
+				# "brown" mede 26 px e o 'b' tem 1 px na primeira coluna.
+				if _narrow_font != null:
+					_narrow_font.draw_text(
+						self, Vector2(WARRANT_VALUE_X, float(top)), value, color
+					)
+				else:
+					_body_font_top(
+						value, Vector2(WARRANT_VALUE_X, float(top)), color
+					)
+		else:
+			_body_font_top(
+				get_computer_string("compute"),
+				Vector2(WARRANT_LABEL_X, float(top)),
+				color
+			)
+
+
+## SEE/HIDE: caixa branca `(8,28)-(135,33+11n)` com interior preto e uma linha
+## por conexão do `flow`, centrada em `x=72`, primeira em `y=32`, passo 11.
+func _draw_connections() -> void:
+	if flow == null:
+		return
+	var connections: Array = flow.get_connections()
+	var count: int = connections.size()
+	if count <= 0:
+		return
+	draw_rect(
+		Rect2(SEE_BOX_X, SEE_BOX_TOP, SEE_BOX_W, 6 + SEE_LINE_STEP * count),
+		WHITE,
+		true
+	)
+	draw_rect(
+		Rect2(SEE_BOX_X + 2, SEE_BOX_TOP + 2, SEE_BOX_W - 4, 2 + SEE_LINE_STEP * count),
+		BLACK,
+		true
+	)
+	for index: int in range(count):
+		var name: String = str((connections[index] as Dictionary).get("name", ""))
+		_center_body_line(
+			name, SEE_CENTER_X, SEE_LINE_FIRST_TOP + index * SEE_LINE_STEP
+		)
+
+
+## Investigate: popup modal `(69,70)-(250,177)` com três ícones 1200 e três
+## linhas; a linha focada ganha barra branca com texto preto.
+func _draw_query() -> void:
+	if flow == null:
+		return
+	draw_rect(QUERY_FRAME, WHITE, true)
+	draw_rect(QUERY_INNER, BLACK, true)
+	var count: int = mini(flow.get_clue_count(), 3)
+	for index: int in range(count):
+		var category: int = flow.get_clue_category(index)
+		if category >= 1 and category <= 12:
+			var icon: Texture2D = _pack.load_resource_texture(1200 + category)
+			if icon != null:
+				draw_texture_rect(icon, _query_icon_rect(index), false)
+		var top: int = QUERY_LINE_FIRST_TOP + index * QUERY_LINE_STEP
+		var label: String = flow.get_clue_location(index)
+		var measured: int = 0
+		if _body_font != null:
+			measured = _body_font.measure_line(label)
+		var x: float = QUERY_CENTER_X - float(measured) * 0.5
+		if index == flow.map_index:
+			draw_rect(
+				Rect2(QUERY_BAR.position.x, float(top - 1), QUERY_BAR.size.x, QUERY_BAR.size.y),
+				WHITE,
+				true
+			)
+			_body_font_draw(label, Vector2(x, float(top)), BLACK)
+		else:
+			_body_font_draw(label, Vector2(x, float(top)), TEXT)
+
+
+## Testemunha: retrato 1100 à esquerda, balão branco com a fala em `narrow` e o
+## papel/cargo em `small`. A fala vem de `flow.get_clue_text` (tabelas 1990); o
+## cargo é a primeira linha do texto ("Role:\r...").
+func _draw_witness() -> void:
+	if flow == null or _pack == null:
+		return
+	var clue_index: int = clampi(flow.map_index, 0, maxi(flow.get_clue_count() - 1, 0))
+	var category: int = flow.get_clue_category(clue_index)
+	var clue_text: String = flow.get_clue_text(clue_index)
+	var role: String = ""
+	var speech: String = clue_text
+	var split: PackedStringArray = clue_text.split("\r", true)
+	if split.size() > 1 and split[0].ends_with(":"):
+		role = split[0].substr(0, split[0].length() - 1)
+		var speech_parts: PackedStringArray = split.slice(1)
+		speech = "\r".join(speech_parts)
+	var role_index: int = flow.get_clue_role_index(clue_index)
+	var portrait_id: int = witness_portrait_id_for(category, role_index)
+	var portrait: Texture2D = _pack.load_resource_texture(portrait_id)
+	if portrait != null:
+		draw_texture_rect(
+			portrait,
+			Rect2(WITNESS_PORTRAIT_X, WITNESS_PORTRAIT_Y, 34, 54),
+			false
+		)
+	# A captura CARMEN09 mostra o balão fixo `(202,80)-(309,145)` com 6 linhas
+	# na fonte `narrow`. Quando a fala 1990 passa de 6 linhas, o balão cresce
+	# para cima mantendo a base; a regra do original para texto longo é `[unk]`.
+	var lines: PackedStringArray = PackedStringArray()
+	var bubble_font: BitmapFont1990Script = _narrow_font
+	if bubble_font == null:
+		bubble_font = _body_font
+	if bubble_font != null:
+		lines = bubble_font.wrap_text(speech, WITNESS_TEXT_WIDTH)
+	var visible_lines: int = mini(lines.size(), 12)
+	var balloon_height: int = maxi(int(WITNESS_BALLOON.size.y), 6 + WITNESS_TEXT_STEP * visible_lines)
+	var balloon: Rect2 = Rect2(
+		WITNESS_BALLOON.position.x,
+		WITNESS_BALLOON.position.y + WITNESS_BALLOON.size.y - float(balloon_height),
+		WITNESS_BALLOON.size.x,
+		float(balloon_height)
+	)
+	_draw_rounded_rect(balloon, 6, WHITE)
+	if bubble_font != null:
+		var first_top: int = int(balloon.position.y) + 4
+		for index: int in range(visible_lines):
+			bubble_font.draw_text(
+				self,
+				Vector2(WITNESS_TEXT_X, float(first_top + index * WITNESS_TEXT_STEP)),
+				lines[index],
+				BLACK
+			)
+	if not role.is_empty() and _small_font != null:
+		_small_font.draw_text(
+			self,
+			Vector2(WITNESS_ROLE_X, WITNESS_ROLE_Y),
+			role.to_upper(),
+			WHITE
+		)
+
+
+## Suspeito visto: corpo 1400 com a base no rodapé do painel, centrado em
+## `x=207` (CARMEN12 usa o 1407 de 46x42 em `(184,122)`).
+func _draw_suspect() -> void:
+	if flow == null or _pack == null:
+		return
+	var body_id: int = 1401 + posmod(flow.suspect_index - 1, 17)
+	var body: Texture2D = _pack.load_resource_texture(body_id)
+	if body == null:
+		return
+	var resource: Dictionary = _pack.find_resource(body_id)
+	var width: int = int(resource.get("width", 46))
+	var height: int = int(resource.get("height", 42))
+	var x: float = CITY_PANEL_CENTER_X - float(width) * 0.5
+	var y: float = float(CITY_PANEL_BOTTOM - height + 1)
+	draw_texture_rect(body, Rect2(Vector2(x, y), Vector2(width, height)), false)
+
+
+## Três retratos por categoria (36 no grupo 1100). A captura de Airport mostra
+## o papel "BAGGAGE CLERK" (3.º papel de Airport, índice 2) e o retrato 1118 =
+## 1101 + (6-1)*3 + 2: a variante acompanha o índice do papel escolhido pelo
+## motor. A tabela de papéis 1990 vem do `clue_strings.json`.
+static func witness_portrait_id_for(category: int, role_index: int) -> int:
+	var safe_category: int = clampi(category, 1, 12)
+	var safe_role: int = clampi(role_index, 0, 2)
+	return 1101 + (safe_category - 1) * 3 + safe_role
+
+
+## Retângulo branco com cantos arredondados (o balão da testemunha).
+func _draw_rounded_rect(rect: Rect2, radius: int, color: Color) -> void:
+	var safe_radius: int = clampi(radius, 0, int(rect.size.y * 0.5))
+	for row: int in range(int(rect.size.y)):
+		var inset: int = 0
+		if row < safe_radius:
+			var dy: int = safe_radius - row
+			inset = safe_radius - int(sqrt(float(safe_radius * safe_radius - dy * dy)))
+		elif row >= int(rect.size.y) - safe_radius:
+			var dy: int = row - (int(rect.size.y) - safe_radius) + 1
+			inset = safe_radius - int(sqrt(float(safe_radius * safe_radius - dy * dy)))
+		draw_rect(
+			Rect2(rect.position.x + inset, rect.position.y + row, rect.size.x - 2 * inset, 1),
+			color,
+			true
+		)
+
+
+func _body_font_draw(text: String, position: Vector2, color: Color) -> void:
+	if _body_font != null:
+		_body_font.draw_text(self, position, text, color)
+	else:
+		_draw_text(text, Vector2(position.x, position.y + 7), 7, color)
+
+
+func _draw_button(index: int) -> void:
+	var x: int = BUTTON_X[index]
+	var rect: Rect2 = Rect2(x, BUTTON_Y, BUTTON_W, BUTTON_H)
+	if index == focus_index:
+		draw_rect(Rect2(x - 2, BUTTON_Y - 2, BUTTON_W + 4, BUTTON_H + 4), GREEN, true)
+	draw_rect(rect, WHITE, true)
+	draw_rect(Rect2(x + 1, BUTTON_Y + 1, BUTTON_W - 2, BUTTON_H - 2), BLACK, true)
+	var label: String = get_button_label(index)
+	if not label.is_empty():
+		_center_small(label, x + 1, BUTTON_W - 2, BUTTON_Y + 9)
+	if index == 2:
+		_center_body_line("?", float(x) + float(BUTTON_W) * 0.5, BUTTON_Y + 7)
+	elif index == 0:
+		for dot: int in range(3):
+			draw_circle(Vector2(x + 14 + dot * 7, BUTTON_Y + 19), 2.0, WHITE)
+	elif index == 1:
+		draw_line(Vector2(x + 12, BUTTON_Y + 19), Vector2(x + 31, BUTTON_Y + 19), WHITE, 1.0)
+		draw_line(Vector2(x + 27, BUTTON_Y + 15), Vector2(x + 31, BUTTON_Y + 19), WHITE, 1.0)
+		draw_line(Vector2(x + 27, BUTTON_Y + 23), Vector2(x + 31, BUTTON_Y + 19), WHITE, 1.0)
+	elif index == 3:
+		draw_rect(Rect2(x + 10, BUTTON_Y + 13, 22, 11), WHITE, false, 1.0)
+		_center_small("CRIME", x + 10, 22, BUTTON_Y + 20)
+
+
+## ---- roster, Hall, dossiê e desfecho (item 22) --------------------------
+
+## Texto da fonte `narrow` com o topo do glifo em `position`.
+func _draw_narrow_top(text: String, position: Vector2, color: Color) -> void:
+	if _narrow_font != null:
+		_narrow_font.draw_text(self, position, text, color)
+	else:
+		_body_font_top(text, position, color)
+
+
+## Texto `narrow` alinhado à direita em `right_x`.
+func _draw_narrow_right(text: String, right_x: int, top: int, color: Color) -> void:
+	var width: int = 0
+	if _narrow_font != null:
+		width = _narrow_font.measure_line(text)
+	elif _body_font != null:
+		width = _body_font.measure_line(text)
+	_draw_narrow_top(text, Vector2(float(right_x - width), float(top)), color)
+
+
+## Roster modal (§3.10). Geometria medida em `probe14/05_hall.png`; a primeira
+## linha aparece selecionada (barra preta). Scrollbar e botões são desenho da
+## moldura: a captura mostra a barra e os rótulos, mas não a navegação interna
+## (G7), então o port só fecha por tecla/Esc e Cancel.
+func _draw_roster() -> void:
+	draw_rect(ROSTER_FRAME, BLACK, true)
+	draw_rect(ROSTER_INNER, WHITE, true)
+	draw_rect(ROSTER_TITLE_BAR, UI_BLUE, true)
+	_center_body_line_color(
+		_string("roster_title"), ROSTER_TITLE_CENTER_X, ROSTER_TITLE_TOP, WHITE
+	)
+	draw_rect(Rect2(ROSTER_INNER.position.x, ROSTER_SEPARATOR_Y, ROSTER_INNER.size.x, 1), BLACK, true)
+	_center_body_line_color(_string("roster_name"), ROSTER_NAME_CENTER_X, ROSTER_HEADER_TOP, BLACK)
+	_center_body_line_color(_string("roster_rank"), ROSTER_RANK_CENTER_X, ROSTER_HEADER_TOP, BLACK)
+	_center_body_line_color(_string("roster_cases"), ROSTER_CASES_CENTER_X, ROSTER_HEADER_TOP, BLACK)
+	var records: Array = flow.get_roster_lines() if flow != null else []
+	var shown: int = mini(records.size(), ROSTER_MAX_ROWS)
+	for index: int in range(shown):
+		var record: Dictionary = records[index] as Dictionary
+		var top: int = ROSTER_LIST_FIRST_TOP + index * ROSTER_ROW_STEP
+		var color: Color = BLACK
+		if index == 0:
+			draw_rect(ROSTER_SELECTION, BLACK, true)
+			color = WHITE
+		_draw_narrow_top(
+			str(record.get("name", "")), Vector2(float(ROSTER_NAME_X), float(top)), color
+		)
+		_draw_narrow_right(str(record.get("rank", "")), ROSTER_RANK_RIGHT_X, top, color)
+		_draw_narrow_right(str(int(record.get("cases", 0))), ROSTER_CASES_RIGHT_X, top, color)
+	_draw_roster_scrollbar()
+	_draw_roster_button(ROSTER_DELETE_RECT, ROSTER_DELETE_LABEL, ROSTER_DELETE_KEY)
+	_draw_roster_button(ROSTER_CANCEL_RECT, ROSTER_CANCEL_LABEL, ROSTER_CANCEL_KEY)
+
+
+func _draw_roster_scrollbar() -> void:
+	draw_rect(ROSTER_SCROLL_TRACK, WHITE, true)
+	draw_rect(Rect2(305, 51, 1, 111), BLACK, true)
+	draw_rect(Rect2(306, 52, 2, 111), Color(0.333, 0.333, 0.333), true)
+	draw_rect(ROSTER_SCROLL_THUMB, Color(0.667, 0.667, 0.667), true)
+	draw_colored_polygon(
+		PackedVector2Array([Vector2(293, 57), Vector2(297, 52), Vector2(301, 57)]),
+		BLACK
+	)
+	draw_colored_polygon(
+		PackedVector2Array([Vector2(293, 156), Vector2(297, 161), Vector2(301, 156)]),
+		BLACK
+	)
+
+
+func _draw_roster_button(rect: Rect2, label: String, key_label: String) -> void:
+	draw_rect(rect, BLACK, true)
+	draw_rect(Rect2(rect.position + Vector2(1, 1), rect.size - Vector2(2, 2)), UI_YELLOW, true)
+	var label_width: int = _body_font.measure_line(label) if _body_font != null else 0
+	var key_width: int = _small_font.measure_line(key_label) if _small_font != null else 0
+	var group_width: int = label_width + ROSTER_BUTTON_KEY_GAP + key_width
+	var x: float = rect.position.x + (rect.size.x - float(group_width)) * 0.5
+	_body_font_top(label, Vector2(x, float(ROSTER_BUTTON_LABEL_TOP)), BLACK)
+	# O nome da tecla é amarelo com contorno preto, como na captura.
+	_draw_small_outlined(
+		key_label,
+		Vector2(x + float(label_width + ROSTER_BUTTON_KEY_GAP), float(ROSTER_BUTTON_LABEL_TOP)),
+		UI_YELLOW
+	)
+
+
+## Hall da Fama (§3.11): moldura 3001 centrada, nomes em duas colunas e a
+## mensagem de vazio do EXE. Sem captura 1990 (G2), a posição das colunas segue
+## o modelo do 1986 dentro da área azul da moldura.
+func _draw_hall() -> void:
+	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
+	if _hall_texture != null:
+		draw_texture_rect(_hall_texture, HALL_FRAME, false)
+	else:
+		draw_rect(HALL_FRAME, UI_BLUE, true)
+	var names: PackedStringArray = (
+		flow.get_hall_of_fame_lines() if flow != null else PackedStringArray()
+	)
+	if names.is_empty():
+		_center_body_line_color(_string("hall_empty"), HALL_EMPTY_CENTER_X, HALL_EMPTY_TOP, WHITE)
+	else:
+		for index: int in range(names.size()):
+			var column_x: int = HALL_LEFT_X if index % 2 == 0 else HALL_RIGHT_X
+			var row_top: int = HALL_ROW_FIRST_TOP + (index / 2) * HALL_ROW_STEP
+			_body_font_top(names[index], Vector2(float(column_x), float(row_top)), WHITE)
+	_center_narrow_line(_string("footer_continue_line1"), 160.0, OUTCOME_FOOTER_TOP)
+	_center_narrow_line(_string("footer_continue_line2"), 160.0, OUTCOME_FOOTER_TOP + 10)
+
+
+## Dossiê (§3.12): dropdown `[live]`, card sem captura (G4). O retrato é
+## 1301..1310 e os cinco atributos vêm do programa 1986 (ponte documentada);
+## a moldura reaproveita a geometria medida do roster modal.
+func _draw_dossier() -> void:
+	draw_rect(DOSSIER_FRAME, BLACK, true)
+	draw_rect(DOSSIER_INNER, WHITE, true)
+	draw_rect(DOSSIER_TITLE_BAR, UI_BLUE, true)
+	var name: String = get_dossier_name()
+	_center_body_line_color(name, ROSTER_TITLE_CENTER_X, ROSTER_TITLE_TOP, WHITE)
+	if _pack != null:
+		var portrait: Texture2D = _pack.load_resource_texture(get_dossier_portrait_id())
+		if portrait != null:
+			draw_texture_rect(portrait, DOSSIER_PORTRAIT, false)
+	if flow == null:
+		return
+	var record: Dictionary = flow.get_suspect_record(_dossier_index)
+	var attributes: Array = record.get("attributes", []) as Array
+	for field: int in range(mini(5, attributes.size())):
+		var top: int = DOSSIER_FIELD_TOP + field * DOSSIER_FIELD_STEP
+		var label: String = flow.get_warrant_field_label(field) + ":"
+		var value: String = flow.get_warrant_option(field, int(attributes[field]) - 1)
+		_body_font_top(label, Vector2(float(DOSSIER_FIELD_X), float(top)), BLACK)
+		_body_font_top(value, Vector2(float(DOSSIER_VALUE_X), float(top)), BLACK)
+
+
+## Desfecho (§3.13, G3): página cheia preta, arte 1630 (JAIL) quando há prisão
+## e o texto da página corrente. A posição exata da arte e do texto no original
+## não foi capturada; o port usa a área da ilustração e o painel direito como
+## referência conservadora. `Press any key` é o rodapé do sign-on.
+func _draw_outcome() -> void:
+	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
+	if flow == null:
+		return
+	var page: String = flow.get_outcome_page_text()
+	if page == FlowScript.OUTCOME_PAGE_ROSTER:
+		_draw_roster()
+		_draw_outcome_footer()
+		return
+	var text_x: int = OUTCOME_NEXT_TEXT_X
+	var text_width: int = OUTCOME_NEXT_TEXT_WIDTH
+	if flow.outcome_arrest_shown() and _jail_texture != null:
+		draw_texture_rect(_jail_texture, OUTCOME_ART, false)
+		text_x = OUTCOME_TEXT_X
+		text_width = OUTCOME_TEXT_WIDTH
+	_draw_page_text(page, text_x, OUTCOME_TEXT_TOP, text_width)
+	_draw_outcome_footer()
+
+
+func _draw_outcome_footer() -> void:
+	_center_narrow_line(_string("footer_continue_line1"), 160.0, OUTCOME_FOOTER_TOP)
+	_center_narrow_line(_string("footer_continue_line2"), 160.0, OUTCOME_FOOTER_TOP + 10)
+
+
+## Próximo caso: a pergunta do fluxo e os botões Yes/No do sign-on. O layout
+## 1990 do desfecho ainda é `[unk]` (G3); o importante é o fluxo não travar.
+func _draw_next_case() -> void:
+	draw_rect(Rect2(0, 12, 320, 188), BLACK, true)
+	if flow == null:
+		return
+	_draw_page_text(flow.next_case_prompt_text(), OUTCOME_NEXT_TEXT_X, OUTCOME_TEXT_TOP, OUTCOME_NEXT_TEXT_WIDTH)
+	_draw_dialog()
+
+
+## Texto de página: `\r` separa parágrafos, a pausa `¸` é ignorada e cada
+## parágrafo quebra na largura dada, com passo 10. Linhas além do rodapé são
+## cortadas (a paginação longa do original é `[unk]`).
+func _draw_page_text(raw: String, x: int, top: int, max_width: int) -> void:
+	if raw.is_empty():
+		return
+	var max_lines: int = maxi(1, (OUTCOME_FOOTER_TOP - top) / 10)
+	var lines: Array = []
+	var cleaned: String = raw.replace("¸", "")
+	for part: String in cleaned.split("\r", true):
+		if part.strip_edges().is_empty():
+			if not lines.is_empty() and str(lines[lines.size() - 1]) != "":
+				lines.append("")
+			continue
+		if _body_font != null:
+			for wrapped: String in _body_font.wrap_text(part, max_width):
+				lines.append(wrapped)
+		else:
+			lines.append(part)
+	var shown: int = mini(lines.size(), max_lines)
+	for index: int in range(shown):
+		var line: String = str(lines[index])
+		if line.is_empty():
+			continue
+		_body_font_top(line, Vector2(float(x), float(top + index * 10)), TEXT)
+
+
+func _draw_menu_bar() -> void:
+	draw_rect(Rect2(0, 0, 320, 11), WHITE, true)
+	draw_rect(Rect2(0, 11, 320, 1), BLACK, true)
+	for index: int in range(MENU_LABELS.size()):
+		# O item 22 habilita Dossiers; a barra sempre teve os quatro rótulos.
+		_draw_menu_label(
+			MENU_LABELS[index],
+			MENU_X[index],
+			true,
+			menu_open == MENU_IDS[index]
+		)
+
+
+func _draw_menu_label(text: String, x: int, enabled: bool, active: bool) -> void:
+	if text.is_empty():
+		return
+	if _body_font == null:
+		_draw_text(text, Vector2(x, 9), 8, BLACK)
+		return
+	var width: int = _body_font.measure_line(text)
+	if active:
+		draw_rect(Rect2(float(x - 1), 0.0, float(width + 6), 11.0), BLACK, true)
+	var text_color: Color = WHITE if active else (BLACK if enabled else Color(0.66, 0.66, 0.66))
+	var first_color: Color = Color(0.333, 1.0, 1.0) if active else (
+		Color(0.667, 0.0, 0.0) if enabled else text_color
+	)
+	var top: float = 9.0 - float(_body_font.baseline)
+	var first: String = text.substr(0, 1)
+	var rest: String = text.substr(1)
+	_body_font.draw_text(self, Vector2(x, top), first, first_color)
+	_body_font.draw_text(self, Vector2(x + 1, top), first, first_color)
+	if enabled:
+		draw_rect(Rect2(x, 10, _body_font.advance_of_char(first) - 1, 1), first_color, true)
+	var rest_x: float = float(x + _body_font.advance_of_char(first))
+	_body_font.draw_text(self, Vector2(rest_x, top), rest, text_color)
+	_body_font.draw_text(self, Vector2(rest_x + 1.0, top), rest, text_color)
+
+
+func _draw_menu() -> void:
+	var rect: Rect2 = MENU_RECTS.get(menu_open, Rect2())
+	if rect.size == Vector2.ZERO:
+		return
+	draw_rect(rect, BLACK, true)
+	var inner: Rect2 = Rect2(
+		rect.position + Vector2(1, 1), rect.size - Vector2(2, 2)
+	)
+	draw_rect(inner, WHITE, true)
+	var items: Array = _menu_items(menu_open)
+	var accent: bool = menu_open != "dossiers"
+	for index: int in range(items.size()):
+		var row: Rect2 = Rect2(
+			inner.position.x,
+			inner.position.y + float(index * MENU_ITEM_STEP),
+			inner.size.x,
+			float(MENU_ITEM_STEP)
+		)
+		var focused: bool = index == menu_index
+		if focused:
+			draw_rect(row, BLACK, true)
+		_draw_menu_item(
+			str(items[index]),
+			rect.position.x + float(MENU_TEXT_INSET),
+			int(row.position.y) + 1,
+			WHITE if focused else BLACK,
+			Color(0.333, 1.0, 1.0) if focused else Color(0.667, 0.0, 0.0),
+			accent
+		)
+
+
+## Item de dropdown: primeiro caractere é o acelerador (vermelho sublinhado no
+## item normal, ciano no focado); o resto usa a cor do texto. O Dossiers não
+## tem acelerador nas capturas.
+func _draw_menu_item(
+	text: String,
+	x: float,
+	top: int,
+	color: Color,
+	accent_color: Color,
+	accent: bool
+) -> void:
+	if text.is_empty():
+		return
+	if _body_font == null:
+		_draw_text(text, Vector2(x, float(top + 7)), 7, color)
+		return
+	if not accent:
+		_body_font.draw_text(self, Vector2(x, float(top)), text, color)
+		return
+	var first: String = text.substr(0, 1)
+	var rest: String = text.substr(1)
+	_body_font.draw_text(self, Vector2(x, float(top)), first, accent_color)
+	_body_font.draw_text(self, Vector2(x + 1.0, float(top)), first, accent_color)
+	var step: int = _body_font.advance_of_char(first)
+	draw_rect(Rect2(x, float(top + 8), float(maxi(step - 1, 1)), 1.0), accent_color, true)
+	_body_font.draw_text(self, Vector2(x + float(step), float(top)), rest, color)
+	_body_font.draw_text(self, Vector2(x + float(step) + 1.0, float(top)), rest, color)
+
+
+func _draw_text(text: String, position: Vector2, font_size: int, color: Color) -> void:
+	if _body_font != null:
+		_body_font.draw_text(self, Vector2(position.x, position.y - _body_font.baseline), text, color)
+		return
+	draw_string(_font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size, color)
+
+
+func _draw_small(text: String, position: Vector2, color: Color) -> void:
+	if _small_font != null:
+		_small_font.draw_text(self, Vector2(position.x, position.y - _small_font.baseline), text, color)
+		return
+	draw_string(_font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 7, color)
+
+
+func _center_body_line(text: String, center_x: float, top: int) -> void:
+	_center_body_line_color(text, center_x, top, TEXT)
+
+
+func _center_body_line_color(
+	text: String, center_x: float, top: int, color: Color
+) -> void:
+	if text.is_empty():
+		return
+	var measured: float = 0.0
+	if _body_font != null:
+		measured = float(_body_font.measure_line(text))
+		_body_font.draw_text(
+			self,
+			Vector2(center_x - measured * 0.5, float(top)),
+			text,
+			color
+		)
+		return
+	measured = _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 8).x
+	_draw_text(
+		text, Vector2(center_x - measured * 0.5, float(top + 8)), 8, color
+	)
+
+
+## Texto da fonte `body` com o topo da caixa do glifo em `position`.
+func _body_font_top(text: String, position: Vector2, color: Color) -> void:
+	if _body_font != null:
+		_body_font.draw_text(self, position, text, color)
+	else:
+		_draw_text(text, position + Vector2(0, 7), 7, color)
+
+
+## Texto da fonte `small` com o topo da caixa do glifo em `position` (os
+## rótulos do mapa usam o topo, não a linha de base).
+func _draw_small_top(text: String, position: Vector2, color: Color) -> void:
+	if _small_font != null:
+		_small_font.draw_text(self, position, text, color)
+	else:
+		_draw_text(text, position + Vector2(0, 5), 5, color)
+
+
+## Quebra uma linha impressa na largura do papel (fonte `narrow`). Linha vazia
+## vira uma linha vazia para preservar os parágrafos das mensagens 1990.
+func _wrap_printer_line(raw: String) -> Array:
+	if raw.is_empty():
+		return [""]
+	if _narrow_font != null:
+		var result: Array = []
+		for line: String in _narrow_font.wrap_text(raw, PAPER_TEXT_WIDTH):
+			result.append(line)
+		return result
+	return [raw]
+
+
+func _center_small(text: String, x: int, width: int, baseline: int) -> void:
+	if text.is_empty():
+		return
+	var measured: float = 0.0
+	if _small_font != null:
+		measured = float(_small_font.measure_line(text))
+	else:
+		measured = _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 7).x
+	var position: Vector2 = Vector2(x + (width - measured) * 0.5, baseline)
+	_draw_small(text, position, TEXT)
+
+
+func _draw_wrapped(text: String, origin: Vector2, max_width: float, font_size: int) -> void:
+	if _body_font != null:
+		var lines: PackedStringArray = _body_font.wrap_text(text, int(max_width))
+		for index: int in range(lines.size()):
+			var top: float = origin.y + float(index * _body_font.line_height)
+			_body_font.draw_text(self, Vector2(origin.x, top), lines[index], TEXT)
+		return
+	var words: PackedStringArray = text.split(" ", false)
+	var line: String = ""
+	var y: float = origin.y
+	for word: String in words:
+		var candidate: String = word if line.is_empty() else line + " " + word
+		var width: float = _font.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
+		if width > max_width and not line.is_empty():
+			_draw_text(line, Vector2(origin.x, y), font_size, TEXT)
+			line = word
+			y += 10.0
+		else:
+			line = candidate
+	if not line.is_empty():
+		_draw_text(line, Vector2(origin.x, y), font_size, TEXT)
+
+
+# -- teclado de toque (cópia do 1986, geometria 1990) ----------------------
+
+func _draw_touch_keyboard() -> void:
+	var rects: Array[Rect2] = _touch_key_rects()
+	var labels: PackedStringArray = _touch_labels()
+	for index: int in range(rects.size()):
+		draw_rect(rects[index], WHITE, true)
+		draw_rect(rects[index], BLACK, false, 1.0)
+		var label: String = labels[index]
+		var measured: int = 0
+		if _small_font != null:
+			measured = _small_font.measure_line(label)
+		var x: float = rects[index].position.x + (rects[index].size.x - float(measured)) * 0.5
+		if _small_font != null:
+			_small_font.draw_text(self, Vector2(x, rects[index].position.y + 4.0), label, BLACK)
+		else:
+			_draw_text(label, Vector2(x, rects[index].position.y + 11.0), 7, BLACK)
+
+
+func _touch_key_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	for row_index: int in range(TOUCH_ROWS.size()):
+		var row: String = TOUCH_ROWS[row_index]
+		for column: int in range(row.length()):
+			rects.append(Rect2(6.0 + column * 31.0, 148.0 + row_index * 16.0, 28.0, 14.0))
+		if row_index == TOUCH_ROWS.size() - 1:
+			var extra: int = row.length()
+			rects.append(Rect2(6.0 + extra * 31.0, 148.0 + row_index * 16.0, 42.0, 14.0))
+			rects.append(Rect2(6.0 + extra * 31.0 + 44.0, 148.0 + row_index * 16.0, 42.0, 14.0))
+			rects.append(Rect2(6.0 + extra * 31.0 + 88.0, 148.0 + row_index * 16.0, 60.0, 14.0))
+	return rects
+
+
+func _touch_labels() -> PackedStringArray:
+	var labels: PackedStringArray = PackedStringArray()
+	for row: String in TOUCH_ROWS:
+		for index: int in range(row.length()):
+			labels.append(row.substr(index, 1))
+	labels.append("SPACE")
+	labels.append("DEL")
+	labels.append("ENTER")
+	return labels
+
+
+func _touch_label_at(key_rect: Rect2) -> String:
+	var rects: Array[Rect2] = _touch_key_rects()
+	var labels: PackedStringArray = _touch_labels()
+	for index: int in range(rects.size()):
+		if rects[index] == key_rect:
+			return labels[index]
+	return ""
+
+
+# -- utilidades ------------------------------------------------------------
+
+func _string(key: String) -> String:
+	return str(_strings.get(key, ""))

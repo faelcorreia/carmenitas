@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Testes do pack 1990 (`tools/build_resource_pack_1990.py`).
+
+Fixtures sinteticas para as funcoes puras; o teste de integracao usa a copia
+local do jogo e e pulado quando ela nao existe.
+
+Uso:
+
+    python3 -I tests/test_build_resource_pack_1990.py
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOLS = ROOT / "tools"
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+
+import build_resource_pack_1990 as packer  # noqa: E402
+
+
+class PureTest(unittest.TestCase):
+    def test_unpack_4bpp(self) -> None:
+        self.assertEqual(
+            packer.unpack_4bpp(bytes([0x12, 0x34]), 4, 1),
+            bytes([1, 2, 3, 4]),
+        )
+
+    def test_unpack_1bpp(self) -> None:
+        self.assertEqual(
+            packer.unpack_1bpp(bytes([0b10110000]), 8, 1),
+            bytes([1, 0, 1, 1, 0, 0, 0, 0]),
+        )
+
+    def test_resource_names(self) -> None:
+        self.assertEqual(packer.resource_name(1001), "desk_printer")
+        self.assertEqual(packer.resource_name(1003), "world_map")
+        self.assertEqual(packer.resource_name(1101), "witness_portrait")
+        self.assertEqual(packer.resource_name(3001), "hall_frame")
+
+    def test_image_png_is_a_png(self) -> None:
+        palette = [[i * 17, i * 17, i * 17] for i in range(16)]
+        png = packer.image_png(bytes([0x12, 0x34]), 4, 1, 4, palette)
+        self.assertTrue(png.startswith(b"\x89PNG"))
+        from PIL import Image
+        image = Image.open(io.BytesIO(png))
+        self.assertEqual(image.size, (4, 1))
+
+    def test_manifest_has_no_absolute_paths(self) -> None:
+        files = {"a.png.bin": {"size": 1, "sha256": "0" * 64}}
+        manifest = {"format": packer.PACK_FORMAT, "files": files}
+        self.assertNotIn(str(ROOT), json.dumps(manifest))
+
+    def test_reads_synthetic_font(self) -> None:
+        import struct
+        header = bytes([0x41, 0x42]) + struct.pack("<HHHH", 5, 0, 1, 1)
+        offsets = struct.pack("<HH", 14, 25)
+        glyph = struct.pack("<HHBB", 5, 4, 1, 0) + bytes([0x60, 0x90, 0xF0, 0x90, 0x90])
+        data = header + offsets + glyph + glyph
+        parsed = packer.decoder.read_font_bytes(data, 0, "test")
+        self.assertEqual(parsed["first"], 0x41)
+        self.assertEqual(parsed["last"], 0x42)
+        self.assertEqual(parsed["line_height"], 6)
+        self.assertEqual(parsed["glyphs"][0]["rows"],
+                         ["60", "90", "f0", "90", "90"])
+        self.assertEqual(parsed["glyphs"][0]["step"], 5)
+
+
+class IntegrationTest(unittest.TestCase):
+    def _paths(self) -> tuple[Path, Path, Path]:
+        image = ROOT / "assets/extracted/1990/enhanced-1990/CARMEN_ENHANCED_UNPACKED.bin"
+        source = ROOT / "assets/originals/1990"
+        if not image.exists() or not (source / "CITIES.DAT").exists():
+            self.skipTest("original 1990 files are not present")
+        return source, image, ROOT / "build/1990/pack-test"
+
+    def test_builds_deterministic_pack(self) -> None:
+        source, image, out = self._paths()
+        first = Path(tempfile.mkdtemp()) / "a"
+        second = Path(tempfile.mkdtemp()) / "b"
+        packer.build(source, image, first)
+        packer.build(source, image, second)
+        manifest = json.loads((first / "manifest.json").read_text())
+        self.assertEqual(
+            manifest["counts"],
+            {"cities": 30, "screens": 21, "resources": 135,
+             "locations": 12, "fonts": 3, "strings": 35,
+             "clue_strings": 100, "computer_strings": 13},
+        )
+        self.assertFalse(manifest["palette_pending"])
+        cities = json.loads((first / "cities.json").read_text())
+        self.assertEqual(len(cities), 30)
+        self.assertEqual(
+            len(json.loads((first / "palettes.json").read_text())), 30
+        )
+        locations = json.loads((first / "locations.json").read_text())
+        self.assertEqual(len(locations), 12)
+        self.assertEqual((locations[0], locations[-1]),
+                         ("Bank", "Foreign Ministry"))
+        clue_strings = json.loads((first / "clue_strings.json").read_text())
+        self.assertEqual(len(clue_strings["at_previous_city"]), 8)
+        self.assertEqual(len(clue_strings["at_suspect_city"]), 4)
+        self.assertEqual(len(clue_strings["generic"]), 12)
+        self.assertEqual(len(clue_strings["roles"]), 12)
+        self.assertEqual(clue_strings["roles"][5][2], "Baggage clerk")
+        self.assertEqual(
+            [len(group) for group in clue_strings["attribute_phrases"]],
+            [6, 4, 5, 4, 2],
+        )
+        self.assertEqual(
+            clue_strings["attribute_phrases"][3][1][2],
+            "\u0080had\u0082driver along",
+        )
+        fonts = json.loads((first / "fonts.json").read_text())
+        self.assertEqual([font["name"] for font in fonts],
+                         ["small", "body", "narrow"])
+        body = next(font for font in fonts if font["name"] == "body")
+        self.assertEqual((body["base"], body["baseline"], body["descender"]),
+                         ("0x184f5", 7, 2))
+        body_glyphs = {glyph["code"]: glyph for glyph in body["glyphs"]}
+        self.assertEqual(
+            body_glyphs[ord("A")]["rows"],
+            ["78", "cc", "cc", "fc", "cc", "cc", "cc"],
+        )
+        self.assertEqual(
+            sum(body_glyphs[ord(char)]["step"] for char in "San Marino"), 65
+        )
+        small = next(font for font in fonts if font["name"] == "small")
+        self.assertEqual((small["baseline"], small["descender"]), (5, 0))
+        strings = json.loads((first / "strings.json").read_text())
+        self.assertEqual(len(strings), 35)
+        self.assertEqual(strings["roster_title"], "Acme Detective Roster")
+        self.assertEqual(strings["roster_name"], "Name")
+        self.assertEqual(strings["roster_rank"], "Rank")
+        self.assertEqual(strings["roster_cases"], "Cases")
+        self.assertEqual(strings["hall_title"], "Hall of Fame")
+        self.assertEqual(strings["hall_empty"], "The Hall of Fame is empty.")
+        self.assertEqual(
+            strings["sign_on_prompt"],
+            "Detective at keyboard, please identify yourself:",
+        )
+        self.assertEqual(
+            strings["sign_on_no_record"],
+            "There is no record of your name on Interpol files.",
+        )
+        self.assertEqual(strings["sign_on_new_here"], "Are you new here?")
+        self.assertEqual(strings["sign_on_yes_no"], "(Y/N)")
+        self.assertEqual(strings["assignment_flash"], "*** FLASH ***")
+        self.assertEqual(
+            strings["assignment_track"],
+            "Track the thief from %s to %s hideout and arrest %s!",
+        )
+        self.assertEqual(
+            strings["footer_continue_line2"], "button to continue."
+        )
+        computer = json.loads((first / "computer_strings.json").read_text())
+        self.assertEqual(len(computer), 13)
+        self.assertEqual(
+            [computer[key] for key in
+             ("sex", "hobby", "hair", "feature", "vehicle", "compute")],
+            ["SEX", "HOBBY", "HAIR", "FEATURE", "VEHICLE", "COMPUTE"],
+        )
+        self.assertEqual(computer["ready"], "READY.")
+        self.assertEqual(computer["wait"], "Wait...")
+        self.assertEqual(
+            computer["eliminated"],
+            "The information provided eliminates all possible suspects.",
+        )
+        self.assertEqual(
+            computer["no_warrant"], "No warrant has been issued."
+        )
+        self.assertEqual(
+            computer["suspect_one"],
+            "Suspect:\r%s\r\rYou now have a warrant to arrest %s.",
+        )
+        self.assertEqual(
+            computer["issued"], "You now have a warrant to arrest %s."
+        )
+        self.assertEqual(computer["suspects"], "Suspects:")
+        resources = json.loads((first / "resources.json").read_text())
+        self.assertEqual(len(resources), 135)
+        self.assertEqual({item["group"] for item in resources}, set(packer.UI_GROUPS))
+        for city in cities:
+            self.assertIn("map", city)
+            self.assertTrue(0 <= city["map"]["x"] < 300)
+            self.assertTrue(0 <= city["map"]["y"] < 107)
+        athens = next(city for city in cities if city["id"] == 100)
+        self.assertEqual((athens["map"]["x"], athens["map"]["y"]), (170, 35))
+        self.assertEqual(
+            athens["categories"], [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12]
+        )
+        map_resource = next(item for item in resources if item["id"] == 1003)
+        self.assertEqual(
+            (map_resource["width"], map_resource["height"]), (300, 107)
+        )
+        for relative in manifest["files"]:
+            left = (first / relative).read_bytes()
+            right = (second / relative).read_bytes()
+            self.assertEqual(
+                hashlib.sha256(left).hexdigest(),
+                hashlib.sha256(right).hexdigest(),
+                relative,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

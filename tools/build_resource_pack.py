@@ -3,8 +3,8 @@
 pacote de recursos carregavel pelo projeto Godot.
 
 O jogo original NAO e distribuido com este projeto. O usuario precisa apontar
-para a propria copia (por exemplo `wiwics/` ou
-`versions/original-1986-cga/source/`) via `--source`. O conversor apenas le
+para a propria copia (por exemplo `assets/originals/1986/` ou
+`assets/originals/1986/`) via `--source`. O conversor apenas le
 esses arquivos e escreve o pacote em `godot/assets/generated/` (ignorado pelo
 git) ou no diretorio indicado por `--out`.
 
@@ -35,8 +35,8 @@ bytes originais e o loader valide o SHA-256 do manifest.
 
 Uso:
 
-    python3 -I tools/build_resource_pack.py --source wiwics
-    python3 -I tools/build_resource_pack.py --source versions/original-1986-cga/source \
+    python3 -I tools/build_resource_pack.py --source assets/originals/1986
+    python3 -I tools/build_resource_pack.py --source assets/originals/1986 \
         --out /tmp/pack-1986
 
 O decodificador de imagem e o leitor de .CIT sao os mesmos usados pelos
@@ -82,7 +82,7 @@ PROGRAM_FORMAT_ID = "carmen-sandiego-1986-program"
 PROGRAM_FORMAT_VERSION = 1
 
 # Enderecos no imagem descompactada do CARMEN.EXE (base 0). Foram levantados
-# na analise do binario (ver reference/ghidra-named) e sao revalidados antes
+# na analise do binario (ver assets/extracted/1986/ghidra-named) e sao revalidados antes
 # da extracao.
 FONT_OFFSET = 0x573
 RANK_TABLE_OFFSET = 0xDE2B
@@ -178,7 +178,7 @@ PROGRAM_STRINGS = {
     "wait_continue": 0xE35D,
     # F30 (`reference/screens-1986.md` §9.10): página do roster do epílogo
     # ("Acme Detective Roster", 26_9). Offsets da imagem descompactada, os de
-    # `reference/strings/unpacked-strings.tsv`.
+    # `assets/extracted/1986/strings/unpacked-strings.tsv`.
     "roster_title": 0xE2AC,
     "roster_name": 0xE287,
     "roster_rank": 0xE2A6,
@@ -210,11 +210,11 @@ PROGRAM_STRINGS = {
     "warrant_suspects": 0x04C6,
     "warrant_issued": 0x04DC,
     # "READY.\r" logo a "Suspect:" (0x04BB) na mesma tabela do original
-    # (`reference/unpacked/CARMEN_UNPACKED.BIN`, offset 1203 = 0x04B3); usado
+    # (`assets/extracted/1986/unpacked/CARMEN_UNPACKED.BIN`, offset 1203 = 0x04B3); usado
     # no terminal do mandado (F26, `reference/screens-1986.md` §9.6).
     "warrant_ready": 0x04B3,
     # Título do computador de mandados em P3 (F26, `reference/screens-1986.md` §9.6):
-    # "CRIME COMPUTER" em `reference/unpacked/CARMEN_UNPACKED.BIN`, offset 740 = 0x02E4.
+    # "CRIME COMPUTER" em `assets/extracted/1986/unpacked/CARMEN_UNPACKED.BIN`, offset 740 = 0x02E4.
     "warrant_title": 0x02E4,
     "menu_compute": 0x031F,
     "timeout_prefix": 0xE902,
@@ -280,7 +280,7 @@ def discover_source(source: Path) -> tuple[list[Path], Path, Path | None]:
         raise PackError(
             f"diretório de origem não encontrado: {source}\n"
             "aponte --source para a sua cópia da versão 1986, por exemplo "
-            "wiwics/ ou versions/original-1986-cga/source/"
+            "assets/originals/1986/ ou assets/originals/1986-wiwics/"
         )
     if not source.is_dir():
         raise PackError(f"--source não é um diretório: {source}")
@@ -965,7 +965,7 @@ def main(argv: list[str] | None = None) -> int:
         "--source",
         type=Path,
         default=None,
-        help="diretório da versão 1986 (.CIT + CARMEN.DAT), ex.: wiwics/",
+        help="diretório da versão 1986 (.CIT + CARMEN.DAT), ex.: assets/originals/1986/",
     )
     parser.add_argument(
         "--out",
@@ -979,7 +979,7 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=(
             "diretório da versão enhanced 1990 com MIDISND.DAT e DIGISND.DAT "
-            "(ex.: versions/enhanced-1990-vga/source/)"
+            "(ex.: assets/originals/1990/)"
         ),
     )
     parser.add_argument(
@@ -998,7 +998,7 @@ def main(argv: list[str] | None = None) -> int:
         help=(
             "diretório da versão deluxe 1992 com AUDIO.DAT, DIGISND.DAT, "
             "IBM_SND.DAT, MIDISND.DAT e MT32SND.DAT "
-            "(ex.: versions/deluxe-1992-vga/source/)"
+            "(ex.: assets/originals/1992/)"
         ),
     )
     parser.add_argument(

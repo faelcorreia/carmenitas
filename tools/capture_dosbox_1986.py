@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reproducible headless capture of the 1986 Carmen Sandiego screens in DOSBox.
 
-Runs the original ``wiwics/CARMEN.EXE`` inside DOSBox 0.74-3 on a private Xvfb
+Runs the original ``assets/originals/1986/CARMEN.EXE`` inside DOSBox 0.74-3 on a private Xvfb
 display, injects a fixed keyboard sequence through XTEST (xdotool is not
 required), and saves DOSBox's own Ctrl+F5 screenshots.
 
@@ -24,7 +24,7 @@ the SHA-256 is stable while the screen is static.  ``--runs N`` repeats the
 whole flow in fresh DOSBox instances, compares the hashes and records the
 result in ``manifest.json``.
 
-Output goes only to an ignored directory (default ``reference/captures``).
+Output goes only to an ignored directory (default ``assets/extracted/1986/captures``).
 No image or text from the original game is embedded in this script.
 
 Dependencies: python3, Pillow, numpy, ImageMagick ``import``, Xvfb, DOSBox
@@ -59,8 +59,8 @@ except ImportError as exc:  # pragma: no cover
     raise SystemExit(f"missing dependency: {exc}") from exc
 
 ROOT = Path(__file__).resolve().parents[1]
-WIWICS = ROOT / "wiwics"
-DEFAULT_OUT = ROOT / "reference" / "captures"
+WIWICS = ROOT / "assets" / "originals" / "1986"
+DEFAULT_OUT = ROOT / "assets" / "extracted" / "1986" / "captures"
 
 # Name typed on the sign-on screen (XTEST sends the unshifted key, i.e. "test").
 DETECTIVE_NAME = "TEST"
@@ -654,7 +654,7 @@ def build_manifest(out_dir: Path, run_hashes, command, display, config_text,
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT,
-                        help="output directory (default: reference/captures)")
+                        help="output directory (default: assets/extracted/1986/captures)")
     parser.add_argument("--display", default=":97",
                         help="private Xvfb display (default: :97)")
     parser.add_argument("--runs", type=int, default=1,

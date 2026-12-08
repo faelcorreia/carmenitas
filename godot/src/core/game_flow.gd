@@ -196,6 +196,13 @@ func get_rank_name() -> String:
 	return _rank_name_for_solved(_detective_solved)
 
 
+## O sign-on 1990 pergunta "Are you new here?" somente quando o nome não está
+## no roster; nome já existente segue direto. O caminho 1986 não usa este
+## método e mantém o comportamento anterior.
+func has_detective(name_value: String) -> bool:
+	return _find_roster_index(name_value) >= 0
+
+
 func _rank_name_for_solved(solved: int) -> String:
 	if _ranks.is_empty():
 		return ""
@@ -398,6 +405,39 @@ func get_hall_of_fame_lines() -> PackedStringArray:
 		var entry: Dictionary = entry_value as Dictionary
 		lines.append(str(entry.get("name", "")))
 	return lines
+
+
+## Dossiês 1990: os 10 vilões vêm da tabela `suspects` do programa (a mesma
+## dos mandados). O shell só lê; a ordem é a da tabela e casa com o dropdown
+## capturado em `probe14/06_menu_d`. Nenhuma regra do 1986 lê estes getters.
+func get_suspect_count() -> int:
+	return _array(_program_data, "suspects").size()
+
+
+func get_suspect_record(index: int) -> Dictionary:
+	var suspects: Array = _array(_program_data, "suspects")
+	if index < 0 or index >= suspects.size():
+		return {}
+	var value: Variant = suspects[index]
+	if typeof(value) != TYPE_DICTIONARY:
+		return {}
+	return (value as Dictionary).duplicate(true)
+
+
+## Texto de uma opção de atributo (0-based) da tabela `warrant_options`. O
+## dossiê 1990 usa os mesmos valores do mandado enquanto a tabela própria do
+## EXE 1990 não é extraída (ver BACKLOG, item 22).
+func get_warrant_option(field: int, option: int) -> String:
+	var table: Array = _array(_program_data, "warrant_options")
+	if field < 0 or field >= table.size():
+		return ""
+	var options: Variant = table[field]
+	if typeof(options) != TYPE_ARRAY:
+		return ""
+	var values: Array = options as Array
+	if option < 0 or option >= values.size():
+		return ""
+	return str(values[option])
 
 
 ## F30b (§9.11, 0x219c5): Ctrl-L só é tratado no menu principal da cidade
@@ -604,6 +644,16 @@ func close_screen() -> bool:
 	return true
 
 
+## SEE/HIDE: o 1986 desenha a lista no menu da cidade e o `Esc` só fecha
+## sub-telas. Este fecho explícito atende ao 1990, onde HIDE/Esc recolhe a
+## lista sem sair da cidade. O caminho 1986 não chama este método.
+func close_connections() -> bool:
+	if not connections_visible:
+		return false
+	connections_visible = false
+	return true
+
+
 func get_connections() -> Array:
 	if engine == null:
 		return []
@@ -669,6 +719,20 @@ func get_clue_location(index: int) -> String:
 	if engine == null:
 		return ""
 	return engine.get_clue_location(index)
+
+
+## Categoria (1..12) da pista, para o ícone do local no popup 1990.
+func get_clue_category(index: int) -> int:
+	if engine == null:
+		return 0
+	return engine.get_clue_category(index)
+
+
+## Índice do papel da testemunha na última pista (0..2), para o retrato 1990.
+func get_clue_role_index(index: int) -> int:
+	if engine == null:
+		return -1
+	return engine.get_clue_role_index(index)
 
 
 func get_clue_text(index: int) -> String:
@@ -754,9 +818,17 @@ func warrant_compute() -> Dictionary:
 		1:
 			warrant_message = _string("warrant_eliminated")
 		2:
-			warrant_message = (
-				_string("warrant_issued") + "\r" + str(matches[0]) + "\r"
-			)
+			# O 1990 imprime o mandado como uma única frase com o nome duas
+			# vezes (`Suspect:\\r%s\\r\\rYou now have... %s.`); o programa 1990
+			# traz `warrant_one_template`. Sem o modelo, o 1986 segue
+			# compondo "issued" + nome, sem mudança.
+			var one_template: String = _string("warrant_one_template")
+			if one_template.is_empty():
+				warrant_message = (
+					_string("warrant_issued") + "\r" + str(matches[0]) + "\r"
+				)
+			else:
+				warrant_message = one_template.replace("%s", str(matches[0]))
 		3:
 			# F27 (§9.7): ramo de vários suspeitos do original: "Wait...", o
 			# cabeçalho "Suspects:" e um nome por linha. Sem "No warrant".

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Extract the 30 DOS *.CIT city resource files to readable JSON.
 
-Format recovered from the 1986 Broderbund release (wiwics/*.CIT).
+Format recovered from the 1986 Broderbund release (assets/originals/1986/*.CIT).
 
 File layout
 -----------
@@ -48,8 +48,8 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SRC = ROOT / "wiwics"
-DEFAULT_OUT = ROOT / "reference" / "cit"
+DEFAULT_SRC = ROOT / "assets" / "originals" / "1986"
+DEFAULT_OUT = ROOT / "assets" / "extracted" / "1986" / "cit"
 
 TRAILER_HEADER = struct.Struct("<HH")
 TRAILER_ENTRY = struct.Struct("<HIH")

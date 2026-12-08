@@ -1,18 +1,44 @@
-# Entradas originais do usuário
-versions/
-wiwics/
+# --- Assets locais (nunca versionados) -------------------------------------
+# Originais do usuário: só READMEs e manifest.json de procedência entram.
+/assets/originals/**/*
+!/assets/originals/**/
+!/assets/originals/README.md
+!/assets/originals/**/README.md
+!/assets/originals/**/manifest.json
 
-# Artefatos derivados do jogo original (ver PUBLISHING.md)
-reference/*
-!reference/diffs-1986-1990.md
-!reference/audio/
-reference/audio/*
-!reference/audio/README.md
+# Arte/dados extraídos: só READMEs entram.
+/assets/extracted/**/*
+!/assets/extracted/**/
+!/assets/extracted/README.md
+!/assets/extracted/**/README.md
 
-# Builds, caches e saídas
+# --- reference/ (documentação versionada, sem assets) ----------------------
+/reference/*
+!/reference/README.md
+!/reference/diffs-1986-1990.md
+!/reference/screens-1986.md
+!/reference/f11-vectors.md
+!/reference/rea-evaluation.md
+# Formato 1990: documentação versionada; arte fica em assets/extracted.
+!/reference/1990/
+!/reference/1990/*.md
+
+# --- Áudio: só o documento de formato é versionado -------------------------
+!/reference/audio/
+/reference/audio/*
+!/reference/audio/README.md
+
+# --- Packs gerados no Godot (só o README é versionado) ---------------------
+/godot/assets/generated/**/*
+!/godot/assets/generated/**/
+!/godot/assets/generated/README.md
+/godot/assets/generated-1990/**/*
+!/godot/assets/generated-1990/**/
+!/godot/assets/generated-1990/README.md
+
+# --- Builds, caches e saídas ----------------------------------------------
 build/
 godot/.godot/
-godot/assets/generated/
 godot/export/
 
 # Python

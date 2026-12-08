@@ -3,7 +3,7 @@
 
 As fixtures sao sinteticas e criadas em diretorio temporario pelo proprio
 teste: nenhum .CIT, .DAT ou PNG do jogo original e versionado. O teste nao
-precisa de `wiwics/` nem de qualquer arquivo do jogo.
+precisa de `assets/originals/1986/` nem de qualquer arquivo do jogo.
 
 Uso:
 
@@ -1010,7 +1010,7 @@ class UnpackCarmenDeluxeTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("comando desconhecido 0xb4", result.stderr)
 
-    def test_refuses_output_inside_repository_outside_build_and_reference(self) -> None:
+    def test_refuses_output_inside_repository_outside_build_and_extracted(self) -> None:
         packed, _expected = synthetic_deluxe_exe()
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp) / "CARMEN.EXE"
@@ -1031,13 +1031,7 @@ class UnpackCarmenDeluxeTest(unittest.TestCase):
             self.assertIn("copia do deluxe nao encontrada", result.stderr)
 
     def test_real_copy_matches_documented_image_when_present(self) -> None:
-        source = (
-            ROOT
-            / "versions"
-            / "deluxe-1992-vga"
-            / "source"
-            / "CARMEN.EXE"
-        )
+        source = ROOT / "assets" / "originals" / "1992" / "CARMEN.EXE"
         if not source.is_file():
             self.skipTest("copia do deluxe ausente")
         with tempfile.TemporaryDirectory() as tmp:

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build a human-readable reference tree from REA's decompile-all output.
 
-Input : reference/carmen-dos-decompiled/{decompile-index.json,functions/*.c}
-Output: reference/derived/{INDEX.md,CARMEN_decompiled.c,callgraph.json}
+Input : assets/extracted/1986/carmen-dos-decompiled/{decompile-index.json,functions/*.c}
+Output: assets/extracted/1986/derived/{INDEX.md,CARMEN_decompiled.c,callgraph.json}
 
 This is an internal research artifact. It contains Ghidra decompiler
 pseudocode, not original Broderbund source code.
@@ -15,8 +15,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DECOMP = ROOT / "reference" / "carmen-dos-decompiled"
-DERIVED = ROOT / "reference" / "derived"
+DECOMP = ROOT / "assets" / "extracted" / "1986" / "carmen-dos-decompiled"
+DERIVED = ROOT / "assets" / "extracted" / "1986" / "derived"
 
 HEADER_RE = re.compile(r"^//\s*(name|address|range|body|non_contiguous):\s*(.*)$")
 CALL_RE = re.compile(r"\bFUN_1000_([0-9a-fA-F]{4})\b")
@@ -97,7 +97,7 @@ def main() -> None:
     lines = [
         "# CARMEN.EXE - índice de funções decompiladas",
         "",
-        f"- Alvo: `wiwics/CARMEN.EXE` (SHA-256 `{index['target_sha256']}`)",
+        f"- Alvo: `assets/originals/1986/CARMEN.EXE` (SHA-256 `{index['target_sha256']}`)",
         "- Formato: DOS MZ, x86 16-bit real mode (Ghidra load segment `0x1000`)",
         "- Provider: Ghidra 12.1.2 via REA 6.8.0",
         f"- Funções: {len(funcs)} ({sum(f['body_lines'] for f in funcs)} linhas de pseudocódigo)",

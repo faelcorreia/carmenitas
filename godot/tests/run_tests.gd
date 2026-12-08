@@ -18,7 +18,10 @@ const CaseTypesScript = preload("res://src/core/case_types.gd")
 const CaseFileScript = preload("res://src/core/case_file.gd")
 const ScreenScalerScript = preload("res://src/app/screen_scaler.gd")
 const ResourcePackScript = preload("res://src/assets/resource_pack.gd")
+const ResourcePack1990Script = preload("res://src/assets/resource_pack_1990.gd")
+const GameScreen1990Script = preload("res://src/app/game_screen_1990.gd")
 const FontScript = preload("res://src/core/bitmap_font.gd")
+const Font1990Script = preload("res://src/core/bitmap_font_1990.gd")
 const FlowScript = preload("res://src/core/game_flow.gd")
 const EngineScript = preload("res://src/core/case_engine.gd")
 const PcSpeakerScript = preload("res://src/core/pc_speaker.gd")
@@ -49,6 +52,8 @@ func _run_tests() -> void:
 	_test_screen_scaler()
 	_test_scene_smoke()
 	_test_resource_pack()
+	_test_resource_pack_1990()
+	_test_ui_1990()
 	_test_f5_program_and_font()
 	_test_f5_flow_determinism()
 	_test_f5_scene_keyboard_and_touch()
@@ -382,6 +387,1220 @@ func _test_resource_pack() -> void:
 			)
 		if int(counts.get("dat_aliases", 0)) > 0:
 			_check(not pack.get_aliases().is_empty(), "alias index is populated")
+
+
+func _test_resource_pack_1990() -> void:
+	_section("resource_pack_1990")
+
+	var pack_path: String = ResourcePack1990Script.DEFAULT_PACK_PATH
+	if not ResourcePack1990Script.pack_exists(pack_path):
+		print("  SKIP  generated 1990 pack not present (%s)" % pack_path)
+		return
+
+	var pack: ResourcePack1990Script = ResourcePack1990Script.new()
+	var loaded: bool = pack.load_pack(pack_path)
+	_check(loaded, "1990 manifest validates format, sizes and SHA-256")
+	if not loaded:
+		for message: String in pack.errors:
+			print("      error: %s" % message)
+		return
+	_check(pack.errors.is_empty(), "1990 pack reports no validation errors")
+
+	var counts: Dictionary = pack.get_counts()
+	_check(int(counts.get("cities", -1)) == 30, "1990 city count is 30")
+	_check(int(counts.get("screens", -1)) == 21, "1990 screen count is 21")
+	_check(int(counts.get("palettes", -1)) == 30, "1990 palette count is 30")
+	_check(int(counts.get("resources", -1)) == 135, "1990 UI resource count is 135")
+	_check(pack.get_cities().size() == 30, "1990 city index is not empty")
+	_check(pack.get_screens().size() == 21, "1990 screen index is not empty")
+	_check(pack.get_resources().size() == 135, "1990 UI resource index is not empty")
+	_check(int(counts.get("locations", -1)) == 12, "1990 location count is 12")
+	_check(pack.get_locations().size() == 12, "1990 location index is not empty")
+	_check(pack.find_location(1) == "Bank", "1990 location 1 is Bank")
+	_check(
+		pack.find_location(12) == "Foreign Ministry",
+		"1990 location 12 is Foreign Ministry"
+	)
+	_check(int(counts.get("fonts", -1)) == 3, "1990 font count is 3")
+	_check(pack.get_fonts().size() == 3, "1990 font index is not empty")
+	var body_data: Dictionary = pack.find_font("body")
+	_check(not body_data.is_empty(), "1990 body font is present")
+	if not body_data.is_empty():
+		var body_font: Font1990Script = Font1990Script.new()
+		body_font.load_font(body_data)
+		_check(body_font.baseline == 7, "1990 body font baseline is 7")
+		_check(body_font.advance_of_char("A") == 7, "1990 body A step is 7")
+		_check(body_font.measure_line("San Marino") == 65, "1990 body San Marino is 65 px")
+		_check(body_font.get_line_height() == 10, "1990 body line height is 10")
+		_check(
+			body_font.wrap_text("Postage stamps and tourism", 120).size() >= 2,
+			"1990 body wraps at the panel width"
+		)
+
+	_check(int(counts.get("strings", -1)) == 35, "1990 UI string count is 35")
+	_check(pack.has_strings(), "1990 UI strings are indexed")
+	_check(
+		pack.find_string("sign_on_prompt")
+			== "Detective at keyboard, please identify yourself:",
+		"1990 sign-on prompt comes from the EXE strings"
+	)
+	_check(
+		pack.find_string("sign_on_no_record")
+			== "There is no record of your name on Interpol files.",
+		"1990 no-record message comes from the EXE strings"
+	)
+	_check(
+		pack.find_string("footer_continue_line2") == "button to continue.",
+		"1990 continue footer comes from the EXE strings"
+	)
+	_check(
+		pack.find_string("roster_title") == "Acme Detective Roster"
+			and pack.find_string("roster_name") == "Name"
+			and pack.find_string("roster_rank") == "Rank"
+			and pack.find_string("roster_cases") == "Cases",
+		"1990 roster title and columns come from the EXE strings"
+	)
+	_check(
+		pack.find_string("hall_title") == "Hall of Fame"
+			and pack.find_string("hall_empty") == "The Hall of Fame is empty.",
+		"1990 Hall title and empty message come from the EXE strings"
+	)
+
+	_check(int(counts.get("clue_strings", -1)) == 100, "1990 clue string count is 100")
+	_check(pack.has_clue_strings(), "1990 witness clue strings are indexed")
+	var clue_strings: Dictionary = pack.get_clue_strings()
+	var clue_roles: Array = clue_strings.get("roles", []) as Array
+	_check(clue_roles.size() == 12, "1990 clue roles cover the 12 locations")
+	_check(
+		clue_roles.size() > 5 and (clue_roles[5] as Array).size() == 3
+			and str((clue_roles[5] as Array)[2]) == "Baggage clerk",
+		"1990 Airport's third role is Baggage clerk"
+	)
+	_check(
+		(clue_strings.get("at_previous_city", []) as Array).size() == 8,
+		"1990 witness prefixes come from the EXE"
+	)
+	_check(
+		(clue_strings.get("generic", []) as Array).size() == 12,
+		"1990 generic answers come from the EXE"
+	)
+	var attr_groups: Array = clue_strings.get("attribute_phrases", []) as Array
+	_check(
+		attr_groups.size() == 5
+			and (attr_groups[3] as Array).size() == 4
+			and str(((attr_groups[3] as Array)[1] as Array)[2])
+				== "\u0080had\u0082driver along",
+		"1990 vehicle attribute keeps the gender tokens"
+	)
+
+	var first_city: Dictionary = pack.find_city(100)
+	_check(not first_city.is_empty(), "1990 city 100 is present")
+	_check(pack.get_palette(100).size() == 16, "1990 city palette has 16 colours")
+	var city_map: Dictionary = first_city.get("map", {})
+	_check(not city_map.is_empty(), "1990 city 100 has a map record")
+	_check(
+		int(city_map.get("x", -1)) == 170 and int(city_map.get("y", -1)) == 35,
+		"1990 city 100 map point is x=170 y=35"
+	)
+	var categories: Array = first_city.get("categories", [])
+	_check(
+		categories.size() == 11
+		and int(categories[0]) == 1
+		and int(categories[categories.size() - 1]) == 12,
+		"1990 city 100 categories index the location table"
+	)
+	_check(not categories.has(0), "1990 city categories exclude the padding byte")
+	_check(pack.load_city_texture(100) != null, "1990 city texture loads")
+	_check(pack.load_screen_texture("carmen12") != null, "1990 screen texture loads")
+
+	for resource_id: int in [1001, 1002, 1003, 2101, 3001, 1201, 1101]:
+		var resource: Dictionary = pack.find_resource(resource_id)
+		_check(not resource.is_empty(), "1990 UI resource %d is indexed" % resource_id)
+		_check(
+			pack.load_resource_texture(resource_id) != null,
+			"1990 UI resource %d texture loads" % resource_id
+		)
+	_check(
+		int(pack.find_resource(1003).get("width", -1)) == 300
+		and int(pack.find_resource(1003).get("height", -1)) == 107,
+		"1990 map resource 1003 is 300x107"
+	)
+	_check(
+		int(pack.find_resource(2101).get("width", -1)) == 320
+		and int(pack.find_resource(2101).get("height", -1)) == 188,
+		"1990 title resource 2101 is 320x188"
+	)
+
+	var loaded_images: Dictionary = pack.load_all_textures()
+	_check(int(loaded_images.get("failed", -1)) == 0, "all 1990 textures load")
+	_check(int(loaded_images.get("cities", -1)) == 30, "all 1990 city textures load")
+	_check(int(loaded_images.get("screens", -1)) == 21, "all 1990 screen textures load")
+	_check(
+		int(loaded_images.get("resources", -1)) == 135,
+		"all 1990 UI resource textures load"
+	)
+
+
+func _test_ui_1990() -> void:
+	_section("ui_1990")
+
+	var pack_path: String = ResourcePack1990Script.DEFAULT_PACK_PATH
+	if not ResourcePack1990Script.pack_exists(pack_path):
+		print("  SKIP  generated 1990 pack not present (%s)" % pack_path)
+		return
+
+	var pack: ResourcePack1990Script = ResourcePack1990Script.new()
+	_check(pack.load_pack(pack_path), "1990 pack loads for the UI")
+	if not pack.errors.is_empty():
+		for message: String in pack.errors:
+			print("      error: %s" % message)
+		return
+
+	var screen: GameScreen1990Script = GameScreen1990Script.new()
+	_check(screen.setup(pack, false), "1990 UI setup loads the title")
+	_check(screen.get_state() == 0, "1990 UI starts on the title")
+	var flow: FlowScript = screen.get_flow()
+	_check(flow != null, "1990 UI owns a game flow")
+	if flow == null:
+		screen.free()
+		return
+
+	_press_screen(screen, KEY_ENTER)
+	_check(screen.get_state() == 1, "1990 UI title advances to sign-on")
+	_check(flow.state == FlowScript.State.SIGN_ON, "1990 flow enters sign-on")
+
+	_press_screen(screen, KEY_A)
+	_press_screen(screen, KEY_B)
+	_press_screen(screen, KEY_C)
+	_check(flow.detective_name == "ABC", "1990 sign-on echoes the typed name")
+	_press_screen(screen, KEY_BACKSPACE)
+	_check(flow.detective_name == "AB", "1990 sign-on backspace edits the name")
+
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_sign_on_dialog() == "new_here",
+		"1990 unknown name opens the Are you new here? dialog"
+	)
+	_check(
+		flow.state == FlowScript.State.SIGN_ON,
+		"1990 dialog stays on sign-on until Yes"
+	)
+	_press_screen(screen, KEY_BACKSPACE)
+	_check(
+		flow.detective_name == "A",
+		"1990 name field remains active behind the dialog"
+	)
+	_press_screen(screen, KEY_ENTER)
+	_check(screen.get_state() == 2, "1990 Return chooses Yes and enters assignment")
+	_check(
+		screen.get_sign_on_dialog() == "" and flow.detective_name == "A",
+		"1990 Yes adopts the typed name"
+	)
+	_check(flow.pages.size() == 4, "1990 assignment has identification plus 3 pages")
+	var pages_a: Array = flow.pages.duplicate()
+	var city_a: String = flow.city_stem
+	var suspect_a: int = flow.suspect_index
+
+	for _page: int in range(4):
+		_press_screen(screen, KEY_SPACE)
+	_check(screen.get_state() == 3, "1990 pages advance to the city")
+	_check(flow.state == FlowScript.State.CITY, "1990 flow reaches the city")
+	_check(
+		screen.get_city_id() == int(flow.city_stem),
+		"1990 city hub follows the city drawn by the flow"
+	)
+
+	_press_screen(screen, KEY_RIGHT)
+	_check(screen.get_focus_index() == 3, "1990 UI focus moves right")
+	screen.handle_touch(Vector2(212, 182), false)
+	_check(
+		screen.get_last_action() == &"travel",
+		"1990 UI DEPART button opens the travel screen"
+	)
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		flow.screen == FlowScript.Screen.CITY_MENU,
+		"1990 Esc leaves the travel screen"
+	)
+
+	var alt_a: InputEventKey = InputEventKey.new()
+	alt_a.keycode = KEY_A
+	alt_a.alt_pressed = true
+	alt_a.pressed = true
+	screen.handle_key(alt_a)
+	_check(screen.get_menu_open() == "acme", "1990 UI Alt+A opens the Acme menu")
+
+	# Determinismo: mesmo seed, mesmo caso e mesmas páginas 1990.
+	_check(screen.setup(pack, false), "1990 UI restarts from the title")
+	flow = screen.get_flow()
+	_press_screen(screen, KEY_ENTER)
+	for character: int in [KEY_A, KEY_B, KEY_C]:
+		_press_screen(screen, character)
+	_press_screen(screen, KEY_BACKSPACE)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_BACKSPACE)
+	_press_screen(screen, KEY_ENTER)
+	var pages_b: Array = flow.pages.duplicate()
+	_check(
+		flow.city_stem == city_a and flow.suspect_index == suspect_a,
+		"1990 flow draws the same city and suspect from the same seed"
+	)
+	_check(pages_b == pages_a, "1990 assignment pages are deterministic")
+
+	# Toque: só toque real abre o teclado e digita; clique de mouse não digita.
+	_check(screen.setup(pack, false), "1990 UI restarts for the touch flow")
+	flow = screen.get_flow()
+	screen.handle_touch(Vector2(160, 100), true)
+	_check(screen.get_state() == 1, "1990 touch advances title to sign-on")
+	screen.handle_touch(Vector2(160, 100), true)
+	_check(bool(screen.get("_touch_mode")), "1990 real touch opens the on-screen keyboard")
+	screen.handle_touch(Vector2(20, 155), true)
+	_check(flow.detective_name == "A", "1990 touch keyboard types a letter")
+	screen.handle_touch(Vector2(310, 187), true)
+	_check(
+		screen.get_sign_on_dialog() == "new_here",
+		"1990 touch keyboard Enter submits and opens the dialog"
+	)
+	screen.handle_touch(Vector2(190, 183), true)
+	_check(screen.get_state() == 2, "1990 touch Yes button enters assignment")
+	for _page: int in range(4):
+		screen.handle_touch(Vector2(160, 100), true)
+	_check(screen.get_state() == 3, "1990 touch advances every page to the city")
+
+	_check(screen.setup(pack, false), "1990 UI restarts for the mouse flow")
+	flow = screen.get_flow()
+	screen.handle_touch(Vector2(160, 100), false)
+	_check(screen.get_state() == 1, "1990 mouse click advances title to sign-on")
+	screen.handle_touch(Vector2(20, 155), false)
+	_check(
+		flow.detective_name == "" and not bool(screen.get("_touch_mode")),
+		"1990 mouse click does not open the keyboard nor type"
+	)
+	screen.handle_touch(Vector2(190, 183), false)
+	_check(
+		screen.get_sign_on_dialog() == "" and flow.detective_name == "",
+		"1990 mouse click outside the dialog does not answer Yes"
+	)
+
+	# Nome já no roster segue direto, sem o diálogo (comportamento do original).
+	_check(screen.setup(pack, false), "1990 UI restarts for the known-name flow")
+	flow = screen.get_flow()
+	_press_screen(screen, KEY_ENTER)
+	for character: int in [KEY_T, KEY_E, KEY_S, KEY_T]:
+		_press_screen(screen, character)
+	flow.roster.append({"name": "TEST", "solved": 0})
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_sign_on_dialog() == ""
+			and screen.get_state() == 2
+			and flow.state == FlowScript.State.ASSIGNMENT,
+		"1990 name already in the roster enters assignment without Yes/No"
+	)
+
+	# Recusa de submit (rostro cheio, G8): o diálogo não fica preso.
+	_check(screen.setup(pack, false), "1990 UI restarts for the refusal flow")
+	flow = screen.get_flow()
+	_press_screen(screen, KEY_ENTER)
+	for character: int in [KEY_N, KEY_E, KEY_W]:
+		_press_screen(screen, character)
+	for index: int in range(13):
+		flow.roster.append({"name": "P%d" % index, "solved": 0})
+	_press_screen(screen, KEY_ENTER)
+	_check(screen.get_sign_on_dialog() == "new_here", "1990 full-roster name opens the dialog")
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_sign_on_dialog() == ""
+			and screen.get_state() == 1
+			and flow.state == FlowScript.State.SIGN_ON,
+		"1990 refused submit clears the dialog and returns to the prompt"
+	)
+
+	_test_ui_1990_city(pack)
+	_test_ui_1990_travel(pack)
+	_test_ui_1990_warrant(pack)
+	_test_ui_1990_modals(pack)
+	_test_ui_1990_saves(pack)
+
+	screen.free()
+
+
+## Item 20: dados do caso no fluxo 1990, SEE/HIDE, Investigate e
+## testemunha/suspeito. Se o motor ficar nulo (dados incompletos), falha em vez
+## de pular.
+func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
+	var screen: GameScreen1990Script = GameScreen1990Script.new()
+	_check(screen.setup(pack, false), "1990 UI restarts for the city overlays")
+	var flow: FlowScript = screen.get_flow()
+	if flow == null:
+		_check(false, "1990 flow exists for the city overlays")
+		screen.free()
+		return
+	_press_screen(screen, KEY_ENTER)
+	for character: int in [KEY_O, KEY_V, KEY_E, KEY_R]:
+		_press_screen(screen, character)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_ENTER)
+	for _page: int in range(4):
+		_press_screen(screen, KEY_SPACE)
+	_check(screen.get_state() == 3, "1990 overlay flow reaches the city")
+	_check(flow.engine != null, "1990 city data builds the case engine")
+	if flow.engine == null:
+		screen.free()
+		return
+	_check(flow.get_clue_count() == 3, "1990 seeded city has three clues")
+	_check(
+		flow.get_clue_location(0) != "" and flow.get_clue_category(0) > 0,
+		"1990 clues expose a location and a category"
+	)
+
+	# SEE/HIDE: a lista usa as conexões do fluxo e o botão vira HIDE.
+	_press_screen(screen, KEY_LEFT)
+	_press_screen(screen, KEY_LEFT)
+	_check(screen.get_focus_index() == 0, "1990 focus reaches SEE")
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.connections_visible, "1990 SEE opens the connection list")
+	_check(screen.get_button_label(0) == "HIDE", "1990 SEE button becomes HIDE")
+	_check(flow.get_connections().size() > 0, "1990 SEE list has the flow connections")
+	_check(screen.get_last_action() == &"see", "1990 SEE registers the action")
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		not flow.connections_visible and screen.get_last_action() == &"hide",
+		"1990 Esc hides the connection list"
+	)
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.connections_visible, "1990 HIDE toggles back to SEE")
+	_press_screen(screen, KEY_ENTER)
+	_check(not flow.connections_visible, "1990 second activation hides the list")
+
+	# Investigate: popup com três locais, Esc fecha, Return e clique confirmam.
+	_press_screen(screen, KEY_RIGHT)
+	_press_screen(screen, KEY_RIGHT)
+	_check(screen.get_focus_index() == 2, "1990 focus reaches the Investigate button")
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.screen == FlowScript.Screen.MAP, "1990 ? opens the Investigate popup")
+	_check(flow.map_index == 0, "1990 Investigate starts on the first location")
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		flow.screen == FlowScript.Screen.CITY_MENU
+			and screen.get_last_action() == &"query_close",
+		"1990 Esc closes the Investigate popup"
+	)
+
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.screen == FlowScript.Screen.MAP, "1990 Investigate reopens")
+	screen.handle_touch(Vector2(160, 152), false)
+	_check(flow.screen == FlowScript.Screen.CITY_MENU, "1990 clicking a location investigates")
+	_check(flow.map_index == 1, "1990 click selects the second location")
+	_check(screen.get_city_panel() == "witness", "1990 investigation shows a witness")
+	_check(
+		screen.get_map_result_kind() == "suspicious"
+			or screen.get_map_result_kind() == "henchman",
+		"1990 witness result keeps the investigation kind"
+	)
+	_check(screen.get_last_action() == &"query_location", "1990 location confirms the action")
+	_check(flow.map_message != "", "1990 investigation leaves the witness text")
+	var clue_text: String = flow.get_clue_text(1)
+	_check(
+		clue_text != "" and not clue_text.contains("@"),
+		"1990 witness text resolves the converted clue tokens"
+	)
+	_press_screen(screen, KEY_SPACE)
+	_check(screen.get_city_panel() == "", "1990 any key returns to the city description")
+
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_city_panel() == "witness" and flow.map_index == 0,
+		"1990 Return investigates the focused location"
+	)
+	_press_screen(screen, KEY_SPACE)
+
+	_press_screen(screen, KEY_ENTER)
+	screen.handle_touch(Vector2(218, 100), false)
+	_check(
+		flow.map_index == 2 and screen.get_city_panel() == "witness",
+		"1990 clicking the third location icon investigates it"
+	)
+	_press_screen(screen, KEY_SPACE)
+
+	# Suspeito visto: o caminho real é entrar na cidade do suspeito (item 21).
+	# Aqui o motor é posicionado nela para provar o desenho do corpo 1400.
+	_press_screen(screen, KEY_ENTER)
+	flow.engine.city_index = flow.engine.suspect_city_index
+	flow.engine.previous_suspect_city_index = -1
+	flow.engine.hideout_location = 0
+	flow.engine.moves_used = flow.engine.move_budget
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_city_panel() == "suspect"
+			and screen.get_map_result_kind() == "suspect_fled",
+		"1990 suspect sighting shows the 1400 body"
+	)
+	_press_screen(screen, KEY_SPACE)
+
+	_test_ui_1990_city_data(pack)
+	_test_ui_1990_witness_text(pack)
+	screen.free()
+
+
+## Abre o shell 1990 e leva um detetive novo até a cidade. Devolve a cena ou
+## nulo (o teste que chamou registra a falha).
+func _make_1990_city_screen(pack: ResourcePack1990Script) -> GameScreen1990Script:
+	var screen: GameScreen1990Script = GameScreen1990Script.new()
+	if not screen.setup(pack, false):
+		screen.free()
+		return null
+	var flow: FlowScript = screen.get_flow()
+	if flow == null:
+		screen.free()
+		return null
+	_press_screen(screen, KEY_ENTER)
+	for character: int in [KEY_O, KEY_V, KEY_E, KEY_R]:
+		_press_screen(screen, character)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_ENTER)
+	for _page: int in range(4):
+		_press_screen(screen, KEY_SPACE)
+	if screen.get_state() != 3 or flow.engine == null:
+		screen.free()
+		return null
+	return screen
+
+
+## Item 21 (viagem): DEPART desenha a lista de destinos do fluxo e o mapa
+## 1003; Up/Down movem o foco, Return viaja (relógio/cidade) e Esc fecha.
+func _test_ui_1990_travel(pack: ResourcePack1990Script) -> void:
+	var screen: GameScreen1990Script = _make_1990_city_screen(pack)
+	if screen == null:
+		_check(false, "1990 travel screen boots into the city")
+		return
+	var flow: FlowScript = screen.get_flow()
+	var origin_stem: String = flow.city_stem
+	var origin_time: String = flow.get_header_time_text()
+	var connections: Array = flow.get_connections()
+	_check(connections.size() > 0, "1990 travel has destinations from the flow")
+
+	# Geometria medida em probe9/03_depart (3 destinos) e BMP CARMEN10 (4).
+	_check(
+		GameScreen1990Script.TRAVEL_BOX_TOP == 28
+			and GameScreen1990Script.TRAVEL_FIRST_BAR_TOP == 31
+			and GameScreen1990Script.TRAVEL_LINE_STEP == 11,
+		"1990 travel list matches the capture geometry"
+	)
+	_check(
+		GameScreen1990Script.travel_box_rect(3) == Rect2(8, 28, 128, 39)
+			and GameScreen1990Script.travel_box_rect(4) == Rect2(8, 28, 128, 50)
+			and GameScreen1990Script.travel_interior_rect(3)
+				== Rect2(10, 30, 124, 35),
+		"1990 travel box grows 11 px per destination (3 and 4)"
+	)
+	_check(
+		GameScreen1990Script.travel_bar_rect(0) == Rect2(11, 31, 122, 11)
+			and GameScreen1990Script.travel_bar_rect(2) == Rect2(11, 53, 122, 11),
+		"1990 destination focus bar matches probe9/03_depart"
+	)
+	_check(
+		GameScreen1990Script.map_marker_rect(Vector2i(152, 24))
+			== Rect2(150, 22, 4, 4),
+		"1990 map marker sits at the city point (x-2,y-2)"
+	)
+	_check(
+		GameScreen1990Script.map_label_origin(Vector2i(152, 24), 24)
+			== Vector2i(156, 21),
+		"1990 map label offset is (+4,-3) as in Paris"
+	)
+	_check(
+		GameScreen1990Script.map_label_origin(Vector2i(272, 71), 62)
+			== Vector2i(207, 68),
+		"1990 map label flips left before the right edge (Port Moresby)"
+	)
+
+	# DEPART: o foco padrão é ?; SEE e DEPART ficam à esquerda.
+	_press_screen(screen, KEY_LEFT)
+	_press_screen(screen, KEY_LEFT)
+	_check(screen.get_focus_index() == 0, "1990 travel test focuses SEE")
+	_press_screen(screen, KEY_RIGHT)
+	_check(screen.get_focus_index() == 1, "1990 travel test focuses DEPART")
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.screen == FlowScript.Screen.TRAVEL, "1990 DEPART opens the travel screen")
+	_check(screen.get_city_overlay() == "travel", "1990 travel is a city overlay")
+	_check(screen.get_last_action() == &"travel", "1990 travel registers the action")
+	_check(screen.get_state() == 3, "1990 travel keeps the city state")
+	_check(flow.travel_index == 0, "1990 travel starts on the first destination")
+	_check(
+		flow.get_travel_count() == connections.size()
+			and flow.get_travel_entries().size() == connections.size(),
+		"1990 travel lists the flow connections"
+	)
+	var first: Dictionary = connections[0] as Dictionary
+	_check(
+		str((flow.get_travel_entries()[0] as Dictionary).get("stem", ""))
+			== str(first.get("stem", ""))
+			and str((flow.get_travel_entries()[0] as Dictionary).get("name", ""))
+				== str(first.get("name", "")),
+		"1990 travel entries keep the flow destination data"
+	)
+	var first_stem: String = str(first.get("stem", ""))
+
+	# Foco e fechamento.
+	_press_screen(screen, KEY_DOWN)
+	_check(flow.travel_index == 1, "1990 Down moves the travel focus")
+	_press_screen(screen, KEY_UP)
+	_check(flow.travel_index == 0, "1990 Up moves the travel focus")
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		flow.screen == FlowScript.Screen.CITY_MENU
+			and screen.get_last_action() == &"travel_close",
+		"1990 Esc closes the travel screen"
+	)
+
+	# Confirma o primeiro destino: cidade, descrição e relógio mudam.
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.screen == FlowScript.Screen.TRAVEL, "1990 DEPART reopens the travel screen")
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.screen == FlowScript.Screen.CITY_MENU, "1990 Return confirms the destination")
+	_check(
+		screen.get_last_action() == &"travel_confirm",
+		"1990 travel confirm registers the action"
+	)
+	_check(flow.city_stem == first_stem, "1990 travel moves to the chosen destination")
+	_check(flow.city_stem != origin_stem, "1990 travel changes the city")
+	_check(screen.get_city_id() == int(first_stem), "1990 city hub follows the destination")
+	_check(
+		flow.get_header_time_text() != origin_time,
+		"1990 travel advances the clock through the flow"
+	)
+	_check(
+		not (pack.find_city(int(flow.city_stem)).get("map", {}) as Dictionary).is_empty(),
+		"1990 destination city keeps its map point"
+	)
+
+	# Clique numa linha: escolhe e viaja (§4.1).
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.screen == FlowScript.Screen.TRAVEL, "1990 travel opens for the click")
+	var next_connections: Array = flow.get_connections()
+	var click_index: int = mini(1, next_connections.size() - 1)
+	var click_stem: String = str(
+		(next_connections[click_index] as Dictionary).get("stem", "")
+	)
+	screen.handle_touch(Vector2(72, 30 + 11 * click_index + 5), false)
+	_check(
+		flow.screen == FlowScript.Screen.CITY_MENU
+			and screen.get_last_action() == &"travel_confirm",
+		"1990 clicking a destination line travels"
+	)
+	_check(flow.city_stem == click_stem, "1990 clicked destination is confirmed")
+
+	screen.free()
+
+
+## Item 21 (mandado): o CRIME abre o computador in-place, seis linhas com
+## SEX..VEHICLE + COMPUTE, Return troca o valor e COMPUTE devolve a mensagem
+## 1990 do fluxo; Esc fecha. Left/Right não são implementados (G7).
+func _test_ui_1990_warrant(pack: ResourcePack1990Script) -> void:
+	var screen: GameScreen1990Script = _make_1990_city_screen(pack)
+	if screen == null:
+		_check(false, "1990 warrant screen boots into the city")
+		return
+	var flow: FlowScript = screen.get_flow()
+	_check(pack.has_computer_strings(), "1990 pack carries the CRIME strings")
+	_check(
+		pack.find_computer_string("ready") == "READY."
+			and pack.find_computer_string("compute") == "COMPUTE"
+			and pack.find_computer_string("vehicle") == "VEHICLE",
+		"1990 CRIME strings come from the EXE block"
+	)
+	_check(screen.get_computer_string("sex") == "SEX", "1990 shell reads the CRIME strings")
+
+	# O programa 1990 troca AUTO por VEHICLE e as mensagens do mandado.
+	var classic_pack: ResourcePackScript = _load_f5_pack()
+	if classic_pack != null and classic_pack.has_program_data():
+		var classic: Dictionary = classic_pack.load_program_data()
+		_check(
+			str((classic.get("warrant_labels", []) as Array)[4]) == "AUTO",
+			"1986 keeps the AUTO warrant label"
+		)
+		_check(
+			not classic.has("warrant_one_template"),
+			"1986 program has no 1990 warrant template"
+		)
+		var program: Dictionary = GameScreen1990Script.extend_program_1990(
+			classic.duplicate(true),
+			pack.get_locations(),
+			pack.get_clue_strings(),
+			pack.get_computer_strings()
+		)
+		var labels: Array = program.get("warrant_labels", []) as Array
+		_check(
+			labels == ["SEX", "HOBBY", "HAIR", "FEATURE", "VEHICLE"],
+			"1990 warrant labels are SEX..VEHICLE"
+		)
+		var warrant_strings: Dictionary = program.get("strings", {}) as Dictionary
+		_check(
+			str(warrant_strings.get("warrant_eliminated", ""))
+				== (
+					"The information provided eliminates all possible suspects."
+					+ "\r\rNo warrant has been issued.\r"
+				),
+			"1990 eliminated message keeps both sentences"
+		)
+		_check(
+			str(warrant_strings.get("warrant_wait", "")) == "Wait...\r",
+			"1990 wait message"
+		)
+		_check(
+			str(warrant_strings.get("warrant_suspects", "")) == "Suspects:",
+			"1990 suspects header"
+		)
+		_check(
+			str(warrant_strings.get("warrant_one_template", ""))
+				== (
+					"Suspect:\r%s\r\rYou now have a warrant to arrest %s."
+					+ "\r"
+				),
+			"1990 warrant template repeats the suspect name"
+		)
+		_check(
+			str(program.get("warrant_style", "")) == "1990",
+			"1990 program marks the warrant style"
+		)
+
+	# Geometria do formulário (probe14/08 e 10_warrant).
+	_check(
+		GameScreen1990Script.warrant_row_top(0) == 24
+			and GameScreen1990Script.warrant_row_top(4) == 68
+			and GameScreen1990Script.warrant_row_top(5) == 90,
+		"1990 form rows are 24+11i with COMPUTE at 90"
+	)
+	_check(
+		GameScreen1990Script.warrant_bar_rect(0) == Rect2(170, 23, 126, 11)
+			and GameScreen1990Script.warrant_bar_rect(5) == Rect2(170, 89, 126, 11),
+		"1990 focus bar geometry matches the captures"
+	)
+
+	# CRIME: foco padrão ? -> direita chega em CRIME.
+	_press_screen(screen, KEY_RIGHT)
+	_check(screen.get_focus_index() == 3, "1990 warrant test focuses CRIME")
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.screen == FlowScript.Screen.WARRANT, "1990 CRIME opens the computer")
+	_check(screen.get_city_overlay() == "warrant", "1990 computer is a city overlay")
+	_check(screen.get_last_action() == &"warrant", "1990 CRIME registers the action")
+	_check(screen.get_state() == 3, "1990 computer keeps the city state")
+	_check(flow.warrant_field_index == 0, "1990 computer starts on SEX")
+	var labels_now: Array = []
+	for index: int in range(5):
+		labels_now.append(flow.get_warrant_field_label(index))
+	_check(labels_now == ["SEX", "HOBBY", "HAIR", "FEATURE", "VEHICLE"], "1990 form labels are 1990")
+
+	# Seis linhas: cinco Downs chegam em COMPUTE e o sexto volta a SEX.
+	for _step: int in range(5):
+		_press_screen(screen, KEY_DOWN)
+	_check(flow.warrant_field_index == 5, "1990 Down reaches COMPUTE in five steps")
+	_press_screen(screen, KEY_DOWN)
+	_check(flow.warrant_field_index == 0, "1990 Down wraps back to SEX")
+	_press_screen(screen, KEY_UP)
+	_check(flow.warrant_field_index == 5, "1990 Up wraps back to COMPUTE")
+	# Left/Right não foram provados (G7): não mudam o formulário.
+	_press_screen(screen, KEY_LEFT)
+	_press_screen(screen, KEY_RIGHT)
+	_check(flow.warrant_field_index == 5, "1990 Left/Right leave the form alone (G7)")
+
+	# Return num atributo troca o valor (probe14: HAIR -> brown). O foco está
+	# em COMPUTE; três Downs passam por SEX e HOBBY até HAIR.
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_check(flow.warrant_field_index == 2, "1990 focus reaches HAIR")
+	_check(flow.get_warrant_field_text(2) == "", "1990 HAIR starts empty")
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.get_warrant_field_text(2) == "brown", "1990 Return on HAIR sets brown")
+	_check(
+		flow.screen == FlowScript.Screen.WARRANT
+			and screen.get_last_action() == &"warrant_field",
+		"1990 changing a field stays in the computer"
+	)
+	_check(flow.warrant_message.is_empty(), "1990 changing a field does not compute")
+
+	# COMPUTE devolve a mensagem 1990 do fluxo e o papel começa em READY.
+	for _step: int in range(3):
+		_press_screen(screen, KEY_DOWN)
+	_check(flow.warrant_field_index == 5, "1990 focus reaches COMPUTE")
+	_press_screen(screen, KEY_ENTER)
+	_check(screen.get_last_action() == &"warrant_compute", "1990 COMPUTE registers the action")
+	_check(not flow.warrant_message.is_empty(), "1990 COMPUTE returns a message")
+	var message: String = flow.warrant_message
+	_check(
+		message.contains("No warrant has been issued.")
+			or (
+				message.contains("You now have a warrant to arrest ")
+					and not message.contains("warrant to arrest:\r")
+			)
+			or (
+				message.contains("Suspects:\r")
+					and not message.contains("Suspects:\r\r")
+			),
+		"1990 warrant message uses the 1990 strings"
+	)
+	_check(
+		not message.contains(String.chr(0xB8)),
+		"1990 warrant message has no 1986 pause byte"
+	)
+	var transcript: Array = screen.get_warrant_transcript_lines()
+	_check(
+		not transcript.is_empty() and str(transcript[0]) == "READY.",
+		"1990 printer transcript starts with READY."
+	)
+	_check(transcript.size() > 1, "1990 printer transcript shows the result")
+
+	# Esc fecha; reabrir limpa o resultado e volta ao SEX.
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		flow.screen == FlowScript.Screen.CITY_MENU
+			and screen.get_last_action() == &"warrant_close",
+		"1990 Esc closes the computer"
+	)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		flow.screen == FlowScript.Screen.WARRANT
+			and flow.warrant_message == ""
+			and flow.warrant_field_index == 0,
+		"1990 reopening the computer clears the result and focus"
+	)
+
+	# Clique: foca uma linha e COMPUTE executa (§4.1).
+	screen.handle_touch(Vector2(200, 51), false)
+	_check(
+		flow.warrant_field_index == 2 and screen.get_last_action() == &"warrant_focus",
+		"1990 clicking HAIR focuses the field"
+	)
+	screen.handle_touch(Vector2(200, 94), false)
+	_check(
+		screen.get_last_action() == &"warrant_compute"
+			and not flow.warrant_message.is_empty(),
+		"1990 clicking COMPUTE computes the warrant"
+	)
+
+	# O botão CRIME também fecha a tela (§3.8).
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.screen == FlowScript.Screen.WARRANT, "1990 CRIME reopens the computer")
+	screen.handle_touch(Vector2(298, 182), false)
+	_check(
+		flow.screen == FlowScript.Screen.CITY_MENU
+			and screen.get_last_action() == &"warrant_close",
+		"1990 clicking CRIME closes the computer"
+	)
+
+	screen.free()
+
+
+## Item 22: menu Acme (roster/Hall), dropdown Dossiers, card do vilão e
+## desfecho/próximo caso. A geometria provada testa-se pelas constantes; o que
+## não foi capturado (navegação do roster, card e layout do desfecho) fica
+## documentado como lacuna e o fluxo avança mesmo assim.
+func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
+	var screen: GameScreen1990Script = _make_1990_city_screen(pack)
+	if screen == null:
+		_check(false, "1990 modals boot into the city")
+		return
+	var flow: FlowScript = screen.get_flow()
+
+	# Geometria medida na captura do roster (probe14/05_hall).
+	_check(
+		GameScreen1990Script.ROSTER_INNER == Rect2(10, 28, 300, 156)
+			and GameScreen1990Script.ROSTER_TITLE_BAR == Rect2(11, 29, 298, 9)
+			and GameScreen1990Script.ROSTER_LIST_FIRST_TOP == 53
+			and GameScreen1990Script.ROSTER_ROW_STEP == 11
+			and GameScreen1990Script.ROSTER_SELECTION == Rect2(14, 51, 276, 12),
+		"1990 roster matches the captured modal geometry"
+	)
+	_check(
+		GameScreen1990Script.ROSTER_DELETE_RECT == Rect2(110, 167, 96, 13)
+			and GameScreen1990Script.ROSTER_CANCEL_RECT == Rect2(210, 167, 96, 13),
+		"1990 roster Delete/Cancel buttons match the capture"
+	)
+	_check(
+		GameScreen1990Script.MENU_RECTS.get("dossiers", Rect2()) == Rect2(126, 11, 113, 112)
+			and GameScreen1990Script.DOSSIER_NAMES.size() == 10,
+		"1990 Dossiers dropdown is the captured 10-villain list"
+	)
+	_check(
+		flow.get_suspect_count() == 10
+			and str(flow.get_suspect_record(0).get("name", "")) == "Carmen Sandiego"
+			and flow.get_warrant_option(1, 0) == "tennis",
+		"1990 dossiers read the suspect table and warrant option values"
+	)
+
+	# Roster: o menu abre sem item focado (probe14/01_acme) e Down destaca.
+	flow.roster.clear()
+	for index: int in range(3):
+		flow.roster.append({"name": "DET%d" % index, "solved": index})
+	var alt_a: InputEventKey = InputEventKey.new()
+	alt_a.keycode = KEY_A
+	alt_a.alt_pressed = true
+	alt_a.pressed = true
+	screen.handle_key(alt_a)
+	_check(
+		screen.get_menu_open() == "acme" and screen.get_menu_index() == -1,
+		"1990 Acme menu opens without a focused item"
+	)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.roster_open, "1990 Acme -> Detective Roster opens the roster")
+	_check(screen.get_last_action() == &"roster", "1990 roster registers the action")
+	var roster_lines: Array = flow.get_roster_lines()
+	_check(
+		roster_lines.size() == 3
+			and str((roster_lines[1] as Dictionary).get("name", "")) == "DET1",
+		"1990 roster reads the flow name/rank/cases lines"
+	)
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		not flow.roster_open and screen.get_last_action() == &"roster_close",
+		"1990 Esc closes the roster"
+	)
+
+	# Cancel do roster pelo clique (o Delete fica `[unk]`, G7).
+	flow.open_roster()
+	screen.handle_touch(
+		GameScreen1990Script.ROSTER_CANCEL_RECT.get_center(), false
+	)
+	_check(not flow.roster_open, "1990 clicking Cancel closes the roster")
+
+	# Hall: abre pelo segundo item e fecha com qualquer tecla.
+	screen.handle_key(alt_a)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.hall_of_fame_open, "1990 Acme -> Hall of Fame opens the Hall")
+	_check(screen.get_last_action() == &"hall", "1990 Hall registers the action")
+	_check(flow.get_hall_of_fame_lines().is_empty(), "1990 Hall starts empty")
+	flow.hall_of_fame.append({"name": "ACE", "solved": 4})
+	_check(
+		flow.get_hall_of_fame_lines().size() == 1
+			and flow.get_hall_of_fame_lines()[0] == "ACE",
+		"1990 Hall reads the flow entries"
+	)
+	_press_screen(screen, KEY_SPACE)
+	_check(
+		not flow.hall_of_fame_open and screen.get_last_action() == &"hall_close",
+		"1990 any key closes the Hall"
+	)
+
+	# Dossiers: dropdown com os 10 nomes e card do primeiro/último vilão.
+	var alt_d: InputEventKey = InputEventKey.new()
+	alt_d.keycode = KEY_D
+	alt_d.alt_pressed = true
+	alt_d.pressed = true
+	screen.handle_key(alt_d)
+	_check(screen.get_menu_open() == "dossiers", "1990 Alt+D opens the Dossiers dropdown")
+	var items: Array = GameScreen1990Script.DOSSIER_NAMES
+	_check(
+		items.size() == 10
+			and str(items[0]) == "Carmen Sandiego"
+			and str(items[9]) == "Katherine Drib",
+		"1990 Dossiers lists the captured villains in order"
+	)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.is_dossier_open()
+			and screen.get_dossier_name() == "Carmen Sandiego"
+			and screen.get_dossier_portrait_id() == 1301,
+		"1990 selecting a Dossiers item opens villain 1301"
+	)
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		not screen.is_dossier_open()
+			and screen.get_last_action() == &"dossier_close",
+		"1990 Esc closes the dossier card"
+	)
+	screen.handle_key(alt_d)
+	for _step: int in range(10):
+		_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.get_dossier_name() == "Katherine Drib"
+			and screen.get_dossier_portrait_id() == 1310,
+		"1990 Dossiers reaches villain 1310"
+	)
+	_press_screen(screen, KEY_ESCAPE)
+
+	# Desfecho: persegue o suspeito, investiga o esconderijo e avança as páginas
+	# até a pergunta do próximo caso; N volta ao título sem travar.
+	_check(_f6_flow_chase(flow), "1990 outcome test reaches the suspect city")
+	_check(flow.city_menu_activate(2) == "map", "1990 outcome test opens the locations")
+	flow.map_index = flow.engine.hideout_location - 1
+	# O caso só termina em SUCCESS com mandado pelo suspeito certo; o teste
+	# emite o mandado direto no motor (o caminho do CRIME já tem teste próprio).
+	flow.engine.warrant_suspect_index = flow.engine.suspect_index
+	flow.map_confirm()
+	_check(
+		flow.screen == FlowScript.Screen.OUTCOME
+			and flow.engine.outcome == EngineScript.Outcome.SUCCESS,
+		"1990 arrest enters the outcome screen"
+	)
+	_check(flow.get_outcome_page_count() > 0, "1990 outcome has pages")
+	_check(
+		flow.get_outcome_page_text() != "",
+		"1990 outcome exposes the current page text"
+	)
+	var stage_before: int = flow.get_outcome_stage()
+	screen.handle_touch(Vector2(160, 100), false)
+	_check(
+		flow.get_outcome_stage() == stage_before + 1,
+		"1990 clicking the outcome advances the stage"
+	)
+	var guard: int = 0
+	while flow.screen == FlowScript.Screen.OUTCOME and guard < 12:
+		guard += 1
+		_press_screen(screen, KEY_SPACE)
+	_check(flow.screen == FlowScript.Screen.NEXT_CASE, "1990 outcome advances to next case")
+	_press_screen(screen, KEY_N)
+	_check(
+		screen.get_state() == 0 and flow.state == FlowScript.State.TITLE,
+		"1990 N on the next-case prompt returns to the title"
+	)
+
+	screen.free()
+
+
+## Saves 1990: o shell cria `SaveStore` com `variant="1990"` no root padrão e
+## carrega o perfil salvo; os arquivos não se misturam com os do 1986.
+func _test_ui_1990_saves(pack: ResourcePack1990Script) -> void:
+	var dir: String = _f8_dir("ui_1990_saves")
+	ProjectSettings.set_setting("carmen/saves/root", dir)
+	var screen: GameScreen1990Script = GameScreen1990Script.new()
+	_check(screen.setup(pack), "1990 save test boots the shell")
+	var flow: FlowScript = screen.get_flow()
+	_check(screen.get_saves() != null, "1990 shell attaches a save store")
+	_check(
+		flow != null and flow.has_save_store() and screen.get_saves().variant == "1990",
+		"1990 save store uses variant 1990"
+	)
+	_check(
+		screen.get_saves().detective_path().ends_with("carmen-1990-detectiv.json")
+			and screen.get_saves().hall_of_fame_path().ends_with("carmen-1990-hallfame.json"),
+		"1990 saves use the carmen-1990-* file names"
+	)
+	_check(
+		screen.get_saves().base_dir == dir,
+		"1990 saves use the configured root"
+	)
+	_check(
+		screen.get_saves().save_profile(
+			[{"name": "NINETY", "solved": 2}],
+			[{"name": "HALL90", "solved": 2}],
+			null
+		),
+		"1990 save test writes a profile"
+	)
+	var saved: GameScreen1990Script = GameScreen1990Script.new()
+	_check(saved.setup(pack), "1990 shell restarts with saves")
+	if saved.get_flow() != null:
+		var names: Array = saved.get_flow().get_roster_lines()
+		_check(
+			names.size() == 1
+				and str((names[0] as Dictionary).get("name", "")) == "NINETY",
+			"1990 shell loads the saved roster"
+		)
+		var hall: PackedStringArray = saved.get_flow().get_hall_of_fame_lines()
+		_check(
+			hall.size() == 1 and hall[0] == "HALL90",
+			"1990 shell loads the saved Hall"
+		)
+	var store_1986: SaveStoreScript = SaveStoreScript.new(dir, "1986")
+	var other: Dictionary = store_1986.load_detective()
+	_check(
+		bool(other.get("missing", false))
+			and (other.get("roster", []) as Array).is_empty(),
+		"1990 save does not leak into the 1986 store"
+	)
+	saved.free()
+	screen.free()
+	ProjectSettings.set_setting("carmen/saves/root", "user://f8_tests")
+
+
+## Confere os 30 dicionários de cidade e o motor de caso sobre eles: o mesmo
+## pack alimenta o `CaseEngine` 1986 sem passar pelo caminho 1986.
+func _test_ui_1990_city_data(pack: ResourcePack1990Script) -> void:
+	var case_map: Dictionary = GameScreen1990Script.build_city_case_data(pack)
+	_check(case_map.size() == 30, "1990 case data covers the 30 pack cities")
+	var data_ok: bool = true
+	var tokens_ok: bool = true
+	for stem_value: Variant in case_map.keys():
+		var city_data: Dictionary = case_map[stem_value] as Dictionary
+		var categories: Array = city_data.get("available_clue_categories", []) as Array
+		var clues: Dictionary = city_data.get("clues", {}) as Dictionary
+		if categories.is_empty() or clues.is_empty():
+			data_ok = false
+		if (city_data.get("items", []) as Array).is_empty():
+			data_ok = false
+		if (city_data.get("descriptions", []) as Array).is_empty():
+			data_ok = false
+		for category: Variant in categories:
+			var phrases: Array = clues.get(str(int(category)), []) as Array
+			if phrases.is_empty():
+				data_ok = false
+			for phrase: Variant in phrases:
+				for index: int in range(str(phrase).length()):
+					var code: int = str(phrase).unicode_at(index)
+					if code >= 0x80 and code <= 0x83:
+						tokens_ok = false
+	_check(data_ok, "1990 every city carries categories, clues, items and descriptions")
+	_check(tokens_ok, "1990 clue tokens are converted before reaching the engine")
+	_check(
+		ResourcePack1990Script.convert_clue_tokens("changed\u0082money")
+			== "changed @2 money",
+		"1990 0x82 becomes the possessive @2"
+	)
+	_check(
+		ResourcePack1990Script.convert_clue_tokens("waiting for\u0083at")
+			== "waiting for @3 at",
+		"1990 0x83 becomes the object @3"
+	)
+
+	var classic_pack: ResourcePackScript = _load_f5_pack()
+	if classic_pack == null or not classic_pack.has_program_data():
+		_check(false, "1986 program data is available to build the 1990 case data")
+		return
+	var program: Dictionary = GameScreen1990Script.extend_program_1990(
+		classic_pack.load_program_data(), pack.get_locations(),
+		pack.get_clue_strings()
+	)
+	var engine_cities: Array = []
+	for city_value: Variant in pack.get_cities():
+		if typeof(city_value) != TYPE_DICTIONARY:
+			continue
+		var city: Dictionary = city_value as Dictionary
+		engine_cities.append({
+			"stem": str(int(city.get("id", -1))),
+			"name": str(city.get("name", "")),
+		})
+	var all_three: bool = true
+	var all_resolved: bool = true
+	for index: int in range(engine_cities.size()):
+		var engine: EngineScript = EngineScript.new()
+		if not engine.start(
+			424242 + index,
+			str((engine_cities[index] as Dictionary).get("stem", "")),
+			1,
+			engine_cities,
+			case_map,
+			program,
+			"TESTER",
+			0,
+			1
+		):
+			all_three = false
+			break
+		if engine.clues.size() != 3:
+			all_three = false
+			break
+		if engine.get_clue_display_text(0).contains("@"):
+			all_resolved = false
+			break
+	_check(all_three, "1990 case data yields three clues for every pack city")
+	_check(all_resolved, "1990 clue tokens resolve against the 1986 engine")
+
+
+## Fala 1990: a composição é prefixo + sujeito + frase do país + ponto, e o
+## atributo completo (sujeito próprio) com ponto. Golden da captura: San
+## Marino, testemunha de Airport, destino Reykjavik, papel Baggage clerk.
+func _test_ui_1990_witness_text(pack: ResourcePack1990Script) -> void:
+	var classic_pack: ResourcePackScript = _load_f5_pack()
+	if classic_pack == null or not classic_pack.has_program_data():
+		_check(false, "1986 program data is available for the 1990 witness")
+		return
+	var program: Dictionary = GameScreen1990Script.extend_program_1990(
+		classic_pack.load_program_data(), pack.get_locations(),
+		pack.get_clue_strings()
+	)
+	_check(str(program.get("clue_style", "")) == "1990", "1990 witness uses the 1990 clue style")
+	var clue_tables: Dictionary = program.get("clue_tables", {}) as Dictionary
+	var roles: Array = clue_tables.get("roles", []) as Array
+	_check(
+		roles.size() > 5 and str((roles[5] as Array)[2]) == "Baggage clerk",
+		"1990 Airport role 3 is Baggage clerk"
+	)
+	var speech: String = EngineScript.compose_speech_1990(
+		"A reliable source told me",
+		"left in a plane with a red and blue flag on its wing",
+		"@0 had @2 driver along"
+	)
+	var probe: EngineScript = EngineScript.new()
+	probe.clue_tables = clue_tables
+	probe.suspects = program.get("suspects", []) as Array
+	probe.suspect_index = 1
+	var female_text: String = probe.substitute_pronouns(speech, 2)
+	var male_text: String = probe.substitute_pronouns(speech, 1)
+	_check(
+		female_text == (
+			"A reliable source told me she left in a plane with a red and blue "
+			+ "flag on its wing. She had her driver along."
+		),
+		"1990 witness composition matches the capture (female, Airport)"
+	)
+	_check(
+		male_text == (
+			"A reliable source told me he left in a plane with a red and blue "
+			+ "flag on its wing. He had his driver along."
+		),
+		"1990 witness composition swaps the pronouns and keeps the period"
+	)
+	_check(not female_text.contains("  "), "1990 witness composition has no double spaces")
+	_check(
+		GameScreen1990Script.witness_portrait_id_for(6, 2) == 1118,
+		"1990 Airport role 3 uses portrait 1118"
+	)
+	_check(
+		EngineScript.compose_speech_1990("A reliable source told me", "left in a plane", "")
+			== "A reliable source told me @1 left in a plane.",
+		"1990 witness composition omits an empty attribute"
+	)
+	_check(
+		EngineScript.compose_speech_1990("All I know is that", "left.", "")
+			== "All I know is that @1 left.",
+		"1990 witness composition does not duplicate the city period"
+	)
+
+	# O motor com o programa 1990 usa as tabelas 1990 mesmo sem a captura
+	# forçada: prefixo, papel e atributo saem do pack e os tokens resolvem.
+	var case_map: Dictionary = GameScreen1990Script.build_city_case_data(pack)
+	var cities: Array = []
+	for city_value: Variant in pack.get_cities():
+		if typeof(city_value) != TYPE_DICTIONARY:
+			continue
+		var city: Dictionary = city_value as Dictionary
+		cities.append({
+			"stem": str(int(city.get("id", -1))),
+			"name": str(city.get("name", "")),
+		})
+	var engine: EngineScript = EngineScript.new()
+	var started: bool = engine.start(
+		2024, "126", 1, cities, case_map, program, "TESTER", 0, 1
+	)
+	_check(started, "1990 witness engine starts in San Marino")
+	if not started:
+		return
+	_check(engine.clue_style == EngineScript.CLUE_STYLE_1990, "1990 engine records the 1990 style")
+	var display: String = engine.get_clue_display_text(0)
+	_check(not display.contains("@"), "1990 engine text resolves every token")
+	_check(not display.contains("  "), "1990 engine text has no double spaces")
+	var prefix_found: bool = false
+	for prefix_value: Variant in clue_tables.get("at_previous_city", []) as Array:
+		if display.contains(str(prefix_value)):
+			prefix_found = true
+			break
+	_check(prefix_found, "1990 engine text uses a 1990 witness prefix")
+	var role_index: int = engine.get_clue_role_index(0)
+	var category: int = engine.get_clue_category(0)
+	_check(role_index >= 0 and role_index <= 2, "1990 engine records the role index")
+	_check(
+		category >= 1 and category <= 12
+			and str((roles[category - 1] as Array)[role_index])
+				== display.get_slice(":", 0),
+		"1990 engine role text comes from the 1990 role table"
+	)
 
 
 func _load_f5_pack() -> ResourcePackScript:
@@ -3116,6 +4335,13 @@ func _send_key(main: Node, keycode: int) -> void:
 	event.pressed = true
 	event.keycode = keycode
 	main.call("_input", event)
+
+
+func _press_screen(screen: Control, keycode: int) -> void:
+	var event: InputEventKey = InputEventKey.new()
+	event.pressed = true
+	event.keycode = keycode
+	screen.call("handle_key", event)
 
 
 func _send_ctrl_key(main: Node, keycode: int) -> void:

@@ -5,7 +5,7 @@ DOSBox.
 
 Reuses the driver of tools/capture_dosbox_1986.py (XTEST keys, native Ctrl+F5
 screenshots, stability waits).  Each scenario starts a fresh DOSBox on a copy
-of ``wiwics/`` placed in the run's temporary directory, so the repository copy
+of ``assets/originals/1986/`` placed in the run's temporary directory, so the repository copy
 is never written by the game.  Scenarios that need a state the game cannot
 reach in one session (a non-empty Hall, a count with two digits, a full roster,
 an empty roster) change only the copied DETECTIV.DAT / HALLFAME.DAT, as listed
@@ -17,7 +17,7 @@ the roster just after ENTER deleted a record (the highlight does not come back
 before the menu closes).  ``SOURCE_DATE_EPOCH`` fixes ``generated_at_utc`` when
 the manifest itself has to be compared between invocations.
 
-Output: reference/captures/roster/ (ignored), one PNG per capture plus
+Output: assets/extracted/1986/captures/roster/ (ignored), one PNG per capture plus
 manifest.json with SHA-256 per run.  Usage:
 
     python3 tools/capture_roster_1986.py --runs 2
@@ -38,8 +38,8 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-WIWICS = ROOT / "wiwics"
-DEFAULT_OUT = ROOT / "reference" / "captures" / "roster"
+WIWICS = ROOT / "assets" / "originals" / "1986"
+DEFAULT_OUT = ROOT / "assets" / "extracted" / "1986" / "captures" / "roster"
 DISPLAY = ":98"
 
 _spec = importlib.util.spec_from_file_location(
@@ -512,7 +512,7 @@ def main():
             "file": f"{name}.png",
             "scenario": scenario,
             "sha256": sha256_file(out_dir / f"{name}.png"),
-            "fixture": FIXTURES.get(scenario, "none (copy of wiwics/ as shipped)"),
+            "fixture": FIXTURES.get(scenario, "none (copy of assets/originals/1986/ as shipped)"),
             "runs": [{"run": i + 1, "sha256": h} for i, h in enumerate(hashes)],
             "identical_across_runs": len(set(hashes)) == 1,
         })

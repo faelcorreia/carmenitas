@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Statically unpack versions/enhanced-1990-vga/source/CARMEN.EXE.
+"""Statically unpack assets/originals/1990/CARMEN.EXE.
 
 The EXE has two nested packers and this script reimplements both, without
 executing the target and without Unicorn/DOSBox:
@@ -33,7 +33,7 @@ an emulation artifact, not part of the real layout (see README.md).
 Usage:
     python tools/unpack_carmen_enhanced.py [CARMEN.EXE] [--out-dir DIR]
 
-Outputs (default reference/enhanced-1990/):
+Outputs (default assets/extracted/1990/enhanced-1990/):
     CARMEN_ENHANCED_UNPACKED.bin
     metadata.json
     relocations.json
@@ -49,8 +49,8 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_EXE = ROOT / "versions" / "enhanced-1990-vga" / "source" / "CARMEN.EXE"
-DEFAULT_OUT = ROOT / "reference" / "enhanced-1990"
+DEFAULT_EXE = ROOT / "assets" / "originals" / "1990" / "CARMEN.EXE"
+DEFAULT_OUT = ROOT / "assets" / "extracted" / "1990" / "enhanced-1990"
 
 PSP = 0x100                 # DOS program segment prefix used by the analysis
 LOAD_SEG = PSP + 0x10       # 0x0110: where the EXE image is loaded
@@ -718,7 +718,7 @@ def build_metadata(exe: bytes, result: dict) -> dict:
 
     relocation_command = inner["relocation_command"]
     return {
-        "target": "versions/enhanced-1990-vga/source/CARMEN.EXE",
+        "target": "assets/originals/1990/CARMEN.EXE",
         "target_sha256": sha256(exe),
         "packed_size": len(exe),
         "unpacked_size": len(image),
@@ -907,7 +907,7 @@ def build_metadata(exe: bytes, result: dict) -> dict:
         "pending": [],
         "reproduction": (
             "python tools/unpack_carmen_enhanced.py "
-            "versions/enhanced-1990-vga/source/CARMEN.EXE"
+            "assets/originals/1990/CARMEN.EXE"
         ),
     }
 

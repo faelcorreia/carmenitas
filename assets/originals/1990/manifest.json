@@ -1,0 +1,187 @@
+{
+  "id": "enhanced-1990-vga",
+  "name": "Where in the World is Carmen Sandiego? (Enhanced VGA)",
+  "copyright": "1990 Broderbund Software (in-game title screen)",
+  "platform": "DOS, x86 16-bit real mode",
+  "graphics": "VGA 320x200, 8 bpp, 256-colour palette; 21 full-screen BMPs + resources in CARMEN.DAT/CITIES.DAT",
+  "audio": "MIDI (MIDISND.DAT, 12 SMF) + digitised effects (DIGISND.DAT, 17 chunks); PC speaker fallback TBD",
+  "container": "trailer: u16 count; 8-byte records {u16 id,u32 offset,u16 length}; base=2; +1 trailing checksum byte",
+  "engine_status": "not decompiled yet; CARMEN.EXE is PKLITE-packed (1990)",
+  "source_dir": ".",
+  "files": [
+    {
+      "name": "ACME.DAT",
+      "size": 2112,
+      "sha256": "bd19a1e97e3f190eb96b8afced908f85729bd903dcb4f8ddd02048660858eac3",
+      "role": "config/save data"
+    },
+    {
+      "name": "CARMEN.DAT",
+      "size": 101727,
+      "sha256": "e4ea345d544f9ca6168a4e1b0280d22448ba5bfa3efb5797f125150a3d9aa259",
+      "role": "main resource container"
+    },
+    {
+      "name": "CARMEN.EXE",
+      "size": 73709,
+      "sha256": "b6c90177e91c0014d0a156808c51699b3a39a7c676ed823a29c608867247d92c",
+      "role": "executable"
+    },
+    {
+      "name": "CARMEN01.BMP",
+      "size": 3342,
+      "sha256": "3bffe9c3c2948f7f89d86ead7d2ff38e8754fb72cf5f625a6b3486dd725f41bc",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN02.BMP",
+      "size": 3428,
+      "sha256": "88a8ae58aea151299b95c9b5235466c40994499dcf8170b95406a95223bd36e8",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN03.BMP",
+      "size": 4348,
+      "sha256": "090abd9c6983890cf398e0b599366adb29b9fa500db60fc35351c3806e458e90",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN04.BMP",
+      "size": 4290,
+      "sha256": "b10c5cd198c3ce3fc35c786bb4b700f34abedbdd1a99cafb0334d45fb3eb8275",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN05.BMP",
+      "size": 4336,
+      "sha256": "545793b846f2b689cb0657e4ae5f7267de0a0ea6733bde228228b57565dfaa6a",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN06.BMP",
+      "size": 23798,
+      "sha256": "42abb52f1b0b93ad80847a229129d26bdcfdad53ff73b067b493ac4d761e380e",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN07.BMP",
+      "size": 9976,
+      "sha256": "3209f7e3427b1f9c4c01b5583ab192ffebcca7bcc1f5c5afc36649358fea7d34",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN08.BMP",
+      "size": 26024,
+      "sha256": "2917df96bf90bf2a0f7c6fc8ee9603fb8043b2e014952f7a6cba67185f06b981",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN09.BMP",
+      "size": 27354,
+      "sha256": "9c23ea3f0abd6f907ad17da894c03dabe7f7a87350619fd2fbf61f2ccee14947",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN10.BMP",
+      "size": 16100,
+      "sha256": "d40fa12684d80585cb7266b344eda907f25be8b585ec5dad39e7e922a8c55c7b",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN11.BMP",
+      "size": 27466,
+      "sha256": "826867b0d9f46e078470f32ac1e1878e40c3fb4b1888220a2ab71535b35a4f61",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN12.BMP",
+      "size": 25926,
+      "sha256": "204af7fe6503cc78cfb465f2d4b22e67cc39804bfc0aec3da92a8848233d4668",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN13.BMP",
+      "size": 19510,
+      "sha256": "28aeceade645c3440a8b224c5f7d2ba487b194d783735414f4278d5c2944c596",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN14.BMP",
+      "size": 22456,
+      "sha256": "25502fcd588d496e277b3b5eff9427b02cd209889b27bbc96dd2ce274490f63d",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN15.BMP",
+      "size": 23144,
+      "sha256": "52754808781ffc059b6d9cb0ab458b7309ca8ceed3b99da59e0660b8648c4138",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN16.BMP",
+      "size": 26474,
+      "sha256": "169e4f2596e3011d49417328e321700ce548c8a54a83742f3204f0ad1315b42f",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN17.BMP",
+      "size": 26056,
+      "sha256": "8a7784606b1f98629b5405ccb4b0a5690874bd470ce7f37a3b07eef7706acb62",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN18.BMP",
+      "size": 24130,
+      "sha256": "4e76861217a17ae220284458c757ab436b1bb40517941bdfa67026620ad53704",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN19.BMP",
+      "size": 25782,
+      "sha256": "4698e803c9a0034ba84d7a9f89c4e95b2a7a44552d6db53f955135d73b526cb2",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN20.BMP",
+      "size": 29356,
+      "sha256": "49b20a8be4eca5179d99c5b2d1bf73cfa6937d0c7834e404a1a9ba816de4ac78",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CARMEN21.BMP",
+      "size": 26104,
+      "sha256": "bf8902e6896132c80b7b5c537e9673f4fa7113fd6f595d7bfc8e743bc6dc4533",
+      "role": "full-screen VGA bitmap"
+    },
+    {
+      "name": "CITIES.DAT",
+      "size": 168095,
+      "sha256": "847d5d8d5298e62ad7a8aa13d184edb123c9b3ce69f2e6516bbf4810ef76d283",
+      "role": "city resource container"
+    },
+    {
+      "name": "Copy Protection.txt",
+      "size": 2073,
+      "sha256": "2664c2d3731ef0c517e38ac44941b86a0828bec0a25f90b73a7b221d76860796",
+      "role": "copy protection questions (game data)"
+    },
+    {
+      "name": "DESKTOPD.CFG",
+      "size": 55,
+      "sha256": "3407cf583c99f91a1077c2261f0b113db9b1746b954c55417723e6b9696d0f86",
+      "role": "desktop/launcher config"
+    },
+    {
+      "name": "DIGISND.DAT",
+      "size": 82828,
+      "sha256": "9994a0d8cefaac95a087ee68720d5764ff969aab17ff0cbaae978b68015552bf",
+      "role": "digitised audio container"
+    },
+    {
+      "name": "MIDISND.DAT",
+      "size": 7548,
+      "sha256": "3f15ac4a0c88bb5b064d3f4b5e58374558457a3a6ab6dcfc7db3b6d61722239e",
+      "role": "MIDI music container"
+    }
+  ]
+}

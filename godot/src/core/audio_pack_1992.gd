@@ -13,7 +13,7 @@ extends "res://src/core/audio_pack_1990.gd"
 ##
 ## Gerado por:
 ##   python3 build/build_resource_pack.py \
-##       --audio-1992-source versions/deluxe-1992-vga/source \
+##       --audio-1992-source assets/originals/1992 \
 ##       --audio-1992-out godot/assets/generated/audio-1992
 ##
 ## Nenhum audio do jogo original e versionado.

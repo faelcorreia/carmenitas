@@ -28,7 +28,7 @@ FORMATO (confirmado contra o jogo rodando no DOSBox):
 
 Uso:
     python3 -I tools/decode_graphics.py
-    python3 -I tools/decode_graphics.py --scale 2 --out reference/graphics
+    python3 -I tools/decode_graphics.py --scale 2 --out assets/extracted/1986/graphics
 """
 
 from __future__ import annotations
@@ -225,9 +225,9 @@ def decode_dat(dat_path: Path, out_dir: Path, scale: int, manifest: list):
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dat", type=Path, default=ROOT / "wiwics" / "CARMEN.DAT")
-    ap.add_argument("--cit-dir", type=Path, default=ROOT / "wiwics")
-    ap.add_argument("--out", type=Path, default=ROOT / "reference" / "graphics")
+    ap.add_argument("--dat", type=Path, default=ROOT / "assets" / "originals" / "1986" / "CARMEN.DAT")
+    ap.add_argument("--cit-dir", type=Path, default=ROOT / "assets" / "originals" / "1986")
+    ap.add_argument("--out", type=Path, default=ROOT / "assets" / "extracted" / "1986" / "graphics")
     ap.add_argument("--scale", type=int, default=1)
     args = ap.parse_args()
 

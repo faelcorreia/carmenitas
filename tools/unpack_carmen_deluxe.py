@@ -26,10 +26,10 @@ b4dc24fd9a976ccbcaa7bcc423ad818188a491a361780be7ec3edbe62543ed3c.
 
 Uso:
     python3 -I tools/unpack_carmen_deluxe.py \
-        --source versions/deluxe-1992-vga/source/CARMEN.EXE \
+        --source assets/originals/1992/CARMEN.EXE \
         --out build/deluxe-1992/CARMEN_UNPACKED.BIN
 
-A saida so pode ficar em `build/`, `reference/` ou fora do repositorio. A
+A saida so pode ficar em `build/`, `assets/extracted/` ou fora do repositorio. A
 imagem descompactada e' binario do original e nunca deve ser versionada,
 publicada ou redistribuida.
 """
@@ -41,7 +41,7 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SOURCE = ROOT / "versions" / "deluxe-1992-vga" / "source" / "CARMEN.EXE"
+DEFAULT_SOURCE = ROOT / "assets" / "originals" / "1992" / "CARMEN.EXE"
 
 MZ_HEADER_SIZE = 0x200
 PRIVATE_HEADER_MODULE = 0x21F60
@@ -264,7 +264,11 @@ def _allowed_out_path(path: Path) -> bool:
         relative = resolved.relative_to(root)
     except ValueError:
         return True
-    return bool(relative.parts) and relative.parts[0] in ("build", "reference")
+    if not relative.parts:
+        return False
+    if relative.parts[0] in ("build", "reference"):
+        return True
+    return relative.parts[:2] == ("assets", "extracted")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -278,13 +282,13 @@ def main(argv: list[str] | None = None) -> int:
         "--source",
         required=True,
         type=Path,
-        help="CARMEN.EXE empacotado de versions/deluxe-1992-vga/source",
+        help="CARMEN.EXE empacotado de assets/originals/1992",
     )
     parser.add_argument(
         "--out",
         required=True,
         type=Path,
-        help="arquivo de saida em build/, reference/ ou fora do repositorio",
+        help="arquivo de saida em build/, assets/extracted/ ou fora do repositorio",
     )
     args = parser.parse_args(argv)
 
@@ -302,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
             "saida recusada: "
             f"{out}\n"
             "A imagem descompactada e' binario do original; escreva apenas "
-            "em build/, reference/ ou fora do repositorio."
+            "em build/, assets/extracted/ ou fora do repositorio."
         )
 
     data = source.read_bytes()

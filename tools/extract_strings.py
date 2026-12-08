@@ -9,8 +9,8 @@ Unpacked flat image (`--unpacked`):
     address = file_offset
 
 Outputs:
-    reference/strings/carmen-exe-strings.tsv      (packed MZ)
-    reference/strings/unpacked-strings.tsv        (--unpacked)
+    assets/extracted/1986/strings/carmen-exe-strings.tsv      (packed MZ)
+    assets/extracted/1986/strings/unpacked-strings.tsv        (--unpacked)
 """
 from __future__ import annotations
 
@@ -41,7 +41,8 @@ def main() -> None:
     data = args.exe.read_bytes()
     default_name = ("unpacked-strings.tsv" if args.unpacked
                     else "carmen-exe-strings.tsv")
-    out = args.out or (Path(__file__).resolve().parents[1] / "reference" / "strings"
+    out = args.out or (Path(__file__).resolve().parents[1]
+                       / "assets" / "extracted" / "1986" / "strings"
                        / default_name)
     out.parent.mkdir(parents=True, exist_ok=True)
 

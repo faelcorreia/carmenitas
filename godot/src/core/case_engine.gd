@@ -33,6 +33,12 @@ const AUDIO_GROUP_2_SPAN: int = 3
 const DEADLINE_DAY_NUMBER: int = 7
 const DEADLINE_HOUR: int = 17
 
+## Estilo da composição da fala da testemunha. O 1986 usa as tabelas do
+## `.CIT`/`program.json`; o 1990 usa as tabelas 1990 do pack e acrescenta o
+## sujeito antes da frase do país (as frases 1990 são só o predicado).
+const CLUE_STYLE_1986: String = "1986"
+const CLUE_STYLE_1990: String = "1990"
+
 enum Outcome {
 	NONE,
 	TIMEOUT,
@@ -87,6 +93,12 @@ var warrant_names: PackedStringArray = PackedStringArray()
 
 var clues: Array = []
 var adjacency: Array = []
+
+## Estilo das pistas desta sessão (`1986` ou `1990`); vem do programa.
+## `last_role_index` é o índice do papel sorteado na última pista construída,
+## guardado no clue para o retrato 1990 (1101 + (categoria-1)*3 + índice).
+var clue_style: String = CLUE_STYLE_1986
+var last_role_index: int = -1
 
 var outcome: int = Outcome.NONE
 var stolen_item_name: String = ""
@@ -164,6 +176,7 @@ func start_in_session(
 	warrant_options = _array(program, "warrant_options")
 	movement_budget = _array(program, "movement_budget")
 	rng_spans = _dictionary(program, "rng_spans")
+	clue_style = str(program.get("clue_style", CLUE_STYLE_1986))
 	if suspects.is_empty():
 		return false
 
@@ -260,6 +273,14 @@ func get_clue_category(index: int) -> int:
 	if index < 0 or index >= clues.size():
 		return 0
 	return int((clues[index] as Dictionary).get("category", 0))
+
+
+## Índice do papel sorteado no clue (0..2); o retrato 1990 é
+## `1101 + (categoria-1)*3 + role_index`.
+func get_clue_role_index(index: int) -> int:
+	if index < 0 or index >= clues.size():
+		return -1
+	return int((clues[index] as Dictionary).get("role_index", -1))
 
 
 func get_suspect_name() -> String:
@@ -491,13 +512,15 @@ func get_outcome_text(strings: Dictionary) -> String:
 	return ""
 
 
-## Substitui @0/@1/@2 pelos pronomes do sexo do suspeito (0x12770).
+## Substitui @0/@1/@2 (e, quando a tabela tem a 4.ª forma, @3) pelos
+## pronomes do sexo do suspeito (0x12770). O 1986 traz três formas; o 1990
+## acrescenta a forma objeto (him/her) sem mudar o caminho clássico.
 func substitute_pronouns(text: String, sex: int = -1) -> String:
 	var resolved_sex: int = get_suspect_sex() if sex < 0 else sex
 	var pronouns: Dictionary = _dictionary(clue_tables, "pronouns")
 	var values: Array = _array(pronouns, "male" if resolved_sex == 1 else "female")
 	var result: String = text
-	for index: int in range(mini(values.size(), 3)):
+	for index: int in range(values.size()):
 		result = result.replace("@%d" % index, str(values[index]))
 	return result
 
@@ -672,6 +695,7 @@ func _generate_clues() -> void:
 			"category": category_value,
 			"location": location,
 			"text": text,
+			"role_index": last_role_index,
 		})
 	if city_index == suspect_city_index:
 		hideout_location = rng.next_int(0, 2) + 1
@@ -703,14 +727,10 @@ func _contains_int(values: Array, wanted: int) -> bool:
 
 
 func _build_clue_text(category: int, suspect_city: Dictionary) -> String:
-	var text: String = ""
-	var roles_all: Array = _array(clue_tables, "roles")
-	var role: String = ""
-	if category - 1 < roles_all.size():
-		var roles: Array = roles_all[category - 1] as Array
-		if not roles.is_empty():
-			role = str(roles[rng.next_int(0, roles.size() - 1)])
-	text += role + ":\r"
+	var role: String = _pick_role(category)
+	if clue_style == CLUE_STYLE_1990:
+		return _build_clue_text_1990(category, suspect_city, role)
+	var text: String = role + ":\r"
 	if city_index == previous_suspect_city_index:
 		var source: Array = _array(clue_tables, "at_previous_city")
 		if not source.is_empty():
@@ -719,6 +739,78 @@ func _build_clue_text(category: int, suspect_city: Dictionary) -> String:
 		if not phrases.is_empty():
 			text += str(phrases[rng.next_int(0, phrases.size() - 1)])
 		text += _attribute_clue(category)
+	elif city_index == suspect_city_index:
+		var sources: Array = _array(clue_tables, "at_suspect_city")
+		if not sources.is_empty():
+			text += str(sources[rng.next_int(0, sources.size() - 1)])
+	else:
+		var generic: Array = _array(clue_tables, "generic")
+		if category - 1 < generic.size():
+			text += str(generic[category - 1])
+	return text
+
+
+## Sorteia o papel da testemunha e guarda o índice (0..2) da última escolha,
+## para o retrato 1990. O caminho 1986 não lê `last_role_index`.
+func _pick_role(category: int) -> String:
+	last_role_index = -1
+	var roles_all: Array = _array(clue_tables, "roles")
+	if category - 1 >= roles_all.size():
+		return ""
+	var roles: Array = roles_all[category - 1] as Array
+	if roles.is_empty():
+		return ""
+	last_role_index = rng.next_int(0, roles.size() - 1)
+	return str(roles[last_role_index])
+
+
+## Composição 1990 da fala da testemunha: prefixo + sujeito + frase do país,
+## com ponto final, e depois o atributo completo. As frases 1990 do país são
+## só o predicado ("left in a plane..."), então o sujeito é inserido aqui. O
+## ponto depois do atributo não é duplicado quando a frase já termina em
+## `.`/`!`/`?`.
+static func compose_speech_1990(
+	prefix: String, city_phrase: String, attribute_phrase: String
+) -> String:
+	var body: String = prefix.strip_edges()
+	var phrase: String = city_phrase.strip_edges()
+	if not phrase.is_empty():
+		body += " @1 " + _sentence_end(phrase)
+	var attribute: String = attribute_phrase.strip_edges()
+	if not attribute.is_empty():
+		body += " " + _sentence_end(attribute)
+	return body
+
+
+static func _sentence_end(text: String) -> String:
+	var value: String = text.strip_edges()
+	if value.is_empty():
+		return ""
+	var last: int = value.unicode_at(value.length() - 1)
+	if last == 46 or last == 33 or last == 63:
+		return value
+	return value + "."
+
+
+## Fala 1990. Usa as tabelas 1990 do pack: prefixos sem espaço à direita,
+## respostas genéricas, falas da cidade do suspeito e papéis. O atributo sai
+## de `_attribute_clue`, que lê as frases 1990 (sem ponto final). O caminho
+## 1986 não entra aqui.
+func _build_clue_text_1990(
+	category: int, suspect_city: Dictionary, role: String
+) -> String:
+	var text: String = role + ":\r"
+	if city_index == previous_suspect_city_index:
+		var prefixes: Array = _array(clue_tables, "at_previous_city")
+		var prefix: String = ""
+		if not prefixes.is_empty():
+			prefix = str(prefixes[rng.next_int(0, prefixes.size() - 1)])
+		var phrases: Array = _city_clue_phrases(suspect_city, category)
+		var phrase: String = ""
+		if not phrases.is_empty():
+			phrase = str(phrases[rng.next_int(0, phrases.size() - 1)])
+		var attribute: String = _attribute_clue(category)
+		text += compose_speech_1990(prefix, phrase, attribute)
 	elif city_index == suspect_city_index:
 		var sources: Array = _array(clue_tables, "at_suspect_city")
 		if not sources.is_empty():
@@ -909,6 +1001,7 @@ func to_save_dict() -> Dictionary:
 			"category": int(clue.get("category", 0)),
 			"location": str(clue.get("location", "")),
 			"text": str(clue.get("text", "")),
+			"role_index": int(clue.get("role_index", -1)),
 		})
 	var adjacency_state: Array = []
 	for row_value: Variant in adjacency:
@@ -1023,6 +1116,7 @@ func restore_from_save(
 	warrant_options = _array(program, "warrant_options")
 	movement_budget = _array(program, "movement_budget")
 	rng_spans = _dictionary(program, "rng_spans")
+	clue_style = str(program.get("clue_style", CLUE_STYLE_1986))
 
 	seed = int(data.get("seed", 0))
 	case_number = maxi(int(data.get("case_number", 1)), 1)
@@ -1079,6 +1173,7 @@ func restore_from_save(
 			"category": int(clue.get("category", 0)),
 			"location": str(clue.get("location", "")),
 			"text": str(clue.get("text", "")),
+			"role_index": int(clue.get("role_index", -1)),
 		})
 
 	outcome = saved_outcome
