@@ -2318,6 +2318,20 @@ func _test_ui_1990_warrant(pack: ResourcePack1990Script) -> void:
 		"1990 clicking COMPUTE computes the warrant"
 	)
 
+	# E001 mede 250 draws por COMPUTE (125 iteracoes de rng(4)+rng(0xF)).
+	var saved_rng_state: int = flow.engine.rng.get_state()
+	var expected_rng: Lcg32Script = Lcg32Script.new(0x12345678)
+	for _frame: int in range(EngineScript.WARRANT_WAIT_FRAMES_1990):
+		expected_rng.next_int(0, 4)
+		expected_rng.next_int(0, 15)
+	flow.engine.rng.set_state(0x12345678)
+	flow.engine.compute_warrant()
+	_check(
+		flow.engine.rng.get_state() == expected_rng.get_state(),
+		"1990 COMPUTE consumes 250 E001 draws (125 frames)"
+	)
+	flow.engine.rng.set_state(saved_rng_state)
+
 	# O botão CRIME também fecha a tela (§3.8).
 	_press_screen(screen, KEY_ENTER)
 	_check(flow.screen == FlowScript.Screen.WARRANT, "1990 CRIME reopens the computer")

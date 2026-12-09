@@ -503,12 +503,12 @@ software/PIT, não do alto-falante físico. O número de quadros continua
 dependendo do driver/hardware/relógio de vídeo; 125 é o valor medido no
 DOSBox, não uma constante provada da máquina original.
 
-**Decisão.** O port **não consome** os draws do mandado: não há um número
-determinístico de iterações provado a partir do estado do jogo (`[unk]`), e
-implementar 250 seria inventar uma constante do emulador. O mínimo estrutural
-(2 draws: uma iteração) está provado pelo `do..while`, mas a animação "Wait..."
-não é modelada. Se um dia a cue 217 e o relógio de quadro forem emulados, a
-regra é consumir 2 draws por quadro até a cue terminar.
+**Decisão.** O port **consome 250 draws por COMPUTE** 1990 (125 iterações de
+`rng(4)`+`rng(0xF)`), o valor medido em três runs do debugger e fixado em
+`WARRANT_WAIT_FRAMES_1990`; a regra é 2 draws por quadro da cue 217. O número
+de quadros é a duração da cue no relógio de quadro do DOSBox (125); se a cue
+ou o relógio mudar em outra configuração, o valor precisa ser revisto, mas
+250 é a referência do projeto para o caminho `nosound`/PC speaker.
 
 **Como os dumps foram obtidos (debugger do DOSBox).** O `dosbox` do pacote
 não traz a tabela de comandos do debugger; foi compilado um 0.74-3 com
@@ -542,9 +542,8 @@ da pista** (categoria/fonte/atributo/papel, com retry), o movimento com
 redraw, a pausa noturna `<8`/`>=23` e a **ordem do resultado da investigação**
 (esconderijo depois do resultado e repetindo o local; arte/som da transição).
 O 1986 permanece no LCG16 e na ordem antiga. `[unk]` restante: a trava de 256
-do retry (o original não tem contador), a trava do retry do esconderijo, o
+do retry (o original não tem contador), a trava do retry do esconderijo e o
 efeito exato de `F31E` em seeds não amostrados (não rejeitou em três dumps; a
-tabela `DS:0x1858` e as primitivas de colisão continuam sem reprodução) e os
-draws do mandado: medidos em 250 draws por COMPUTE no DOSBox (125 iterações),
-mas dependentes da duração da cue 217/relógio de quadro; o núcleo não os
-consome.
+tabela `DS:0x1858` e as primitivas de colisão continuam sem reprodução). Os
+draws do mandado são consumidos (250 = 125 quadros) e o valor está fixado em
+`WARRANT_WAIT_FRAMES_1990`.

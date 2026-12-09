@@ -24,6 +24,13 @@ const TravelGraphScript = preload("res://src/core/travel_graph.gd")
 const START_MINUTES: int = 9 * 60
 const MAX_MOVES_FALLBACK: int = 4
 const WARRANT_HOURS: int = 3
+## `FUN_0000_E001` (`0xE001`): a animação "Wait..." é um `do..while` que
+## consome `rng(4)` + `rng(0xF)` por iteração enquanto a cue 217 toca. Três
+## medições no debugger (cycles 3000/10000, speaker ligado/desligado) deram
+## exatamente 250 draws = 125 iterações por COMPUTE. O valor acompanha a
+## duração da cue 217 no relógio de quadro; 125 é o valor medido no DOSBox e
+## é a referência usada pelo port (ver `reference/1990/README.md` §5.12).
+const WARRANT_WAIT_FRAMES_1990: int = 125
 const FIRST_INVESTIGATION_HOURS: int = 2
 const MAX_INVESTIGATION_HOURS: int = 4
 const ATTRIBUTE_ATTEMPTS: int = 5
@@ -378,11 +385,10 @@ func warrant_option_text(field_index: int) -> String:
 func compute_warrant() -> Dictionary:
 	# 1990 (`FUN_0000_E001`, `0xE001`): depois de varrer os 10 suspeitos, o
 	# original imprime "Wait..." e consome `rng(4)` (`0xE09A`) + `rng(0xF)`
-	# (`0xE0AE`) por iteracao de um `do..while`, no minimo uma vez (2 draws por
-	# COMPUTE). A repeticao depende do som 217 (`FUN_0000_5C47` = flags do
-	# driver), nao de tecla; o numero exato de iteracoes segue `[unk]` ate um
-	# dump de `DS:0x3494/0x3496`, entao o nucleo deterministico nao consome
-	# esses draws (README §5.12).
+	# (`0xE0AE`) por iteracao de um `do..while`, enquanto a cue 217 toca. O
+	# numero foi medido no debugger (250 draws = 125 iteracoes em tres runs);
+	# a regra e 2 draws por quadro da cue, e `WARRANT_WAIT_FRAMES_1990` fixa o
+	# valor medido para o relogio de quadro do DOSBox (README §5.12).
 	var matches: Array[int] = []
 	for index: int in range(suspects.size()):
 		var suspect: Dictionary = suspects[index] as Dictionary
@@ -394,6 +400,10 @@ func compute_warrant() -> Dictionary:
 				break
 		if matched:
 			matches.append(index)
+	if case_style == "1990":
+		for _frame: int in range(WARRANT_WAIT_FRAMES_1990):
+			rng.next_int(0, 4)
+			rng.next_int(0, 15)
 	warrant_names = PackedStringArray()
 	if matches.size() == 0:
 		warrant_result = WarrantResult.ELIMINATED
