@@ -106,6 +106,41 @@ const GRAPH_1990_B: Array = [
 	[20, 27],
 	[5, 19],
 ]
+## Terceiro dump (`build/1990/ui/dbg/run3`, estado inicial 0x0EF028, final
+## 0x8266C031). A simulacao sem `FUN_0000_F31E` reproduz a adjacencia exata,
+## ou seja, F31E nao rejeitou nenhuma aresta nesse seed (README 1990 §5.12).
+const GRAPH_1990_C: Array = [
+	[17, 24, 8],
+	[29, 26, 10],
+	[14, 25, 27],
+	[15, 18, 29, 20],
+	[5, 19, 25],
+	[4, 20, 13],
+	[13, 7, 15],
+	[24, 6, 11],
+	[9, 27, 0],
+	[8, 29, 12, 13],
+	[11, 22, 1],
+	[10, 12, 7],
+	[25, 11, 9, 21],
+	[6, 14, 5, 9],
+	[2, 13, 16, 22],
+	[3, 28, 6],
+	[26, 17, 14],
+	[0, 16, 18],
+	[19, 3, 17],
+	[18, 4, 22],
+	[21, 5, 24, 3],
+	[20, 23, 26, 12],
+	[23, 10, 19, 14],
+	[22, 21, 28],
+	[7, 0, 20],
+	[12, 2, 4],
+	[16, 1, 21],
+	[28, 8, 2],
+	[27, 15, 23],
+	[1, 9, 3],
+]
 
 var _passed: int = 0
 var _failed: int = 0
@@ -221,6 +256,14 @@ func _test_rng_1990_dump_vectors() -> void:
 		"1990 LCG32 state after graph dump B"
 	)
 	_check(second_graph == GRAPH_1990_B, "1990 graph matches DOSBox dump B")
+
+	var third: Lcg32Script = Lcg32Script.new(0x0EF028)
+	var third_graph: Array = TravelGraphScript.build_1990(third, 30)
+	_check(
+		third.get_state() == 0x8266C031,
+		"1990 LCG32 state after graph dump C"
+	)
+	_check(third_graph == GRAPH_1990_C, "1990 graph matches DOSBox dump C")
 
 	# Vetor do inicio do caso (dump B): o estado depois do grafo e' 0x47B0DEDC
 	# e os proximos draws sao cidade (20 = Paris) e tesouro (2).
@@ -1406,17 +1449,44 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 	_press_screen(screen, KEY_SPACE)
 
 	# 0x1312F: a primeira investigacao na cidade do suspeito sorteia o
-	# esconderijo com rng(2)+1. O estado do RNG tem de avancar.
+	# esconderijo com rng(2)+1, *depois* dos draws de audio e repetindo
+	# enquanto cair no local investigado; em seguida `FUN_1000_2edd` faz
+	# rng(2) da arte/pose (0x131A6) e rng(2) do som (0x131FB). O estado e as
+	# variantes tem de bater com a simulacao dessa ordem exata.
 	var hideout_state: int = flow.engine.rng.get_state()
 	flow.engine.hideout_location = 0
 	flow.engine.outcome = EngineScript.Outcome.NONE
 	flow.engine.finished = false
-	flow.engine.investigate(1)
+	var start_state: int = 0x12345678
+	flow.engine.rng.set_state(start_state)
+	var sim: Lcg32Script = Lcg32Script.new(0)
+	sim.set_state(start_state)
+	var span1: int = maxi(int(flow.engine.rng_spans.get(
+		"investigate_intro_suspect", EngineScript.AUDIO_SUSPECT_INTRO_SPAN)), 1)
+	var span2: int = maxi(int(flow.engine.rng_spans.get(
+		"investigate_group_1", EngineScript.AUDIO_GROUP_1_SPAN)), 1)
+	sim.next_int(0, span1 - 1)
+	sim.next_int(0, span2 - 1)
+	var expected_hideout: int = sim.next_int(0, 2) + 1
+	while expected_hideout == 1:
+		expected_hideout = sim.next_int(0, 2) + 1
+	var expected_weapon: int = sim.next_int(0, 2)
+	var expected_sound: int = sim.next_int(0, 2)
+	var result: Dictionary = flow.engine.investigate(1)
 	_check(
-		flow.engine.hideout_location >= 1
-			and flow.engine.hideout_location <= 3
+		flow.engine.hideout_location == expected_hideout
+			and flow.engine.hideout_location != 1
+			and flow.engine.rng.get_state() == sim.get_state()
 			and flow.engine.rng.get_state() != hideout_state,
-		"1990 hideout is drawn on the first suspect-city investigation"
+		"1990 hideout is drawn after the result and avoids the investigated location"
+	)
+	_check(
+		flow.engine.investigation_weapon_variant == expected_weapon
+			and flow.engine.investigation_transition_sound == expected_sound
+			and flow.engine.investigation_escape_pose == expected_weapon
+			and int(result.get("weapon_variant", -1)) == expected_weapon
+			and int(result.get("escape_pose", -1)) == expected_weapon,
+		"1990 investigate consumes weapon/pose and sound draws in order"
 	)
 
 	# UI/fluxo com 2 pistas: lista sintetica (o pack real so tem 1 no unico
@@ -1477,8 +1547,12 @@ func _test_ui_1990_chase(pack: ResourcePack1990Script) -> void:
 	_check(
 		GameScreen1990Script.investigation_run_frame_id(0) == 1410
 			and GameScreen1990Script.investigation_run_frame_id(7) == 1417
-			and GameScreen1990Script.investigation_run_frame_id(99) == 1417,
-		"1990 chase run uses the 1410-1417 poses in order"
+			and GameScreen1990Script.investigation_run_frame_id(99) == 1417
+			and GameScreen1990Script.investigation_run_frame_id(0, 0) == 1401
+			and GameScreen1990Script.investigation_run_frame_id(3, 0) == 1404
+			and GameScreen1990Script.investigation_run_frame_id(0, 1) == 1405
+			and GameScreen1990Script.investigation_run_frame_id(4, 1) == 1409,
+		"1990 chase run uses the 1401-1404/1405-1409/1410-1417 ranges"
 	)
 	_check(
 		GameScreen1990Script.investigation_weapon_set(0, 0) == 0

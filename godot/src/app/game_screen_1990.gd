@@ -284,6 +284,13 @@ const INVESTIGATE_WEAPON_END_INSET: int = 6
 ## a sequência natural 1410..1417 e deriva a faixa da posição investigada.
 const SUSPECT_RUN_FIRST_ID: int = 1410
 const SUSPECT_RUN_LAST_ID: int = 1417
+## Faixas de fuga escolhidas pelo `rng(2)` do original (`0x12edd.c:202-228`):
+## 1401-1404 (busto), 1405-1409 (surpresa), 1410-1417 (correndo).
+const SUSPECT_RUN_RANGES: Array[Vector2i] = [
+	Vector2i(1401, 1404),
+	Vector2i(1405, 1409),
+	Vector2i(1410, 1417),
+]
 const SUSPECT_RUN_FRAME_SECONDS: float = 0.12
 const SUSPECT_RUN_SPEED: float = 44.0
 ## Tempo em que o suspeito/corpo fica parado no painel antes de o resultado
@@ -675,6 +682,7 @@ var _chase_steps: int = 7
 var _chase_after_outcome: bool = false
 var _chase_run_frames: bool = false
 var _chase_run_city: int = -1
+var _chase_run_variant: int = 2
 var _chase_textures: Dictionary = {}
 ## Dossiê aberto pelo dropdown: o `GameFlow` é o dono dos nomes/atributos; o
 ## shell guarda só o índice selecionado. `_dossier_open` sobrevive ao menu.
@@ -761,6 +769,7 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_chase_after_outcome = false
 	_chase_run_frames = false
 	_chase_run_city = -1
+	_chase_run_variant = 2
 	_chase_textures = {}
 	# O original começa cada lançamento com o som ligado (check presente em
 	# `probe35/01_title_options`); o estado não vai para disco (probe37).
@@ -1396,8 +1405,8 @@ func get_investigation_animation_duration() -> float:
 	if _is_suspect_hold():
 		total += INVESTIGATE_SUSPECT_HOLD_SECONDS
 	elif _chase_run_frames:
-		total += float(SUSPECT_RUN_LAST_ID - SUSPECT_RUN_FIRST_ID + 1) \
-			* SUSPECT_RUN_FRAME_SECONDS
+		var run_range: Vector2i = _chase_run_range()
+		total += float(run_range.y - run_range.x + 1) * SUSPECT_RUN_FRAME_SECONDS
 	return total
 
 
@@ -2966,14 +2975,16 @@ func _confirm_map(index: int) -> void:
 	# FUN_1000_2edd: a arma do grupo 1500 cruza o painel antes do resultado.
 	# No original ela também precede o desfecho de prisão (`FUN_1000_17c8`);
 	# aqui o fluxo já está em OUTCOME, então a apresentação segura a tela.
-	_start_investigation_animation(_map_result_kind, index)
+	_start_investigation_animation(_map_result_kind, index, result)
 	last_action = &"query_location"
 	queue_redraw()
 
 
 ## Inicia a transição de investigação sem tocar no estado do caso. O `kind` já
 ## veio do `GameFlow`; a animação só decide o que desenhar no painel direito.
-func _start_investigation_animation(kind: String, location_index: int) -> void:
+func _start_investigation_animation(
+	kind: String, location_index: int, result: Dictionary = {}
+) -> void:
 	if _pack == null or state != State.CITY:
 		return
 	if kind.is_empty() or kind == "invalid" or kind == "finished":
@@ -2984,7 +2995,16 @@ func _start_investigation_animation(kind: String, location_index: int) -> void:
 	_chase_kind = kind
 	_chase_location_index = clampi(location_index, 0, 2)
 	_chase_steps = investigation_weapon_steps(_chase_location_index)
-	_chase_weapon_set = investigation_weapon_set(_chase_location_index, suspect_index)
+	var weapon_variant: int = int(result.get("weapon_variant", -1))
+	if weapon_variant >= 0:
+		_chase_weapon_set = clampi(weapon_variant, 0, INVESTIGATE_WEAPON_SETS.size() - 1)
+	else:
+		_chase_weapon_set = investigation_weapon_set(_chase_location_index, suspect_index)
+	var escape_variant: int = int(result.get("escape_pose", -1))
+	_chase_run_variant = (
+		clampi(escape_variant, 0, SUSPECT_RUN_RANGES.size() - 1)
+		if escape_variant >= 0 else SUSPECT_RUN_RANGES.size() - 1
+	)
 	_chase_elapsed = 0.0
 	_chase_after_outcome = kind == "arrest"
 	_chase_run_frames = false
@@ -3015,6 +3035,12 @@ func _current_city_index() -> int:
 ## (`suspect_fled`) ou a prisão no esconderijo (`arrest`); o timeout não.
 func _is_suspect_hold() -> bool:
 	return _chase_active and (_chase_kind == "suspect_fled" or _chase_kind == "arrest")
+
+
+func _chase_run_range() -> Vector2i:
+	return SUSPECT_RUN_RANGES[
+		clampi(_chase_run_variant, 0, SUSPECT_RUN_RANGES.size() - 1)
+	] as Vector2i
 
 
 func _query_line_rect(index: int) -> Rect2:
@@ -3849,12 +3875,14 @@ func _draw_investigation_animation() -> void:
 		_draw_chase_body(SUSPECT_BODY_ID, 0.0)
 		return
 	if _chase_run_frames:
+		var run_range: Vector2i = _chase_run_range()
 		var frame_index: int = mini(
 			int(extra / SUSPECT_RUN_FRAME_SECONDS),
-			SUSPECT_RUN_LAST_ID - SUSPECT_RUN_FIRST_ID
+			run_range.y - run_range.x
 		)
 		_draw_chase_body(
-			investigation_run_frame_id(frame_index), extra * SUSPECT_RUN_SPEED
+			investigation_run_frame_id(frame_index, _chase_run_variant),
+			extra * SUSPECT_RUN_SPEED
 		)
 
 
@@ -3960,11 +3988,13 @@ static func investigation_weapon_jitter(location_index: int, parity: int) -> Vec
 	return table[index] as Vector2i
 
 
-## Quadro da corrida do suspeito: 1410..1417 na ordem natural (ui-layout §3.7).
-static func investigation_run_frame_id(frame_index: int) -> int:
-	return SUSPECT_RUN_FIRST_ID + clampi(
-		frame_index, 0, SUSPECT_RUN_LAST_ID - SUSPECT_RUN_FIRST_ID
-	)
+## Quadro da fuga do suspeito na faixa escolhida por `rng(2)`: 1401-1404,
+## 1405-1409 ou 1410-1417 (ui-layout §3.7; item 27 expõe `escape_pose`).
+static func investigation_run_frame_id(frame_index: int, variant: int = 2) -> int:
+	var run_range: Vector2i = SUSPECT_RUN_RANGES[
+		clampi(variant, 0, SUSPECT_RUN_RANGES.size() - 1)
+	] as Vector2i
+	return run_range.x + clampi(frame_index, 0, run_range.y - run_range.x)
 
 
 ## Três retratos por categoria (36 no grupo 1100). A captura de Airport mostra

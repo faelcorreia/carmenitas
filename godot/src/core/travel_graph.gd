@@ -46,8 +46,11 @@ static func build(rng: RngBaseScript, city_count: int) -> Array:
 ## (0..30 para 30 cidades, nao 0..29) e o no' escolhido anda `draw` passos a
 ## partir da propria cidade (`draw + 1` no 1986). A aceitacao usa a mesma
 ## checagem de alcance `within_hops(..., 4)`; o `FUN_0000_F31E` do original
-## valida a colocacao das linhas no mapa e aprovou todas as arestas nos dois
-## dumps usados como vetor (README §5.12), por isso ele nao entra aqui.
+## valida a colocacao das linhas no mapa e aprovou todas as arestas nos tres
+## dumps usados como vetor (`GRAPH_1990_A/B/C`, README §5.12), por isso ele
+## nao entra aqui. Nao ha prova para seeds nao amostrados: `F31E` pode
+## devolver 0 e desfazer a aresta em `0xFBF6`; a regra de colisao depende da
+## tabela de runtime `DS:0x1858` e de primitivas nao reproduzidas.
 static func build_1990(rng: RngBaseScript, city_count: int) -> Array:
 	var adjacency: Array = []
 	var counts: Array[int] = []

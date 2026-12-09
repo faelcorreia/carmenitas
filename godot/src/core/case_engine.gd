@@ -89,6 +89,16 @@ var move_budget: int = MAX_MOVES_FALLBACK
 var investigation_hours: int = FIRST_INVESTIGATION_HOURS
 var hideout_location: int = 0
 var henchman_flag: bool = false
+## Variantes 1990 do resultado da investigacao (`FUN_1000_2edd`):
+## `investigation_weapon_variant` e a arte/arma da transicao (`rng(2)` em
+## `0x131A6`, linha 159 do decompilado); a mesma variante escolhe a pose de
+## fuga (`investigation_escape_pose` repete o valor, sem novo draw).
+## `investigation_transition_sound` e o som da transicao (`rng(2)` em
+## `0x131FB`, linha 190). Sao expostos para a apresentacao usar o valor
+## sorteado em vez de derivar.
+var investigation_weapon_variant: int = -1
+var investigation_transition_sound: int = -1
+var investigation_escape_pose: int = -1
 
 var warrant_fields: PackedInt32Array = PackedInt32Array()
 var warrant_suspect_index: int = -1
@@ -436,11 +446,18 @@ func investigate(location_index: int) -> Dictionary:
 		return _investigation_result("finished", "")
 	if location_index < 1 or location_index > clues.size():
 		return _investigation_result("invalid", "")
-	if case_style == "1990" and city_index == suspect_city_index and hideout_location == 0:
-		# 0x1312F: na primeira investigacao na cidade do suspeito o original
-		# sorteia o esconderijo com `rng(2)+1` e guarda em 0x265A.
-		hideout_location = rng.next_int(0, 2) + 1
-	if hideout_location > 0 and location_index == hideout_location:
+	investigation_weapon_variant = -1
+	investigation_transition_sound = -1
+	investigation_escape_pose = -1
+	var suspect_city: bool = case_style == "1990" and city_index == suspect_city_index
+	# 0x13143: com esconderijo ja sorteado, investigar o proprio esconderijo
+	# prende. O sorteio (0x1312F) so acontece na primeira investigacao na
+	# cidade do suspeito, depois do resultado e repetindo enquanto cair no
+	# local investigado (ver abaixo).
+	var arrest: bool = hideout_location > 0 and location_index == hideout_location
+	# O caminho 1986 prende antes do relogio/audio; so o resultado 1990
+	# (`FUN_1000_2edd`) continua ate os draws de transicao depois do arrest.
+	if arrest and case_style != "1990":
 		_resolve_arrest()
 		return _investigation_result("arrest", "")
 	var hours: int = investigation_hours
@@ -467,11 +484,59 @@ func investigate(location_index: int) -> Dictionary:
 		rng.next_int(0, _rng_span("investigate_intro_previous", AUDIO_PREVIOUS_INTRO_SPAN) - 1)
 	if outcome == Outcome.TIMEOUT:
 		return _investigation_result("timeout", "")
-	if city_index == suspect_city_index:
-		return _investigation_result("suspect_fled", "")
+	# 0x1312F..0x13141: o esconderijo e' sorteado *depois* do resultado da
+	# investigacao (o port antes sorteava na entrada, antes dos draws de
+	# audio) e o `do..while` repete `rng(2)+1` enquanto cair no local
+	# confirmado (`local_12`). O original nao tem contador; o port usa o mesmo
+	# limite de seguranca do retry de categoria para nao travar quando a
+	# cidade so tem um local.
+	if suspect_city and hideout_location == 0:
+		var hideout: int = rng.next_int(0, 2) + 1
+		var attempts: int = 0
+		while hideout == location_index and attempts < CATEGORY_ATTEMPTS_1990:
+			hideout = rng.next_int(0, 2) + 1
+			attempts += 1
+		hideout_location = hideout
+	var previous_city: bool = (
+		case_style == "1990"
+		and previous_suspect_city_index > 0
+		and city_index == previous_suspect_city_index
+		and city_index != suspect_city_index
+	)
+	if suspect_city:
+		# `FUN_1000_2edd` depois do relogio: arte/pose da transicao
+		# (`rng(2)` em 0x131A6, que o decompilado mostra como linha 159) e
+		# som da transicao (`rng(2)` em 0x131FB, linha 190). A mesma variante
+		# escolhe a arma e a pose de fuga (`FUN_1000_3eb1`), por isso o port
+		# expoe os dois campos com o mesmo valor em vez de consumir um
+		# terceiro draw que o original nao faz.
+		investigation_weapon_variant = rng.next_int(0, 2)
+		investigation_transition_sound = rng.next_int(0, 2)
+		investigation_escape_pose = investigation_weapon_variant
+	elif previous_city:
+		# Ramo da cidade anterior: som `rng(3)` (0x13281) e arte `rng(2)`
+		# (0x132A5), na ordem do disassembly.
+		investigation_transition_sound = rng.next_int(0, 3)
+		investigation_weapon_variant = rng.next_int(0, 2)
+	if arrest:
+		_resolve_arrest()
+		var arrest_result: Dictionary = _investigation_result("arrest", "")
+		_attach_investigation_variants(arrest_result)
+		return arrest_result
+	if suspect_city:
+		var fled: Dictionary = _investigation_result("suspect_fled", "")
+		_attach_investigation_variants(fled)
+		return fled
 	var result: Dictionary = _investigation_result("henchman" if hint else "suspicious", "")
 	result["henchman_sound"] = henchman_sound
+	_attach_investigation_variants(result)
 	return result
+
+
+func _attach_investigation_variants(result: Dictionary) -> void:
+	result["weapon_variant"] = investigation_weapon_variant
+	result["transition_sound"] = investigation_transition_sound
+	result["escape_pose"] = investigation_escape_pose
 
 
 func _investigation_result(kind: String, message: String) -> Dictionary:
