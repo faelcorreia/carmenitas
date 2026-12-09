@@ -22,6 +22,9 @@
 # Formato 1990: documentação versionada; arte fica em assets/extracted.
 !/reference/1990/
 !/reference/1990/*.md
+# Formato 1992: documentação versionada; arte fica em assets/extracted.
+!/reference/1992/
+!/reference/1992/*.md
 
 # --- Áudio: só o documento de formato é versionado -------------------------
 !/reference/audio/
