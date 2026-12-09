@@ -153,7 +153,7 @@ func start(
 	if is_1990:
 		session_rng = Lcg32Script.new(case_seed)
 		session_adjacency = TravelGraphScript.build_1990(
-			session_rng, p_cities.size()
+			session_rng, p_cities.size(), p_cities
 		)
 	else:
 		session_rng = RngFactoryScript.create(

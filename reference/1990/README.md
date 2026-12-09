@@ -391,12 +391,16 @@ exatamente com a simulação sem F31E, então **F31E não rejeitou nenhuma arest
 nesses três seeds**. `F31E` valida o layout dos rótulos no mapa 300x107 e
 **pode** devolver 0; nesse caso `FBF6` desfaz a aresta (`0x0fbf6.c:52-58`).
 A rejeição não consome RNG, mas muda o grau e pode mudar quantos draws os
-níveis seguintes fazem; só os três seeds amostrados provam que não rejeitou.
-Reproduzir F31E continua inviável: a tabela de slots `DS:0x1858` é preenchida
-em runtime e as primitivas de colisão/medida (`0x1389`, `0x1679`, `0x175b`,
-`0x51b6`, `0x12b2`) não foram decompiladas com confiança. `TravelGraphScript.
-build_1990` segue sem F31E; se um seed novo divergir, o primeiro suspeito é
-F31E.
+níveis seguintes fazem. **F31E foi decodificada e implementada** (item 32):
+as primitivas `12B2/1389/1679/175B` vivem no overlay `00E4`, recuperado do
+dump de memória; o layout reproduz byte a byte os 15 retângulos dos três
+dumps. O filtro está em `MapLabelLayout1990` (`godot/src/core/
+map_label_layout_1990.gd`) e é ligado quando as cidades trazem `map.x/map.y`.
+Em 20.003 seeds de `INT 1A` (0..0x1800B0), 43 (0,215%) têm ao menos uma
+rejeição, sempre com grau 4 em aglomerados densos; todos mudam o grafo ou o
+RNG. Os três dumps de referência continuam sem rejeição. Continua `[unk]` só
+o loader que preenche o overlay `00E4` e o writer do `y1=310` do viewport; a
+regra de layout é determinística e está fechada.
 
 **Horas de viagem (provadas e implementadas).** `FUN_0000_ecc2` (`0xecc2`)
 calcula `horas = min((|dx|+|dy|+1)/40 + 2, 7)`, com divisão inteira, a partir

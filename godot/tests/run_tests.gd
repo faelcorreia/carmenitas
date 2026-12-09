@@ -11,6 +11,7 @@ const MAIN_SCENE: PackedScene = preload("res://src/app/main.tscn")
 const RngScript = preload("res://src/core/deterministic_rng.gd")
 const Lcg32Script = preload("res://src/core/lcg32_1990.gd")
 const TravelGraphScript = preload("res://src/core/travel_graph.gd")
+const MapLabelLayout1990Script = preload("res://src/core/map_label_layout_1990.gd")
 const AltRngScript = preload("res://src/core/alternate_rng.gd")
 const RngBaseScript = preload("res://src/core/rng_base.gd")
 const RngFactoryScript = preload("res://src/core/rng_factory.gd")
@@ -241,8 +242,15 @@ func _section(name: String) -> void:
 ## Vetores do LCG32 e do grafo 1990 extraidos de dois dumps do DOSBox.
 func _test_rng_1990_dump_vectors() -> void:
 	_section("rng_1990")
+	var cities: Array = []
+	if ResourcePack1990Script.pack_exists(ResourcePack1990Script.DEFAULT_PACK_PATH):
+		var pack: ResourcePack1990Script = ResourcePack1990Script.new()
+		if pack.load_pack(ResourcePack1990Script.DEFAULT_PACK_PATH):
+			cities = pack.get_cities()
+	_check(cities.size() == 30, "1990 dump vectors load the 30 city records")
+
 	var first: Lcg32Script = Lcg32Script.new(0x0EDAC6)
-	var first_graph: Array = TravelGraphScript.build_1990(first, 30)
+	var first_graph: Array = TravelGraphScript.build_1990(first, 30, cities)
 	_check(
 		first.get_state() == 0x565BB9B3,
 		"1990 LCG32 state after graph dump A"
@@ -250,7 +258,7 @@ func _test_rng_1990_dump_vectors() -> void:
 	_check(first_graph == GRAPH_1990_A, "1990 graph matches DOSBox dump A")
 
 	var second: Lcg32Script = Lcg32Script.new(0x0EE26E)
-	var second_graph: Array = TravelGraphScript.build_1990(second, 30)
+	var second_graph: Array = TravelGraphScript.build_1990(second, 30, cities)
 	_check(
 		second.get_state() == 0x47B0DEDC,
 		"1990 LCG32 state after graph dump B"
@@ -258,12 +266,34 @@ func _test_rng_1990_dump_vectors() -> void:
 	_check(second_graph == GRAPH_1990_B, "1990 graph matches DOSBox dump B")
 
 	var third: Lcg32Script = Lcg32Script.new(0x0EF028)
-	var third_graph: Array = TravelGraphScript.build_1990(third, 30)
+	var third_graph: Array = TravelGraphScript.build_1990(third, 30, cities)
 	_check(
 		third.get_state() == 0x8266C031,
 		"1990 LCG32 state after graph dump C"
 	)
 	_check(third_graph == GRAPH_1990_C, "1990 graph matches DOSBox dump C")
+
+	# `FUN_0000_F31E`: os três dumps são aceitos e o layout reproduz os
+	# retângulos; a fixture densa de Atenas é rejeitada.
+	if cities.size() == 30:
+		var layout: MapLabelLayout1990Script = MapLabelLayout1990Script.new()
+		_check(layout.configure(cities), "F31E configures the 30 city labels")
+		_check(
+			layout.fits(24, [27, 15, 23, 19]),
+			"F31E accepts Rio + Singapore/Moroni/Reykjavik/Oslo"
+		)
+		_check(
+			layout.fits(18, [19, 17, 12, 13]),
+			"F31E accepts New York + Oslo/New Delhi/London/Mexico City"
+		)
+		_check(
+			layout.fits(22, [23, 10, 19, 14]),
+			"F31E accepts Port Moresby + Reykjavik/Kigali/Oslo/Montreal"
+		)
+		_check(
+			not layout.fits(0, [4, 12, 25, 26]),
+			"F31E rejects dense Athens + Budapest/London/Rome/San Marino"
+		)
 
 	# Vetor do inicio do caso (dump B): o estado depois do grafo e' 0x47B0DEDC
 	# e os proximos draws sao cidade (20 = Paris) e tesouro (2).

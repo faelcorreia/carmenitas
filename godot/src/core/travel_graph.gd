@@ -5,6 +5,7 @@ extends RefCounted
 ## sign-on, e reutilizado entre casos; os draws vêm do LCG único da sessão.
 
 const RngBaseScript = preload("res://src/core/rng_base.gd")
+const MapLabelLayout1990Script = preload("res://src/core/map_label_layout_1990.gd")
 
 const MAX_NEIGHBORS: int = 4
 const MAX_HOPS: int = 4
@@ -45,13 +46,16 @@ static func build(rng: RngBaseScript, city_count: int) -> Array:
 ## Duas diferenças provadas: o draw e' `rng(0x36AA)` = `next_int(0, count)`
 ## (0..30 para 30 cidades, nao 0..29) e o no' escolhido anda `draw` passos a
 ## partir da propria cidade (`draw + 1` no 1986). A aceitacao usa a mesma
-## checagem de alcance `within_hops(..., 4)`; o `FUN_0000_F31E` do original
-## valida a colocacao das linhas no mapa e aprovou todas as arestas nos tres
-## dumps usados como vetor (`GRAPH_1990_A/B/C`, README §5.12), por isso ele
-## nao entra aqui. Nao ha prova para seeds nao amostrados: `F31E` pode
-## devolver 0 e desfazer a aresta em `0xFBF6`; a regra de colisao depende da
-## tabela de runtime `DS:0x1858` e de primitivas nao reproduzidas.
-static func build_1990(rng: RngBaseScript, city_count: int) -> Array:
+## checagem de alcance `within_hops(..., 4)` e o filtro de layout de
+## `FUN_0000_F31E`: quando `cities` traz `map.x/map.y`, o
+## `MapLabelLayout1990` testa os rótulos da cidade e do vizinho e desfaz a
+## aresta se algum não couber (`0x0fbf6.c:44-59`). A regra foi reproduzida
+## byte a byte nos três dumps (`GRAPH_1990_A/B/C`) e rejeita ~0,2% dos seeds
+## de `INT 1A` (ver `reference/1990/README.md` §5.12). Sem `map` (testes
+## sintéticos), o filtro fica desligado.
+static func build_1990(
+	rng: RngBaseScript, city_count: int, cities: Array = []
+) -> Array:
 	var adjacency: Array = []
 	var counts: Array[int] = []
 	for index: int in range(city_count):
@@ -59,6 +63,15 @@ static func build_1990(rng: RngBaseScript, city_count: int) -> Array:
 		counts.append(0)
 	if city_count <= 0:
 		return adjacency
+	# `FUN_0000_F31E`: o layout dos rótulos no mapa 300x107 filtra a aresta.
+	# Sem as cidades/fonte (testes sintéticos), o filtro fica desligado.
+	var label_layout: MapLabelLayout1990Script = null
+	if cities.size() == city_count:
+		var candidate_layout: MapLabelLayout1990Script = (
+			MapLabelLayout1990Script.new()
+		)
+		if candidate_layout.configure(cities):
+			label_layout = candidate_layout
 	for level: int in range(1, MAX_NEIGHBORS + 1):
 		for city: int in range(city_count):
 			if counts[city] >= level:
@@ -77,7 +90,19 @@ static func build_1990(rng: RngBaseScript, city_count: int) -> Array:
 					counts[city] += 1
 					(adjacency[candidate] as Array).append(city)
 					counts[candidate] += 1
-					break
+					var accepted: bool = true
+					if label_layout != null:
+						accepted = label_layout.fits(city, adjacency[city])
+						if accepted:
+							accepted = label_layout.fits(
+								candidate, adjacency[candidate]
+							)
+					if accepted:
+						break
+					(adjacency[city] as Array).pop_back()
+					counts[city] -= 1
+					(adjacency[candidate] as Array).pop_back()
+					counts[candidate] -= 1
 				candidate = (candidate + 1) % city_count
 				if candidate == start:
 					break

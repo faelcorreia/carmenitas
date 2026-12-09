@@ -857,7 +857,13 @@ func _start_flow() -> bool:
 		var id: int = int(city.get("id", -1))
 		if id < 0:
 			continue
-		cities.append({"stem": str(id), "name": str(city.get("name", str(id)))})
+		cities.append({
+			"stem": str(id),
+			"name": str(city.get("name", str(id))),
+			# O grafo 1990 usa o ponto do mapa para o filtro de rótulos
+			# (`FUN_0000_F31E`); o 1986 ignora a chave extra.
+			"map": city.get("map", {}),
+		})
 	flow = FlowScript.new()
 	flow.configure(program_data)
 	flow.set_case_data(build_city_case_data(_pack))

@@ -44,7 +44,7 @@ Fidelidade antes de qualquer coisa; adaptação configurável só depois.
 Estado real: o **1986** é o modo de referência, fechado de ponta a ponta. O
 **1990** já é um modo jogável de ponta a ponta, com as lacunas de fidelidade
 documentadas em `reference/1990/` (geometria/tempo exata dos scripts da
-perseguição e o efeito de `F31E` em seeds não amostrados). O **1992** ainda não é um modo de jogo. Cada modo precisa da
+perseguição). O **1992** ainda não é um modo de jogo. Cada modo precisa da
 aprovação individual do usuário antes do hot swap.
 
 ## Estado atual
@@ -52,7 +52,7 @@ aprovação individual do usuário antes do hot swap.
 | Área | Estado |
 |---|---|
 | Binário DOS | 1986 descompactado e analisado (131 funções decompiladas/renomeadas); 1990 enhanced descompactado e analisado. |
-| Lógica de caso | 1986 com paridade total (F11): LCG16, grafo por sessão, relógio, mandado, pistas, desfechos e ranks, com vetores dourados e amostra no DOSBox. 1990 com LCG32, lista alfabética de cidades, grafo de `FBF6`, ordem cidade→tesouro→suspeito, movimento, relógio e pistas 1990 provados por decompilação/dumps; restam a geometria/tempo exata dos scripts da perseguição e o efeito de `F31E` em seeds não amostrados. |
+| Lógica de caso | 1986 com paridade total (F11): LCG16, grafo por sessão, relógio, mandado, pistas, desfechos e ranks, com vetores dourados e amostra no DOSBox. 1990 com LCG32, lista alfabética de cidades, grafo de `FBF6`, ordem cidade→tesouro→suspeito, movimento, relógio e pistas 1990 provados por decompilação/dumps; resta a geometria/tempo exata dos scripts da perseguição. |
 | Dados de cidade | 30 `.CIT` extraídos para JSON; formato documentado. O pack 1990 traz 30 cidades, 21 telas, 30 paletas, 3 fontes e os blocos de texto do EXE. |
 | Gráficos | **Decodificados.** 1986: 92 imagens únicas (30 cidades + 62 recursos únicos de `CARMEN.DAT`; 73 registros, com aliases). 1990: 135 recursos do `CARMEN.DAT`, 21 BMPs e o logo 2001 com stride corrigido. |
 | Áudio | 1986 PC speaker decodificado (F7/F12); packs 1990 (F13a) e 1992 (F13b) opcionais decodificados e integrados; eventos 1992 sem prova documentados. |

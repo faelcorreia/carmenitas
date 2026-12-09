@@ -194,7 +194,7 @@ func start(case_seed: int, cities: Array, p_rng_mode: String = RngFactoryScript.
 	_outcome_applied = false
 	if _is_case_1990():
 		_rng = Lcg32Script.new(seed)
-		_adjacency = TravelGraphScript.build_1990(_rng, cities.size())
+		_adjacency = TravelGraphScript.build_1990(_rng, cities.size(), cities)
 	else:
 		_rng = RngFactoryScript.create(rng_mode, seed)
 		# 0x10a7c: grafo da sessao construido antes do sign-on.
@@ -1403,7 +1403,7 @@ func _begin_case() -> void:
 	if _adjacency.is_empty():
 		# Fallback apenas para documentos antigos sem grafo salvo.
 		if _is_case_1990():
-			_adjacency = TravelGraphScript.build_1990(_rng, _cities.size())
+			_adjacency = TravelGraphScript.build_1990(_rng, _cities.size(), _cities)
 		else:
 			_adjacency = TravelGraphScript.build(_rng, _cities.size())
 	var actual_suspect: int = 0 if _detective_solved >= CARMEN_SOLVED_THRESHOLD else suspect_index
