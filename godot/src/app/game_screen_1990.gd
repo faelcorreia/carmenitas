@@ -275,10 +275,35 @@ const INVESTIGATE_WEAPON_SETS: Array = [
 	[1509],
 ]
 const INVESTIGATE_WEAPON_Y_CENTER: int = 133
-## Passo do desenho: o original espera `DAT_2c9c = 0x14` por passo; a taxa do
-## contador não está provada. O port usa 0,16 s por passo (decisão declarada).
-const INVESTIGATE_WEAPON_STEP_SECONDS: float = 0.16
+## O tick da animação é o PIT reprogramado para 60 Hz (item 33:
+## `FUN_0000_6293(0x3c)`, divisor 19886, `int 8` em `0x636f`). O laço direto
+## espera `DAT_2c9c = 0x14` = 20 ticks por passo.
+const ANIMATION_TICK_SECONDS: float = 1.0 / 60.0
+const INVESTIGATE_WEAPON_STEP_TICKS: int = 20
+const INVESTIGATE_WEAPON_STEP_SECONDS: float = (
+	float(INVESTIGATE_WEAPON_STEP_TICKS) * ANIMATION_TICK_SECONDS
+)
 const INVESTIGATE_WEAPON_END_INSET: int = 6
+## Pausas do ramo cidade do suspeito: 30 ticks antes e depois do script.
+const INVESTIGATE_SCRIPT_GAP_TICKS: int = 30
+## Primeira visita à cidade anterior leva mais 180 ticks com o texto.
+const INVESTIGATE_FIRST_VISIT_TICKS: int = 180
+## Scripts de arma (`0x0000`/`0x0036`/`0x0094`), 60 Hz; cada par é
+## `[id, ticks]`. A cópia de runtime de `0x17dd` corrige 3 bytes da imagem.
+const WEAPON_SCRIPT_TICKS: Array[int] = [68, 86, 29]
+const WEAPON_SCRIPT_SEQUENCES: Array = [
+	[
+		[1501, 6], [1502, 8], [1503, 8], [1504, 8], [1501, 8],
+		[1502, 8], [1503, 8], [1504, 8], [1501, 6],
+	],
+	[
+		[1505, 27], [1506, 6], [1507, 6], [1506, 6], [1505, 6],
+		[1506, 6], [1505, 29],
+	],
+	[[1509, 29]],
+]
+## Velocidade horizontal dos scripts de arma, em px por tick.
+const WEAPON_SCRIPT_VELOCITY: Array[float] = [3.0, 2.0, -6.0]
 ## Suspeito correndo da fuga (`0x12edd.c:202-228`): poses 1410-1417 do grupo
 ## 1400 (correndo com sacola), escolhidas por `rng(2)` no original. O port usa
 ## a sequência natural 1410..1417 e deriva a faixa da posição investigada.
@@ -291,11 +316,9 @@ const SUSPECT_RUN_RANGES: Array[Vector2i] = [
 	Vector2i(1405, 1409),
 	Vector2i(1410, 1417),
 ]
-const SUSPECT_RUN_FRAME_SECONDS: float = 0.12
-const SUSPECT_RUN_SPEED: float = 44.0
-## Tempo em que o suspeito/corpo fica parado no painel antes de o resultado
-## aparecer (não provado; decisão declarada).
-const INVESTIGATE_SUSPECT_HOLD_SECONDS: float = 0.7
+## Scripts de fuga (`0x01d7`/`0x0228`/`0x0258`), 60 Hz. A sequência de
+## `1405-1409` é construída por `investigation_escape_sequence` (13 ciclos).
+const ESCAPE_SCRIPT_TICKS: Array[int] = [280, 429, 315]
 
 ## Viagem (ui-layout §3.9), medido em `probe9/03_depart.png` (3 destinos) e
 ## confirmado no BMP `CARMEN10` (4 destinos). A caixa da lista tem moldura
@@ -683,6 +706,7 @@ var _chase_after_outcome: bool = false
 var _chase_run_frames: bool = false
 var _chase_run_city: int = -1
 var _chase_run_variant: int = 2
+var _chase_first_visit: bool = false
 var _chase_textures: Dictionary = {}
 ## Dossiê aberto pelo dropdown: o `GameFlow` é o dono dos nomes/atributos; o
 ## shell guarda só o índice selecionado. `_dossier_open` sobrevive ao menu.
@@ -770,6 +794,7 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_chase_run_frames = false
 	_chase_run_city = -1
 	_chase_run_variant = 2
+	_chase_first_visit = false
 	_chase_textures = {}
 	# O original começa cada lançamento com o som ligado (check presente em
 	# `probe35/01_title_options`); o estado não vai para disco (probe37).
@@ -1401,19 +1426,41 @@ func get_investigation_animation_kind() -> String:
 	return _chase_kind
 
 
+func get_investigation_weapon_set() -> int:
+	return _chase_weapon_set
+
+
+func get_investigation_run_variant() -> int:
+	return _chase_run_variant
+
+
 ## Duração total determinística da transição: passos da arma + a pose do
 ## suspeito (presente) ou a corrida (cidade anterior). O `_process` avança pelo
 ## delta e os testes podem chamar `advance_investigation_animation` direto.
 func get_investigation_animation_duration() -> float:
 	if not _chase_active:
 		return 0.0
-	var total: float = float(_chase_steps) * INVESTIGATE_WEAPON_STEP_SECONDS
+	var total_ticks: int = _chase_steps * INVESTIGATE_WEAPON_STEP_TICKS
 	if _is_suspect_hold():
-		total += INVESTIGATE_SUSPECT_HOLD_SECONDS
+		total_ticks += INVESTIGATE_SCRIPT_GAP_TICKS
+		total_ticks += weapon_script_ticks(_chase_weapon_set)
+		total_ticks += INVESTIGATE_SCRIPT_GAP_TICKS
 	elif _chase_run_frames:
-		var run_range: Vector2i = _chase_run_range()
-		total += float(run_range.y - run_range.x + 1) * SUSPECT_RUN_FRAME_SECONDS
-	return total
+		total_ticks += INVESTIGATE_SCRIPT_GAP_TICKS
+		total_ticks += escape_script_ticks(_chase_run_variant)
+		if _chase_first_visit:
+			total_ticks += INVESTIGATE_FIRST_VISIT_TICKS
+	return float(total_ticks) * ANIMATION_TICK_SECONDS
+
+
+static func weapon_script_ticks(variant: int) -> int:
+	var index: int = clampi(variant, 0, WEAPON_SCRIPT_TICKS.size() - 1)
+	return WEAPON_SCRIPT_TICKS[index]
+
+
+static func escape_script_ticks(variant: int) -> int:
+	var index: int = clampi(variant, 0, ESCAPE_SCRIPT_TICKS.size() - 1)
+	return ESCAPE_SCRIPT_TICKS[index]
 
 
 ## Finaliza a transição e devolve o foco ao desenho normal (painel/desfecho).
@@ -3014,9 +3061,11 @@ func _start_investigation_animation(
 	_chase_elapsed = 0.0
 	_chase_after_outcome = kind == "arrest"
 	_chase_run_frames = false
+	_chase_first_visit = false
 	if kind != "suspect_fled" and kind != "arrest" and _is_previous_suspect_city():
 		if _chase_run_city != _current_city_index():
 			_chase_run_frames = true
+			_chase_first_visit = true
 			_chase_run_city = _current_city_index()
 	_chase_active = true
 
@@ -3047,6 +3096,51 @@ func _chase_run_range() -> Vector2i:
 	return SUSPECT_RUN_RANGES[
 		clampi(_chase_run_variant, 0, SUSPECT_RUN_RANGES.size() - 1)
 	] as Vector2i
+
+
+## Sequência `[id, ticks]` do script de arma da variante (1501-1504,
+## 1505-1508 ou 1509), extraída de `0x0000`/`0x0036`/`0x0094` a 60 Hz.
+static func weapon_script_sequence(variant: int) -> Array:
+	return WEAPON_SCRIPT_SEQUENCES[
+		clampi(variant, 0, WEAPON_SCRIPT_SEQUENCES.size() - 1)
+	] as Array
+
+
+## Sequência `[id, ticks]` da fuga. As faixas 1405-1409 e 1410-1417 repetem
+## ciclos do script (`0x0228`: 13×33 ticks; `0x0258`: 7×45 ticks).
+static func escape_script_sequence(variant: int) -> Array:
+	match clampi(variant, 0, 2):
+		0:
+			return [
+				[1402, 124], [1403, 30], [1404, 30], [1401, 30], [1404, 66]
+			]
+		1:
+			var result: Array = []
+			for _cycle: int in range(13):
+				result.append_array([
+					[1406, 12], [1406, 3], [1407, 3], [1408, 3],
+					[1409, 3], [1408, 3], [1407, 3], [1406, 3]
+				])
+			return result
+		_:
+			var result: Array = []
+			for _cycle: int in range(7):
+				result.append([1410, 3])
+				for frame_id: int in range(1411, 1418):
+					result.append([frame_id, 6])
+			return result
+
+
+## Quadro exibido em `ticks` (0-based) de uma sequência `[id, ticks]`.
+static func script_frame_at(sequence: Array, ticks: int) -> int:
+	var cursor: int = 0
+	for entry_value: Variant in sequence:
+		var entry: Array = entry_value as Array
+		var duration: int = int(entry[1])
+		cursor += duration
+		if ticks < cursor:
+			return int(entry[0])
+	return int((sequence[sequence.size() - 1] as Array)[0]) if not sequence.is_empty() else 0
 
 
 func _query_line_rect(index: int) -> Rect2:
@@ -3858,38 +3952,86 @@ func _draw_suspect() -> void:
 ## `advance_investigation_animation` encerra a transição.
 func _draw_investigation_animation() -> void:
 	draw_rect(RIGHT_INNER, BLACK, true)
-	var weapon_seconds: float = float(_chase_steps) * INVESTIGATE_WEAPON_STEP_SECONDS
-	if _chase_elapsed < weapon_seconds:
-		var step: int = mini(
-			int(_chase_elapsed / INVESTIGATE_WEAPON_STEP_SECONDS), _chase_steps - 1
-		)
-		var frame_id: int = investigation_weapon_frame_id(_chase_weapon_set, step)
-		var texture: Texture2D = _chase_texture(frame_id)
-		if texture == null:
-			return
+	var elapsed_ticks: int = int(floor(_chase_elapsed / ANIMATION_TICK_SECONDS))
+	var loop_ticks: int = _chase_steps * INVESTIGATE_WEAPON_STEP_TICKS
+	if elapsed_ticks < loop_ticks:
+		# O laço direto desenha um sprite inline de `DS:0x15fe` (4x3) que o
+		# port ainda não reproduz; o popup fecha ao fim do laço.
+		return
+	var after_loop: int = elapsed_ticks - loop_ticks
+	if after_loop < INVESTIGATE_SCRIPT_GAP_TICKS:
+		return
+	var script_ticks: int = after_loop - INVESTIGATE_SCRIPT_GAP_TICKS
+	if _is_suspect_hold():
+		_draw_investigation_weapon_script(script_ticks)
+	elif _chase_run_frames:
+		_draw_investigation_escape_script(script_ticks)
+
+
+## Script de arma (`0x0000`/`0x0036`/`0x0094`) depois do laço direto:
+## sequência de quadros a 60 Hz, deslocamento horizontal por tick e a "bala"
+## 1508 na camada 1 do script 1505-1508.
+func _draw_investigation_weapon_script(script_ticks: int) -> void:
+	var total: int = weapon_script_ticks(_chase_weapon_set)
+	if script_ticks >= total + INVESTIGATE_SCRIPT_GAP_TICKS:
+		_draw_chase_body(SUSPECT_BODY_ID, 0.0)
+		return
+	if script_ticks >= total:
+		return
+	var sequence: Array = weapon_script_sequence(_chase_weapon_set)
+	var frame_id: int = script_frame_at(sequence, script_ticks)
+	var texture: Texture2D = _chase_texture(frame_id)
+	if texture != null:
 		var size: Vector2 = texture.get_size()
+		var velocity: float = WEAPON_SCRIPT_VELOCITY[
+			clampi(_chase_weapon_set, 0, WEAPON_SCRIPT_VELOCITY.size() - 1)
+		]
+		var start_x: float = (
+			RIGHT_INNER.position.x + RIGHT_INNER.size.x
+			if velocity < 0.0 else RIGHT_INNER.position.x - size.x
+		)
 		draw_texture_rect(
 			texture,
-			investigation_weapon_rect(
-				step, _chase_steps, int(size.x), int(size.y), _chase_location_index
+			Rect2(
+				Vector2(
+					start_x + velocity * float(script_ticks),
+					float(INVESTIGATE_WEAPON_Y_CENTER) - size.y * 0.5
+				),
+				size
 			),
 			false
 		)
+	# Camada 1 do script 1505-1508: a bala 1508 varre a +4 px/tick.
+	if _chase_weapon_set == 1 and script_ticks >= 57:
+		var bullet: Texture2D = _chase_texture(1508)
+		if bullet != null:
+			var bullet_size: Vector2 = bullet.get_size()
+			draw_texture_rect(
+				bullet,
+				Rect2(
+					Vector2(
+						RIGHT_INNER.position.x + 50.0
+							+ 4.0 * float(script_ticks - 57),
+						float(INVESTIGATE_WEAPON_Y_CENTER)
+							- bullet_size.y * 0.5
+					),
+					bullet_size
+				),
+				false
+			)
+
+
+## Script de fuga (`0x01d7`/`0x0228`/`0x0258`): sequência de poses a 60 Hz.
+func _draw_investigation_escape_script(script_ticks: int) -> void:
+	var total: int = escape_script_ticks(_chase_run_variant)
+	if script_ticks >= total:
 		return
-	var extra: float = _chase_elapsed - weapon_seconds
-	if _is_suspect_hold():
-		_draw_chase_body(SUSPECT_BODY_ID, 0.0)
-		return
-	if _chase_run_frames:
-		var run_range: Vector2i = _chase_run_range()
-		var frame_index: int = mini(
-			int(extra / SUSPECT_RUN_FRAME_SECONDS),
-			run_range.y - run_range.x
-		)
-		_draw_chase_body(
-			investigation_run_frame_id(frame_index, _chase_run_variant),
-			extra * SUSPECT_RUN_SPEED
-		)
+	var sequence: Array = escape_script_sequence(_chase_run_variant)
+	var frame_id: int = script_frame_at(sequence, script_ticks)
+	var velocity: float = 2.0 if _chase_run_variant == 1 else (
+		-2.0 if _chase_run_variant == 2 else 0.0
+	)
+	_draw_chase_body(frame_id, velocity * float(script_ticks))
 
 
 ## Corpo/pose 1400 com a base no rodapé do painel (mesmo lugar do suspeito

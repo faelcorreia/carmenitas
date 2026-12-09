@@ -1553,6 +1553,55 @@ func _test_ui_1990_chase(pack: ResourcePack1990Script) -> void:
 			and GameScreen1990Script.investigation_weapon_steps(2) == 7,
 		"1990 chase weapon steps are 6 on the second item and 7 otherwise"
 	)
+	_check(
+		is_equal_approx(GameScreen1990Script.ANIMATION_TICK_SECONDS, 1.0 / 60.0)
+			and is_equal_approx(
+				GameScreen1990Script.INVESTIGATE_WEAPON_STEP_SECONDS,
+				20.0 / 60.0
+			),
+		"1990 animation tick is 60 Hz and the weapon step is 20 ticks"
+	)
+	var weapon_ticks: Array[int] = [68, 86, 29]
+	var weapon_sum: bool = true
+	for variant: int in range(weapon_ticks.size()):
+		var sequence: Array = GameScreen1990Script.weapon_script_sequence(variant)
+		var total: int = 0
+		for entry_value: Variant in sequence:
+			total += int((entry_value as Array)[1])
+		if total != weapon_ticks[variant]:
+			weapon_sum = false
+	_check(
+		weapon_sum
+			and GameScreen1990Script.weapon_script_ticks(0) == 68
+			and GameScreen1990Script.weapon_script_ticks(1) == 86
+			and GameScreen1990Script.weapon_script_ticks(2) == 29
+			and GameScreen1990Script.script_frame_at(
+				GameScreen1990Script.weapon_script_sequence(1), 0
+			) == 1505
+			and GameScreen1990Script.script_frame_at(
+				GameScreen1990Script.weapon_script_sequence(1), 30
+			) == 1506,
+		"1990 weapon scripts sum to the decoded 68/86/29 ticks"
+	)
+	var escape_ticks: Array[int] = [280, 429, 315]
+	var escape_sum: bool = true
+	for variant: int in range(escape_ticks.size()):
+		var sequence: Array = GameScreen1990Script.escape_script_sequence(variant)
+		var total: int = 0
+		for entry_value: Variant in sequence:
+			total += int((entry_value as Array)[1])
+		if total != escape_ticks[variant]:
+			escape_sum = false
+	_check(
+		escape_sum
+			and GameScreen1990Script.escape_script_ticks(0) == 280
+			and GameScreen1990Script.escape_script_ticks(1) == 429
+			and GameScreen1990Script.escape_script_ticks(2) == 315
+			and GameScreen1990Script.script_frame_at(
+				GameScreen1990Script.escape_script_sequence(0), 0
+			) == 1402,
+		"1990 escape scripts sum to the decoded 280/429/315 ticks"
+	)
 	var first: Rect2 = GameScreen1990Script.investigation_weapon_rect(0, 7, 54, 29)
 	var last: Rect2 = GameScreen1990Script.investigation_weapon_rect(6, 7, 54, 29)
 	_check(
@@ -1609,13 +1658,17 @@ func _test_ui_1990_chase(pack: ResourcePack1990Script) -> void:
 			and screen.get_investigation_animation_kind() == "arrest",
 		"1990 hideout investigation starts the chase animation before the outcome"
 	)
+	var tick: float = GameScreen1990Script.ANIMATION_TICK_SECONDS
+	var weapon_script: int = GameScreen1990Script.weapon_script_ticks(
+		screen.get_investigation_weapon_set()
+	)
 	_check(
 		is_equal_approx(
 			screen.get_investigation_animation_duration(),
 			7.0 * GameScreen1990Script.INVESTIGATE_WEAPON_STEP_SECONDS
-				+ GameScreen1990Script.INVESTIGATE_SUSPECT_HOLD_SECONDS
+				+ float(60 + weapon_script) * tick
 		),
-		"1990 chase duration is weapon steps plus the suspect hold"
+		"1990 chase duration is 7x20 ticks + gaps + weapon script (60 Hz)"
 	)
 	_check(
 		screen.advance_investigation_animation(0.2)
@@ -1650,10 +1703,14 @@ func _test_ui_1990_chase(pack: ResourcePack1990Script) -> void:
 	)
 	var expected: float = 7.0 * GameScreen1990Script.INVESTIGATE_WEAPON_STEP_SECONDS
 	if screen.get_investigation_animation_kind() == "suspect_fled":
-		expected += GameScreen1990Script.INVESTIGATE_SUSPECT_HOLD_SECONDS
+		expected += float(
+			60 + GameScreen1990Script.weapon_script_ticks(
+				screen.get_investigation_weapon_set()
+			)
+		) * tick
 	_check(
 		is_equal_approx(screen.get_investigation_animation_duration(), expected),
-		"1990 non-arrest transition is the weapon (plus the suspect when seen)"
+		"1990 non-arrest transition is the weapon (plus the script when seen)"
 	)
 	# Uma tecla encerra a transição e o mesmo evento segue para o painel.
 	_press_screen(screen, KEY_SPACE)

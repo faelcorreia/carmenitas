@@ -172,7 +172,7 @@ os 135 ids abaixo como PNGs em `resources/<id>.png.bin`, indexados em
 | 1200 | 1201–1212 | 12 ícones de local 54×32 |
 | 1300 | 1301–1310 | 10 retratos de vilão 64×76 |
 | 1400 | 1401–1417 | corpos/poses do suspeito (48×32, 46×42, 46×41) |
-| 1500 | 1501–1509 | armas da animação de perseguição: machado 1501–1504, pistolas 1505–1508, faca 1509 (44×47, 54×29, 60×16; 1508 é cru 6×1 1 bpp); uso provado em `FUN_1000_2edd` (`0x12edd.c:159-185`), geometria/tempo `[unk]` |
+| 1500 | 1501–1509 | armas da animação de perseguição: machado 1501–1504, pistolas 1505–1508, faca 1509 (44×47, 54×29, 60×16; 1508 é cru 6×1 1 bpp); uso provado em `FUN_1000_2edd` (`0x12edd.c:159-185`); scripts `0x17dd` decodificados (sequências/durações a 60 Hz) |
 | 1600 | 1601–1632 | 1601–1606 cenas de prisão, 1607–1611 trio de policiais, 1612–1619 ladrão, 1620–1629 policial, 1630 jaula e 1631/1632 preso (48×49 … 124×121, 45×67); 1601–1606/1607–1611/1612–1619/1620–1629 provados em `FUN_1000_17c8` (chamadas `0x1201a`/`0x11f84`/`0x11f12`/`0x1208d`); 1630 provado por captura; 1631/1632 `[unk]` |
 | 2000 | 2001–2005 | logo 245×142 e cintilações 15×20 (2003/2005 provados em `probe15` em (122,60) e (185,60); 2002/2004 inferidos) |
 | 2100 | 2101 | título 320×188 |
@@ -401,6 +401,90 @@ rejeição, sempre com grau 4 em aglomerados densos; todos mudam o grafo ou o
 RNG. Os três dumps de referência continuam sem rejeição. Continua `[unk]` só
 o loader que preenche o overlay `00E4` e o writer do `y1=310` do viewport; a
 regra de layout é determinística e está fechada.
+
+### 5.13 F31E: layout dos rótulos no mapa
+
+`FUN_0000_F31E` (`0xF31E`) é o filtro de aceitação de aresta do grafo 1990.
+Depois de tentar uma aresta, `FBF6` chama F31E para a cidade e para o vizinho;
+se qualquer um devolver 0, a aresta é desfeita (`0x0fbf6.c:44-59`). A regra
+foi decodificada a partir do overlay de código `00E4` (recuperado por dump de
+memória; as primitivas `12B2/1389/1679/175B` não estão na imagem estática) e
+implementada em `godot/src/core/map_label_layout_1990.gd`.
+
+- **Viewport**: `(73,10)-(180,310)` (o valor runtime `y1=310`; a imagem
+  estática guarda 54). O `writer` exato do 310 é `[unk]`.
+- **Slot da cidade**: `(map.y+71, map.x+8)` 4×4. O mapa é desenhado
+  rotacionado; `+2` do nó é `map.y` e `+4` é `map.x`.
+- **Rótulo**: vertical, `CROSS=7` de largura por `largura_small(nome)+1` de
+  altura. A largura é a soma dos `step` da fonte `small` (`fonts.json`); a
+  tabela 32..126 está embutida no port para não depender do pack.
+- **Direções** (`DS:0x18D8/0x18DA`, 8 pares): `(0,1)`, `(0,-1)`, `(-1,1)`,
+  `(-1,-1)`, `(1,1)`, `(1,-1)`, `(-1,0)`, `(1,0)`.
+- **Colisão**: `1679` é interseção estrita (encostar na borda não conta);
+  `12B2(-2,-2)` expande o slot em 2 px para o teste; `51B6` (memcmp) exige o
+  rótulo inteiro dentro do viewport; `51DE` grava o retângulo aceito.
+- **Algoritmo**: para cada rótulo `i` (0 = cidade, 1..grau = vizinhos), tenta
+  as 8 direções a partir de `retry`, testa viewport, slots de todas as cidades
+  e rótulos já colocados; se algum não couber, repete o layout inteiro com
+  `retry+1` até 8; devolve 0 se falhar. A direção inicial de cada tentativa é
+  `retry` (não 0).
+
+**Validação.** O modelo reproduz **byte a byte** os 15 retângulos dos três
+dumps (`run1/run2/run3`) e as três adjacências/estados finais
+(`GRAPH_1990_A/B/C`). Nos três seeds F31E não rejeitou. Em 20.003 seeds de
+`INT 1A` (0..0x1800B0), 43 (0,215%) têm ao menos uma rejeição, sempre com
+grau 4 em aglomerados densos; em todos o grafo ou o RNG muda em relação à
+simulação sem filtro. O port liga o filtro quando as cidades trazem
+`map.x/map.y`; sem o mapa (chamadas sintéticas), ele fica desligado.
+
+`[unk]`: o loader que preenche o overlay `00E4` e o writer do `y1=310` do
+viewport; a regra de layout em si está fechada.
+
+### 5.14 Scripts de animação (`0x17dd`) e o tick de 60 Hz
+
+Os scripts da perseguição/armas vivem no segmento `0x17dd` (arquivo plano
+`0x17DD0`), não no DGROUP. A VM é `FUN_0000_d0d8` (`0xd0d8`); `FUN_0000_d474`
+copia 8 bytes de header, guarda o cursor em `script+8` e pré-carrega os
+quadros `first..last` do bloco (1500/1400/1600). A **cópia de runtime**
+(`0x197f:0000`) difere da imagem estática em 3 bytes (`0x60`, `0x68`,
+`0x1fc` do segmento); a de runtime é a correta e é a usada nas tabelas.
+
+**Tick.** `FUN_0000_6293(0x3c)` reprograma o PIT para **60 Hz** (divisor
+19886; `int 8` em `0x636f`). `DAT_2c9c = 0x14` = **20 ticks = 0,3333 s** por
+passo do laço direto da arma; o `wait` dos scripts usa o contador de 32 bits
+`DS:0x2c98/0x2c9a`, também a 60 Hz.
+
+**Formato (bytecode, cursor `script+8`):**
+
+| opcode | bytes | efeito |
+| --- | --- | --- |
+| `00` | 1 | fim |
+| `01 count:u16 period:u16` | 5 | `count` chamadas de `d7fa`, uma a cada `period` ticks |
+| `10..1f arg:u16` | 3 | callback/som `idx` com `arg` (0 = mostra recurso/som) |
+| `20..2f count:u16 rel:i16` | 5 | loop: corpo `count+1` vezes |
+| `30..3f mask:u16 val:u16` | 5 | flags |
+| `40..4f dx:i16 dy:i16` | 5 | soma posição |
+| `50..5f x:i16 y:i16` | 5 | define posição |
+| `60..6f first:u16 last:u16` | 5 | intervalo de quadros |
+| `70..7f ax ay vx vy` | 9 | velocidade (32 bits; alta = px) |
+| `80..8f ...` | 9 | aceleração |
+| `90..9f mode` | 2 | desenha agora |
+
+**Durações (60 Hz):** armas `0x0000` 1501–1504 = 68 ticks (1,133 s),
+`0x0036` 1505–1508 = 86 ticks (1,433 s), `0x0094` 1509 = 29 ticks; fuga
+`0x01d7` 1401–1404 = 280 ticks (4,667 s), `0x0228` 1405–1409 = 429 ticks
+(7,150 s), `0x0258` 1410–1417 = 315 ticks (5,250 s); perseguição `0x00bb`
+1601–1606 = 580, `0x00f6` 1607–1611 = 272, `0x015e` 1612–1619 = 256 e
+`0x01a1` 1620–1629 = 480 ticks. As sequências `[id, ticks]` e os sons estão
+tabelados no `build/1990/report-33.md` (ignorado) e no port em
+`WEAPON_SCRIPT_SEQUENCES`/`escape_script_sequence`.
+
+**Port.** O laço direto usa 6/7 passos de 20 ticks (2,0/2,33 s; som 206 por
+passo); depois vêm 30 ticks de pausa, o script (arma ou fuga) e mais 30 ticks
+no ramo do suspeito. A primeira visita à cidade anterior soma 180 ticks. A
+posição/hotspot do sprite e os opcodes `0x80`/`0x90` seguem `[unk]`; o port
+usa as bordas do painel e o centro vertical de 133 para as armas e a base
+`163` para o corpo.
 
 **Horas de viagem (provadas e implementadas).** `FUN_0000_ecc2` (`0xecc2`)
 calcula `horas = min((|dx|+|dy|+1)/40 + 2, 7)`, com divisão inteira, a partir
