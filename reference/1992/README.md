@@ -64,10 +64,10 @@ payload  bytes[offset:offset+length] + 1 byte de checksum
 checksum (sum(payload) + byte) & 0xFF == 0xFF
 ```
 
-Provado em 10/10 containers e 2.576/2.576 registros. Todo payload tem um
-prefixo de 2 bytes (`base=2` no manifest); a semântica do prefixo depende do
-grupo e não foi fechada. O campo `type` só aparece como `0`, `32`, `64` e
-`96`; é registrado cru.
+Provado em 10/10 containers e 2.576/2.576 registros. Os payloads de **texto**
+têm um prefixo de 2 bytes (`base=2` no manifest) cuja semântica não foi
+fechada; o `LLIV` começa direto no cabeçalho de 13 bytes (§3.3). O campo `type`
+só aparece como `0`, `32`, `64` e `96`; é registrado cru.
 
 As tags são bytes invertidos: `LLIV`→`VILL`, `PAHS`→`SHAP`,
 `LRTS`→`STRL`, `OFNI`→`INFO`, `TNOF`→`FONT`, `SRUC`→`CURS`,
@@ -103,7 +103,8 @@ conteúdo.
 ### 3.3 `CARMEN.DAT` — vilões e UI
 
 `LLIV` (`VILL`) tem 20 registros (`9020..9039`). Cabeçalho de 13 bytes +
-nome NUL-terminado:
+nome que ocupa o resto do payload (nos 20 registros reais não há NUL final; o
+tamanho do registro fecha a string):
 
 | offset | campo | leitura |
 |---:|---|---|
@@ -113,7 +114,7 @@ nome NUL-terminado:
 | +8..+9 | u16 BE | 74..350; provável X/largura |
 | +10..+11 | u16 BE | 201..250; provável Y/altura |
 | +12 | 0 | constante |
-| +13.. | nome | NUL-terminado |
+| +13.. | nome | resto do payload; sem NUL nos 20 registros reais |
 
 Os bancos de texto `9000..9006` dão 2/4 rótulos por atributo; `8010..8060` dão
 quatro frases de pista por atributo; `9010`/`9400` são rótulos de
@@ -295,22 +296,26 @@ grafo em um caso real.
 O 1992 só entra no menu depois de aprovado. Até lá, cada fatia é isolada e
 não altera 1986/1990 nem o menu.
 
-### Fatia 0 — pack + modelo (recomendada para amanhã)
+### Fatia 0 — pack + modelo (implementada)
 
 - `tools/build_resource_pack_1992.py` lendo `COUNTRY`, `CARMEN`, `ENDS`,
-  `HENCH`, `DANGER` com `decode_1992_dat`:
+  `HENCH`, `DANGER` e `AUDIO` com `decode_1992_dat`:
   - 45 locais: id do país, capital e nome (bancos `1000`/`1100`), descrição,
-    tesouros, bancos de pista, blob de `OFNI`, paleta e shape;
+    tesouros, bancos de pista, blob de `OFNI`, paleta de `LPHS` decodificada e
+    `PAHS` indexado por `record_id`/tamanho/hash;
   - lista alfabética de 45 países (banco `1200`);
-  - 20 vilões: id, sexo, seis traços, coordenadas, descrição;
+  - 20 vilões: id, sexo, seis traços, u16 BE e nome;
   - metadados de 17 desfechos, 15 capangas, 18 perigos e 69 pistas de áudio;
-  - saída em `build/1992/pack.json`/`data/1992/` (ignorado), sem binários.
-- `tests/test_build_resource_pack_1992.py` com fixture sintética e teste de
-  integração opcional (pula sem a cópia).
+  - saída em `build/1992/pack/pack.json` + `manifest.json` (ou `data/1992/`),
+    ignorada pelo git, sem binário e sem ligar o menu.
+- `tests/test_build_resource_pack_1992.py` com fixture sintética completa e
+  teste de integração opcional (pula sem a cópia).
 - [`reference/1992/lcg-vectors.md`](lcg-vectors.md) com vetores **de fórmula**
   (não de DOSBox): estados do LCG32 e valores de `rand(n)`.
-- Critério de aceite: o pack reproduz as contagens e os ids; os vetores do
-  LCG32 batem com a fórmula; nenhum asset entra no git.
+- Critério de aceite: o pack reproduz as contagens e os ids (45/45/20, 17/15/18/
+  69), os checksums fecham em 2.200/2.200 registros e nenhum asset entra no
+  git. **`[unk]` no pack:** o layout do `OFNI`, os shapes `PAHS` (só índice),
+  o prefixo de 2 bytes dos textos e a relação vilão↔cena continuam em aberto.
 
 ### Fatia 1 — núcleo headless
 
@@ -352,8 +357,13 @@ python3 -I tools/decode_1992_dat.py list assets/originals/1992/COUNTRY.DAT
 # checksums
 python3 -I tools/decode_1992_dat.py verify assets/originals/1992/CARMEN.DAT
 
-# testes do leitor
+# pack de modelo da Fatia 0 (JSON, ignorado)
+python3 -I tools/build_resource_pack_1992.py \
+  --source assets/originals/1992 --out build/1992/pack
+
+# testes do leitor e do pack
 python3 -I tests/test_decode_1992_dat.py
+python3 -I tests/test_build_resource_pack_1992.py
 
 # descompactar e desmontar o RNG
 python3 -I tools/unpack_carmen_deluxe.py \
