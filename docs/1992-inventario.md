@@ -423,9 +423,11 @@ país. `FUN_1000_9047` (imagem `0x9047`) zera a contagem para 1, aponta o
 vizinho `+5` para a raiz e guarda o estado do RNG em `DS:0x210C/0x210E`.
 `FUN_1000_90DC`/`908F` adicionam arestas: sorteiam um nó com `rand(0x2B)` e
 testam a adjacência com `FUN_1000_91D1` (imagem `0x91D1`), até o limite de 6
-vizinhos. A hipótese é que `91D1` use o polígono/`OFNI` do país, mas o
-predicado não foi decodificado; é **lacuna**; por isso a topologia final do
-grafo ainda não é reproduzível.
+vizinhos. `91D1` é um alcance recursivo de até 3 arestas, provado na
+decompilação. A aresta ainda passa por `FUN_1000_93CA`, que lê o `OFNI` do
+país (`+0x2108*4`, retângulo de ±3) e depende do layout não decodificado. Por
+isso a topologia final do grafo ainda não é reproduzível: a lacuna agora é o
+**layout de `OFNI`**, não o `91D1`.
 
 ### 5.2 Suspeito, tesouro e caso
 
@@ -433,7 +435,7 @@ grafo ainda não é reproduzível.
 |---|---:|---|---|
 | `FUN_1000_99C0` | `0x99C0` | inicializa o caso: `0x2108 = a53c(0,3,4)`, reconstrói o grafo (`9047`), aponta o atual para a raiz e chama `99F3` | provado |
 | `FUN_1000_A53C` | `0xA53C` | seletor sem repetição: `a53c(flags,n,slot)` devolve 0..n-1, marca o bit em `DS:0x212B+2*slot` e reinicia o slot quando os `n` bits acabam | provado |
-| `FUN_1000_A882` | `0xA882` | escolhe suspeito entre 20; usa flags `DS:0x2110`; `rand(0x12)+1` (1..19); Carmen (índice 0) só quando `(DS:0x33EE & 0xF) == 6` e `DS:0x33EF < 0x264` (ou quando as 20 flags esgotam); grava `DS:0x20FC = índice+1` | provado |
+| `FUN_1000_A882` | `0xA882` | escolhe suspeito entre 20; usa flags `DS:0x2110`; `rand(0x12)+1` (1..19); com `(DS:0x33EE & 0xF) == 6`, `DS:0x33EF < DS:0x0264` sorteia 0..19 (Carmen pode sair) e `>=` força Carmen; as 20 flags esgotadas zeram os flags; grava `DS:0x20FC = índice+1` | provado |
 | `FUN_1000_B740` | `0xB740` | carrega o registro do vilão (`DS:0x287E + 2*índice`) e valida atributos do mandado; usa `DS:0x20F8`, `DS:0x20F6` | provado (estrutura), semântica fina `[unk]` |
 | `FUN_1000_A64A` | `0xA64A` | monta o estado do caso: `0x2104 = (rand(3)+7+0x2100)%0x18`, `0x2102 = (carry+0x20FE+6)%7`, `0x2106 = rand(3)+0x97`, `0x20F0 = rand(count(texto c05)-1)`, `0x20F8 = (0x33EE & 0xF)+3`, chama `A882`/`BCA8` | provado no cálculo; semântica de `0x2102/0x2104/0x2106` `[unk]` |
 | `FUN_1000_BCA8` | `0xBCA8` | número do caso: `rand(9999)` + `rand(0x19)`, formata em `DS:0x2137` | provado |
@@ -503,7 +505,7 @@ contador de turnos, mas a variável do relógio não foi provada. **Lacuna.**
 - RNG LCG32 `0x343FD`/`0x269EC3`, estado `DS:0x214C/0x214E`, retorno
   `high16 % (n+1)`; save/restore do estado.
 - Grafo: 45 nós + raiz, estrutura de 21 bytes, escolha inicial/por vizinho.
-- Suspeito: 20, flags, Carmen só na dificuldade 6.
+- Suspeito: 20, flags, Carmen na dificuldade 6 (sorteio 0..19 ou forçada pelo limite `DS:0x0264`).
 - Seletor sem repetição `a53c` (0..n-1 com bitmask por slot).
 - Tesouro: índice no banco `c05` do país atual.
 - Pistas: 3 localizações e índices de texto com retry.
@@ -521,7 +523,7 @@ contador de turnos, mas a variável do relógio não foi provada. **Lacuna.**
 
 ### Lacunas
 
-- Layout de `OFNI` e predicado `FUN_1000_91D1` (arestas do grafo).
+- Layout de `OFNI` (coordenadas, bitmask de visibilidade e o teste `93CA`).
 - Custo em horas/relógio e variável do relógio.
 - Semântica de `type` (0/32/64/96) e do prefixo de 2 bytes.
 - Decodificação de `PAHS` (shapes), `RCS` (telas) e `4TXT`.
@@ -530,8 +532,8 @@ contador de turnos, mas a variável do relógio não foi provada. **Lacuna.**
 - Byte `+0` e os dois u16 de `LLIV`.
 - Grupo de tag zerada de `CARMEN.DAT`.
 - Semente exata do RNG (overlay do runtime).
-- Topologia final do grafo em um caso real (precisa de dump do DOSBox ou
-  decodificação de `91D1`).
+- Topologia final do grafo em um caso real (precisa do layout de `OFNI` ou de
+  um dump do DOSBox).
 
 ## 8. Comandos de análise
 

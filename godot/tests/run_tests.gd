@@ -10,6 +10,8 @@ extends SceneTree
 const MAIN_SCENE: PackedScene = preload("res://src/app/main.tscn")
 const RngScript = preload("res://src/core/deterministic_rng.gd")
 const Lcg32Script = preload("res://src/core/lcg32_1990.gd")
+const Lcg32_1992Script = preload("res://src/core/lcg32_1992.gd")
+const CaseEngine1992Script = preload("res://src/core/case_engine_1992.gd")
 const TravelGraphScript = preload("res://src/core/travel_graph.gd")
 const MapLabelLayout1990Script = preload("res://src/core/map_label_layout_1990.gd")
 const AltRngScript = preload("res://src/core/alternate_rng.gd")
@@ -161,6 +163,7 @@ func _run_tests() -> void:
 	print("== F3 core/app tests ==")
 	_test_rng_determinism()
 	_test_rng_1990_dump_vectors()
+	_test_1992_core()
 	_test_game_clock()
 	_test_case_types()
 	_test_screen_scaler()
@@ -305,6 +308,195 @@ func _test_rng_1990_dump_vectors() -> void:
 		"1990 case treasure draw is 2 (third Paris item)"
 	)
 	_check(second.get_state() == 0x1A78C436, "1990 case state after city+treasure")
+
+
+## Fatia 1 do 1992: LCG32, startup, seletor sem repetição e draws de caso que
+## não dependem de `OFNI`, do grafo ou do mandado combinado.
+func _test_1992_core() -> void:
+	_section("1992_core")
+	var vectors: Array = [
+		[
+			0x00000000,
+			[0x00269EC3, 0x1E278E7A, 0xD2F65B55, 0x098520C4, 0xA2974C77],
+			[2, 3, 2, 1, 3],
+			[3, 4, 1, 2, 3],
+			[0, 5, 8, 5, 13],
+			[38, 24, 6, 7, 43],
+		],
+		[
+			0x12345678,
+			[0xB3E97B5B, 0x5B3F58B2, 0xCC0DDCAD, 0xE0A1FCBC, 0x5B96988F],
+			[1, 3, 1, 1, 2],
+			[2, 4, 2, 0, 1],
+			[1, 8, 6, 11, 0],
+			[22, 4, 37, 40, 1],
+		],
+		[
+			0xDEADBEEF,
+			[0xC7A1DDF6, 0x42185CE1, 0xC92C4C20, 0x4D3A3A63, 0x3F233B9A],
+			[1, 0, 0, 2, 3],
+			[0, 0, 0, 0, 3],
+			[14, 10, 10, 10, 13],
+			[30, 0, 20, 15, 8],
+		],
+	]
+	for row: Array in vectors:
+		var seed: int = int(row[0])
+		var expected_states: Array = row[1]
+		var state_rng: Lcg32_1992Script = Lcg32_1992Script.new(seed)
+		for step: int in range(expected_states.size()):
+			state_rng.next_u16()
+			_check(
+				state_rng.get_state() == int(expected_states[step]),
+				"1992 LCG32 state seed %X step %d" % [seed, step + 1]
+			)
+		var max_values: Array = [3, 4, 18, 44]
+		for column: int in range(max_values.size()):
+			var column_rng: Lcg32_1992Script = Lcg32_1992Script.new(seed)
+			var expected: Array = row[column + 2]
+			for step: int in range(expected.size()):
+				_check(
+					column_rng.next_int(0, int(max_values[column])) == int(expected[step]),
+					"1992 rand(%d) seed %X step %d" % [max_values[column], seed, step + 1]
+				)
+
+	var engine: CaseEngine1992Script = CaseEngine1992Script.new()
+	_check(
+		not engine.configure(_pack_1992_locations(44), _pack_1992_villains()),
+		"1992 core rejeita pack sem 45 locais"
+	)
+	_check(
+		not engine.configure(_pack_1992_locations(45), _pack_1992_villains(19)),
+		"1992 core rejeita pack sem 20 viloes"
+	)
+	_check(
+		engine.configure(_pack_1992_locations(45), _pack_1992_villains()),
+		"1992 core aceita 45 locais e 20 viloes"
+	)
+	_check(engine.start_session(0), "1992 core inicia sessao com semente injetada")
+	_check(
+		engine.start_hour_offset == 9 and engine.start_weekday_offset == 4,
+		"1992 startup: 0x2100 = 9 e 0x20FE = 4"
+	)
+	var high_rng: Lcg32_1992Script = Lcg32_1992Script.new(0)
+	_check(high_rng.next_u16() == 0x0026, "1992 next_u16 devolve o high16")
+	_check(high_rng.get_state() == 0x00269EC3, "1992 next_u16 avanca o estado")
+	var invalid_rng: Lcg32_1992Script = Lcg32_1992Script.new(0)
+	_check(
+		not invalid_rng.set_state(-1) and not invalid_rng.set_state(0x100000000),
+		"1992 set_state recusa fora de 32 bits"
+	)
+
+	_check(engine.draw_case_parameter() == 0, "1992 caso: primeiro parametro e 0")
+	_check(engine.draw_case_parameter() == 1, "1992 caso: segundo parametro e 1")
+	_check(engine.draw_case_parameter() == 2, "1992 caso: terceiro parametro e 2")
+	_check(
+		engine.select_without_repeat(0, 3, 4) == 1,
+		"1992 a53c reinicia o slot quando os 3 bits acabam"
+	)
+
+	var sequence: CaseEngine1992Script = _engine_1992(0)
+	_check(sequence.draw_initial_country() == 7, "1992 primeiro pais (descartado) e 7")
+	_check(sequence.country_id == 1700, "1992 primeiro pais expoe o id 1700")
+	var date: Dictionary = sequence.draw_date()
+	_check(
+		int(date.get("draw", -1)) == 1
+			and int(date.get("field_2104", -1)) == 17
+			and int(date.get("field_2102", -1)) == 3
+			and int(date.get("field_2106", -1)) == 152,
+		"1992 data do caso: campos 0x2104/0x2102/0x2106 = 17/3/152"
+	)
+	_check(sequence.draw_initial_country() == 44, "1992 segundo pais (vale) e 44")
+	_check(sequence.country_id == 5400, "1992 segundo pais expoe o id 5400")
+	_check(sequence.draw_treasure() == 1, "1992 tesouro depois do segundo pais e 1")
+	_check(sequence.draw_suspect() == 6, "1992 suspeito depois do tesouro e o indice 6")
+	_check(sequence.suspect_ds_index == 7, "1992 suspeito grava 0x20FC = 7")
+
+	var carmen_engine: CaseEngine1992Script = _engine_1992(0xDEADBEEF)
+	var carmen_state: int = carmen_engine.get_rng_state()
+	_check(
+		carmen_engine.draw_suspect(6, 0x100, 0x264) == 0,
+		"1992 dificuldade 6 sorteia 0..19 e Carmen pode sair"
+	)
+	_check(carmen_engine.get_rng_state() != carmen_state, "1992 Carmen sorteada consome draw")
+	_check(carmen_engine.suspect_ds_index == 1, "1992 Carmen grava 0x20FC = 1")
+
+	var forced_engine: CaseEngine1992Script = _engine_1992(0xDEADBEEF)
+	var forced_state: int = forced_engine.get_rng_state()
+	_check(
+		forced_engine.draw_suspect(6, 0x300, 0x264) == 0,
+		"1992 dificuldade 6 e 0x33EF >= 0x0264 forca Carmen"
+	)
+	_check(forced_engine.get_rng_state() == forced_state, "1992 Carmen forcada nao consome draw")
+	_check(forced_engine.suspect_ds_index == 1, "1992 Carmen forcada grava 0x20FC = 1")
+
+	var no_limit_engine: CaseEngine1992Script = _engine_1992(0)
+	_check(
+		no_limit_engine.draw_suspect(6, 0x100) == -1,
+		"1992 sem o valor de DS:0x0264 nao decide Carmen"
+	)
+
+	var flags_engine: CaseEngine1992Script = _engine_1992(0xDEADBEEF)
+	_check(
+		flags_engine.draw_suspect(6, 0x300, 0x264) == 0,
+		"1992 flags: Carmen forcada marca o indice 0"
+	)
+	var seen: Dictionary = {}
+	for _index: int in range(19):
+		var drawn: int = flags_engine.draw_suspect()
+		seen[drawn] = true
+	_check(
+		seen.size() == 19 and not seen.has(0),
+		"1992 flags: 19 suspeitos 1..19 nao se repetem"
+	)
+	var after_reset: int = flags_engine.draw_suspect()
+	_check(
+		after_reset >= 1 and after_reset <= 19,
+		"1992 flags: o reset dos 20 permite um novo suspeito"
+	)
+
+	var number_engine: CaseEngine1992Script = _engine_1992(0)
+	_check(
+		number_engine.draw_case_number_letter() == "T",
+		"1992 numero do caso: letra T com a semente 0"
+	)
+
+	var bonus_engine: CaseEngine1992Script = _engine_1992(0)
+	_check(bonus_engine.draw_bonus() == 1, "1992 bonus 0x20F6 e 1 com dificuldade 0")
+
+	var injected_engine: CaseEngine1992Script = _engine_1992(0)
+	_check(injected_engine.set_rng_state(0x1E278E7A), "1992 aceita estado intermediario")
+	_check(
+		injected_engine.draw_initial_country() == 7,
+		"1992 estado intermediario reproduz o pais seguinte"
+	)
+
+
+func _engine_1992(seed_value: int) -> CaseEngine1992Script:
+	var engine: CaseEngine1992Script = CaseEngine1992Script.new()
+	assert(engine.configure(_pack_1992_locations(45), _pack_1992_villains()))
+	assert(engine.start_session(seed_value))
+	return engine
+
+
+func _pack_1992_locations(count: int) -> Array:
+	var result: Array = []
+	for index: int in range(count):
+		result.append({
+			"country_id": 1000 + index * 100,
+			"treasures": ["A", "B", "C", "D", "E", "F"],
+		})
+	return result
+
+
+func _pack_1992_villains(count: int = 20) -> Array:
+	var result: Array = []
+	for index: int in range(count):
+		result.append({
+			"id": 9020 + index,
+			"traits": [1, 2, 3, 4, 1, 2],
+		})
+	return result
 
 
 func _test_rng_determinism() -> void:

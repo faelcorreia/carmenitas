@@ -19,9 +19,10 @@
 - O 1992 fica indisponível no menu até existir um modo jogável e fiel.
 - A pesquisa de hot swap (`docs/hot-swap.md`) concluiu que o hot swap fiel entre
   as três versões é inviável: o modelo de caso é comum, mas RNG, viagem,
-  tabelas de pista e conteúdo divergem, e o 1992 não tem lógica de caso provada.
-  Prevalece o menu inicial escolhendo uma das três versões. Entre 1986 e 1990 só
-  caberia um modo comparativo com perdas declaradas, fora do escopo.
+  tabelas de pista e conteúdo divergem, e o 1992 tem a lógica de caso apenas
+  parcialmente provada. Prevalece o menu inicial escolhendo uma das três
+  versões. Entre 1986 e 1990 só caberia um modo comparativo com perdas
+  declaradas, fora do escopo.
 - A release é produzida pelo CI do GitHub e leva apenas o binário por
   plataforma. A pasta `data/` (1986, 1990, 1992) fica ao lado do executável e é
   gerada pelo usuário com a própria cópia dos arquivos originais.
@@ -42,10 +43,13 @@ Fidelidade antes de qualquer coisa; adaptação configurável só depois.
    escala inteira) fica congelado e não recebe trabalho novo até esta etapa.
 
 Estado real: o **1986** é o modo de referência, fechado de ponta a ponta. O
-**1990** já é um modo jogável de ponta a ponta, com as lacunas de fidelidade
-documentadas em `reference/1990/` (detalhes do VM/hotspot dos scripts da
-perseguição). O **1992** ainda não é um modo de jogo. Cada modo precisa da
-aprovação individual do usuário antes do hot swap.
+**1990** é um modo jogável de ponta a ponta, aprovado pela pessoa em
+09/12/2026, com as lacunas de fidelidade documentadas em `reference/1990/`
+(detalhes do VM/hotspot dos scripts da perseguição). O **1992** ainda não é um
+modo de jogo e iniciou a Fatia 1 (LCG32, seletor sem repetição e draws de
+startup, país, data, tesouro e suspeito); o grafo, as pistas e o mandado
+dependem do layout de `OFNI`. Cada modo precisa da aprovação
+individual do usuário antes do hot swap.
 
 ## Estado atual
 
@@ -56,7 +60,7 @@ aprovação individual do usuário antes do hot swap.
 | Dados de cidade | 30 `.CIT` extraídos para JSON; formato documentado. O pack 1990 traz 30 cidades, 21 telas, 30 paletas, 3 fontes e os blocos de texto do EXE. |
 | Gráficos | **Decodificados.** 1986: 92 imagens únicas (30 cidades + 62 recursos únicos de `CARMEN.DAT`; 73 registros, com aliases). 1990: 135 recursos do `CARMEN.DAT`, 21 BMPs e o logo 2001 com stride corrigido. |
 | Áudio | 1986 PC speaker decodificado (F7/F12); packs 1990 (F13a) e 1992 (F13b) opcionais decodificados e integrados; eventos 1992 sem prova documentados. |
-| Versões | 1986 (referência), 1990 enhanced (modo jogável) e 1992 deluxe (fontes coletadas) em `assets/originals/`. |
+| Versões | 1986 (referência), 1990 enhanced (modo jogável e aprovado) e 1992 deluxe (pack de modelo e núcleo headless inicial) em `assets/originals/`. |
 | Port | Godot 4.7 jogável de ponta a ponta no 1986 e no 1990; telas do F5 com geometria exata (F10a–F10c; `PASS` do checker fica na F10d); saves v3 e saves 1990 separados; áudio 1990/1992 opcional. |
 
 Stack decidida (31/10/2026): **Godot 4.7**, GDScript com tipagem estática,

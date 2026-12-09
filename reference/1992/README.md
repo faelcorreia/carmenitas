@@ -188,21 +188,37 @@ O fluxo provado/inferido é:
    (`9047`), aponta `0x2672` para a raiz e chama `99F3`.
 3. **Local inicial** (`FUN_1000_99F3`, `0x99F3`): se o nó atual é a raiz,
    sorteia um dos 45 países; senão, sorteia um vizinho do grafo. Grava o nó
-   em `DS:0x245E`/`0x235A`/`0x2154`.
-4. **Suspeito** (`FUN_1000_A882`, `0xA882`): sorteia 1..19 entre os 20
-   vilões; Carmen (índice 0) só entra quando a dificuldade
-   `(DS:0x33EE & 0xF) == 6` e `DS:0x33EF < 0x264` (ou quando as flags
-   esgotam). Grava `DS:0x20FC = índice+1`.
+   em `DS:0x245E`/`0x235A`/`0x2154`. O fluxo chama `99F3` **duas vezes** por
+   caso: `99C0` chama com `0x2672` na raiz e depois `A64A` chama de novo, ainda
+   com `0x2672` na raiz, porque `99F3` não atualiza `0x2672`. O primeiro país
+   sorteado é descartado e o segundo é o que vale; a implementação precisa
+   consumir os dois `rand(0x2C)`.
+4. **Suspeito** (`FUN_1000_A882`, `0xA882`): no caminho normal sorteia
+   1..19 entre os vilões; com dificuldade `(DS:0x33EE & 0xF) == 6`, compara o
+   byte com sinal `DS:0x33EF` com a word em `DS:0x0264`: se `<`, sorteia 0..19
+   (Carmen pode sair); se `>=`, Carmen é forçada sem draw. Os flags
+   `DS:0x2110..0x2123` evitam repetição e são zerados quando os 20 acabam.
+   Grava `DS:0x20FC = índice+1`.
 5. **Caso** (`FUN_1000_A64A`, `0xA64A`): calcula coordenadas/ids
    (`0x2102`, `0x2104`, `0x2106`), sorteia o tesouro no banco `c05` do país
-   (`0x20F0`), define `0x20F8 = (0x33EE & 0xF)+3`, chama `BCA8` (número do
-   caso) e `A882` (suspeito).
+   (`0x20F0`), define `0x20F8 = (0x33EE & 0xF)+3`, chama `A882` (suspeito) e
+   `BCA8` (número do caso). `BCA8` consome `rand(9999)` (o valor não entra no
+   número) e `rand(0x19)` para a letra; os dois dígitos vêm do contador de
+   save.
 6. **Pistas** (`FUN_1000_A186`, `0xA186`): escolhe **3 localizações** no
    mapa do país (sem repetição) e índices de texto para as pistas, com retry
    por largura/duplicata; grava os índices em `0x184`, `0x188`, `0x17C`,
-   `0x180`, `0x182/0x17E`, `0x186`.
+   `0x180`, `0x182/0x17E`, `0x186`. `be73` usa `a53c(0,9,0)` para escolher um
+   dos 9 slots, lê a contagem no vetor global `0x1FAC:0x017E`
+   (`[2,2,2,1,4,2,3,1,1]`) e sorteia a sub-localização com a máscara de
+   visibilidade `OFNI + 0x16` via `be3c`. Verbo e complemento vêm das STRL
+   7010/7020/7030 e das frases do país.
 7. **Mandado** (`FUN_1000_B740`, `0xB740`): carrega o registro do vilão e
-   valida os atributos; a tela do mandado usa os sete valores de `LLIV`.
+   valida os atributos; a tela do mandado usa os sete valores de `LLIV`. A
+   combinação do mandado vem da STRL 8070 (`0x1F86`); `da46` lê `payload[0]`
+   = 23, mas o registro tem 64 strings iniciadas por 6 dígitos e `B740` lê 3
+   desses dígitos. O recorte exato ainda é inferência, e a tabela não está no
+   pack.
 8. **Pistas na tela** (`FUN_1000_BF2C`/`B9CB`/`B2BE`): apresentam a pista
    conforme o tipo (testemunha, telefone, registros etc.), usando as tabelas
    de texto e os atributos do suspeito.
@@ -233,7 +249,7 @@ texto.
 | `0x20F0` | índice do tesouro no banco `c05` | provado |
 | `0x20F6` | sorteio derivado de `0x20F8` | provado no cálculo |
 | `0x20F8` | `(0x33EE & 0xF)+3` (3..18) | provado no cálculo |
-| `0x20FE`/`0x2100` | sorteios iniciais 0..3 / 7..9 | provado |
+| `0x20FE`/`0x2100` | sorteios iniciais 0..4 / 7..10 | provado |
 | `0x2102`/`0x2104`/`0x2106` | coordenadas/ids de mapa | cálculo provado; semântica `[unk]` |
 | `0x210A` | contador de pista | provado |
 | `0x2108` | parâmetro de caso 0..2 (`a53c(0,3,4)`); índice da tabela de voo | provado no cálculo; semântica `[unk]` |
@@ -255,11 +271,16 @@ texto.
 ```
 
 `FUN_1000_8EF7` monta os 45 nós + raiz; `FUN_1000_9047` reinicia a contagem
-para 1 (vizinho = raiz); `90DC`/`908F` adicionam arestas com `rand(0x2B)` e o
-predicado `FUN_1000_91D1` (imagem `0x91D1`). A hipótese é que `91D1` use o
-polígono/`OFNI` do país, mas o predicado não foi decodificado; ele é a
-**lacuna principal** do grafo: sem ele, a topologia de um caso real não é
-reproduzível.
+para 1 (vizinho = raiz) e reconstrói o grafo a cada caso. Para cada grau alvo
+`i = 2..6`, cada nó com grau menor que `i` sorteia `rand(0x2B)` e escolhe um nó
+de partida; a varredura tenta ligar o candidato a um nó com grau < 6 que não
+esteja a até 3 arestas (`FUN_1000_91D1`, alcance recursivo provado) e cuja
+geometria passe em `FUN_1000_93CA`. A aresta é aceita só se os dois extremos
+passarem; senão é desfeita. `93CA` lê `OFNI + 0x2108*4`, monta um retângulo de
+±3 e chama `0x10734` e o laço `9425`/`9436`; `be3c` lê um bitmask em
+`OFNI + 0x16`. O layout de `OFNI` continua `[unk]`, então a topologia de um
+caso real ainda não é reproduzível; a lacuna agora é **o layout de `OFNI`**,
+não o `91D1`.
 
 ## 6. UI e telas
 
@@ -280,16 +301,20 @@ reproduzível.
 **Provado:** container, grupos, 45 países + ACME HQ, três bancos globais
 (capitais, nomes por id, nomes alfabéticos), bancos `c01..c05`, `LLIV` (20,
 13 bytes + nome, sete valores 1..4), LCG32, save/restore, grafo de 45 nós,
-escolha de país/suspeito, tesouro, 3 pistas, voo euclidiano.
+escolha de país/suspeito, tesouro, 3 pistas, voo euclidiano, o seletor
+sem repetição `a53c` e o alcance `91D1` (até 3 arestas). O rebuild do grafo
+(`9047`), a escolha da combinação do mandado (STRL 8070) e o duplo sorteio de
+país (`99C0` e `A64A`) também estão lidos na decompilação.
 
 **Inferido:** tags invertidas; ordem dos seis atributos; papéis dos bancos
-`c01..c04`; semente via `INT 1A`; `LPHS` como paleta; `OFNI` como mapa/grafo.
+`c01..c04`; semente via `INT 1A`; `LPHS` como paleta; `OFNI` como mapa/grafo;
+semântica dos três dígitos da STRL 8070.
 
-**Lacunas:** layout de `OFNI`; predicado `91D1`; relógio/horas; `type` e
-prefixo de 2 bytes; decodificação de `PAHS`/`RCS`/`4TXT`; mapa tela→recurso;
-geometria do mandado/desfecho; seleção de `ENDS`/`HENCH`/`DANGER`/`AUDIO`;
-byte `+0` e u16 de `LLIV`; grupo de tag zerada; semente exata; topologia do
-grafo em um caso real.
+**Lacunas:** layout de `OFNI` (coordenadas, bitmask de visibilidade e o teste
+`93CA`); relógio/horas; `type` e prefixo de 2 bytes; decodificação de
+`PAHS`/`RCS`/`4TXT`; mapa tela→recurso; geometria do mandado/desfecho; seleção
+de `ENDS`/`HENCH`/`DANGER`/`AUDIO`; byte `+0` e u16 de `LLIV`; grupo de tag
+zerada; semente exata; topologia do grafo em um caso real.
 
 ## 8. Plano de fatias para o primeiro modo jogável
 
@@ -317,15 +342,24 @@ não altera 1986/1990 nem o menu.
   git. **`[unk]` no pack:** o layout do `OFNI`, os shapes `PAHS` (só índice),
   o prefixo de 2 bytes dos textos e a relação vilão↔cena continuam em aberto.
 
-### Fatia 1 — núcleo headless
+### Fatia 1: núcleo headless (iniciada)
 
-- `godot/src/core/lcg32_1992.gd` (ou reuso declarado do LCG32 1990) com
-  `rand(n) = high16 % (n+1)` e injeção de semente.
-- `case_engine_1992.gd` isolado: estado do caso (país, capital, suspeito,
-  mandado de sete campos, tesouro, três pistas, grafo, movimentos).
-- Grafo: começar com uma tabela **derivada** do original (dump do DOSBox) ou
-  com o predicado `91D1` quando decodificado; marcar a origem.
-- Testes de vetores dourados de fórmula; nenhuma dependência de tempo real.
+- `godot/src/core/lcg32_1992.gd`: LCG32 próprio, com
+  `rand(n) = high16 % (n+1)` e injeção de semente. Vetores de fórmula em
+  [`lcg-vectors.md`](lcg-vectors.md).
+- `godot/src/core/case_engine_1992.gd`: partes provadas e independentes do
+  `OFNI`: startup (`0x2100`, `0x20FE`), seletor sem repetição `a53c`, país
+  inicial (duas chamadas, a primeira descartada), data do caso, tesouro,
+  suspeito (incluindo Carmen), bônus e letra do número do caso. Testes no
+  runner headless.
+- **Ainda fora:** o rebuild do grafo (`9047`), as pistas (`A186`/`be73`) e a
+  combinação do mandado (`B740`/STRL 8070) consomem o LCG antes dos draws
+  seguintes e dependem do layout de `OFNI` ou da tabela do mandado. Sem isso,
+  um `start_case` completo seria uma inferência, não uma reprodução; o núcleo
+  expõe os passos e aceita `set_rng_state` para continuar de um dump.
+- Próximo passo: decodificar o layout de `OFNI` (coordenadas, bitmask de
+  visibilidade e o teste `93CA`), que destrava grafo, pistas e a
+  geometria do mapa de uma vez.
 
 ### Fatia 2 — UI scaffold isolada
 
@@ -378,7 +412,9 @@ objdump -D -b binary -m i8086 -M intel \
 
 O 1992 deixou de ser “caixa-preta”: o container, o modelo de 45 países, os
 20 vilões, o LCG32, o grafo de 45 nós e a escolha de país/suspeito/tesouro/
-pistas estão mapeados com endereço e confiança. O que impede um modo jogável
-agora é a **topologia do grafo** (`91D1`), o **relógio**, a **seleção de
-desfechos** e o **decodificador de shapes/telas**. A primeira fatia de amanhã
-deve ser o pack + vetores de fórmula; ela não toca no menu nem no 1986/1990.
+pistas estão mapeados com endereço e confiança. A Fatia 0 entrega o pack de
+modelo; a Fatia 1 já entrega o LCG32, o seletor sem repetição e os draws de
+caso que não dependem do `OFNI`. O que impede um modo jogável agora é o
+**layout de `OFNI`** (que trava o grafo, as pistas e o mapa), o **relógio**, a
+**seleção de desfechos** e o **decodificador de shapes/telas**. O próximo
+trabalho é o layout de `OFNI`; ele não toca no menu nem no 1986/1990.
