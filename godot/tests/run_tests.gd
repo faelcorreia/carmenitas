@@ -11,6 +11,7 @@ const MAIN_SCENE: PackedScene = preload("res://src/app/main.tscn")
 const RngScript = preload("res://src/core/deterministic_rng.gd")
 const Lcg32Script = preload("res://src/core/lcg32_1990.gd")
 const TravelGraphScript = preload("res://src/core/travel_graph.gd")
+const MapLabelLayout1990Script = preload("res://src/core/map_label_layout_1990.gd")
 const AltRngScript = preload("res://src/core/alternate_rng.gd")
 const RngBaseScript = preload("res://src/core/rng_base.gd")
 const RngFactoryScript = preload("res://src/core/rng_factory.gd")
@@ -105,6 +106,41 @@ const GRAPH_1990_B: Array = [
 	[26, 28, 19, 4],
 	[20, 27],
 	[5, 19],
+]
+## Terceiro dump (`build/1990/ui/dbg/run3`, estado inicial 0x0EF028, final
+## 0x8266C031). A simulacao sem `FUN_0000_F31E` reproduz a adjacencia exata,
+## ou seja, F31E nao rejeitou nenhuma aresta nesse seed (README 1990 §5.12).
+const GRAPH_1990_C: Array = [
+	[17, 24, 8],
+	[29, 26, 10],
+	[14, 25, 27],
+	[15, 18, 29, 20],
+	[5, 19, 25],
+	[4, 20, 13],
+	[13, 7, 15],
+	[24, 6, 11],
+	[9, 27, 0],
+	[8, 29, 12, 13],
+	[11, 22, 1],
+	[10, 12, 7],
+	[25, 11, 9, 21],
+	[6, 14, 5, 9],
+	[2, 13, 16, 22],
+	[3, 28, 6],
+	[26, 17, 14],
+	[0, 16, 18],
+	[19, 3, 17],
+	[18, 4, 22],
+	[21, 5, 24, 3],
+	[20, 23, 26, 12],
+	[23, 10, 19, 14],
+	[22, 21, 28],
+	[7, 0, 20],
+	[12, 2, 4],
+	[16, 1, 21],
+	[28, 8, 2],
+	[27, 15, 23],
+	[1, 9, 3],
 ]
 
 var _passed: int = 0
@@ -206,8 +242,16 @@ func _section(name: String) -> void:
 ## Vetores do LCG32 e do grafo 1990 extraidos de dois dumps do DOSBox.
 func _test_rng_1990_dump_vectors() -> void:
 	_section("rng_1990")
+	var cities: Array = []
+	if ResourcePack1990Script.pack_exists(ResourcePack1990Script.DEFAULT_PACK_PATH):
+		var pack: ResourcePack1990Script = ResourcePack1990Script.new()
+		if pack.load_pack(ResourcePack1990Script.DEFAULT_PACK_PATH):
+			cities = pack.get_cities()
+	if cities.size() != 30:
+		print("  SKIP  generated 1990 pack not present; F31E layout checks skipped")
+
 	var first: Lcg32Script = Lcg32Script.new(0x0EDAC6)
-	var first_graph: Array = TravelGraphScript.build_1990(first, 30)
+	var first_graph: Array = TravelGraphScript.build_1990(first, 30, cities)
 	_check(
 		first.get_state() == 0x565BB9B3,
 		"1990 LCG32 state after graph dump A"
@@ -215,12 +259,42 @@ func _test_rng_1990_dump_vectors() -> void:
 	_check(first_graph == GRAPH_1990_A, "1990 graph matches DOSBox dump A")
 
 	var second: Lcg32Script = Lcg32Script.new(0x0EE26E)
-	var second_graph: Array = TravelGraphScript.build_1990(second, 30)
+	var second_graph: Array = TravelGraphScript.build_1990(second, 30, cities)
 	_check(
 		second.get_state() == 0x47B0DEDC,
 		"1990 LCG32 state after graph dump B"
 	)
 	_check(second_graph == GRAPH_1990_B, "1990 graph matches DOSBox dump B")
+
+	var third: Lcg32Script = Lcg32Script.new(0x0EF028)
+	var third_graph: Array = TravelGraphScript.build_1990(third, 30, cities)
+	_check(
+		third.get_state() == 0x8266C031,
+		"1990 LCG32 state after graph dump C"
+	)
+	_check(third_graph == GRAPH_1990_C, "1990 graph matches DOSBox dump C")
+
+	# `FUN_0000_F31E`: os três dumps são aceitos e o layout reproduz os
+	# retângulos; a fixture densa de Atenas é rejeitada.
+	if cities.size() == 30:
+		var layout: MapLabelLayout1990Script = MapLabelLayout1990Script.new()
+		_check(layout.configure(cities), "F31E configures the 30 city labels")
+		_check(
+			layout.fits(24, [27, 15, 23, 19]),
+			"F31E accepts Rio + Singapore/Moroni/Reykjavik/Oslo"
+		)
+		_check(
+			layout.fits(18, [19, 17, 12, 13]),
+			"F31E accepts New York + Oslo/New Delhi/London/Mexico City"
+		)
+		_check(
+			layout.fits(22, [23, 10, 19, 14]),
+			"F31E accepts Port Moresby + Reykjavik/Kigali/Oslo/Montreal"
+		)
+		_check(
+			not layout.fits(0, [4, 12, 25, 26]),
+			"F31E rejects dense Athens + Budapest/London/Rome/San Marino"
+		)
 
 	# Vetor do inicio do caso (dump B): o estado depois do grafo e' 0x47B0DEDC
 	# e os proximos draws sao cidade (20 = Paris) e tesouro (2).
@@ -1004,6 +1078,7 @@ func _test_ui_1990() -> void:
 
 	_test_ui_1990_intro(pack)
 	_test_ui_1990_city(pack)
+	_test_ui_1990_outcome_art(pack)
 	_test_ui_1990_fine(pack)
 	_test_ui_1990_travel(pack)
 	_test_ui_1990_warrant(pack)
@@ -1031,6 +1106,46 @@ func _test_ui_1990_intro(pack: ResourcePack1990Script) -> void:
 	_check(
 		GameScreen1990Script.splash_rect() == Rect2(36, 35, 245, 142),
 		"1990 splash logo sits at (36,35)-(280,176)"
+	)
+	# Cintilacao do splash (item 30): 2002..2005 em duas rajadas de 7 passos.
+	var flicker_step: float = GameScreen1990Script.SPLASH_FLICKER_STEP_SECONDS
+	var flicker_start: float = GameScreen1990Script.SPLASH_FLICKER_START_SECONDS
+	var flicker_first: Dictionary = GameScreen1990Script.splash_flicker_frame(
+		flicker_start
+	)
+	var flicker_peak: Dictionary = GameScreen1990Script.splash_flicker_frame(
+		flicker_start + 3.0 * flicker_step
+	)
+	var flicker_pause: Dictionary = GameScreen1990Script.splash_flicker_frame(
+		flicker_start + 7.0 * flicker_step
+	)
+	var flicker_second: Dictionary = GameScreen1990Script.splash_flicker_frame(
+		flicker_start + 14.0 * flicker_step
+	)
+	_check(
+		int(flicker_first.get("id", 0)) == 2002
+			and int(flicker_peak.get("id", 0)) == 2005
+			and flicker_pause.is_empty()
+			and int(flicker_second.get("id", 0)) == 2002
+			and (flicker_first.get("position", Vector2i.ZERO) as Vector2i)
+				== Vector2i(122, 60)
+			and (flicker_second.get("position", Vector2i.ZERO) as Vector2i)
+				== Vector2i(185, 60),
+		"1990 splash flicker runs 2002..2005 at (122,60) and (185,60)"
+	)
+	_check(
+		GameScreen1990Script.splash_flicker_frame(flicker_start - 0.01).is_empty()
+			and GameScreen1990Script.splash_flicker_frame(
+				flicker_start + 21.0 * flicker_step
+			).is_empty(),
+		"1990 splash flicker stays inside the two 7-step bursts"
+	)
+	_check(
+		pack.load_resource_texture(2002) != null
+			and pack.load_resource_texture(2003) != null
+			and pack.load_resource_texture(2004) != null
+			and pack.load_resource_texture(2005) != null,
+		"1990 pack loads the four splash flicker phases"
 	)
 	_check(
 		GameScreen1990Script.intro_facade_index_for_second(0) == 0
@@ -1365,17 +1480,44 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 	_press_screen(screen, KEY_SPACE)
 
 	# 0x1312F: a primeira investigacao na cidade do suspeito sorteia o
-	# esconderijo com rng(2)+1. O estado do RNG tem de avancar.
+	# esconderijo com rng(2)+1, *depois* dos draws de audio e repetindo
+	# enquanto cair no local investigado; em seguida `FUN_1000_2edd` faz
+	# rng(2) da arte/pose (0x131A6) e rng(2) do som (0x131FB). O estado e as
+	# variantes tem de bater com a simulacao dessa ordem exata.
 	var hideout_state: int = flow.engine.rng.get_state()
 	flow.engine.hideout_location = 0
 	flow.engine.outcome = EngineScript.Outcome.NONE
 	flow.engine.finished = false
-	flow.engine.investigate(1)
+	var start_state: int = 0x12345678
+	flow.engine.rng.set_state(start_state)
+	var sim: Lcg32Script = Lcg32Script.new(0)
+	sim.set_state(start_state)
+	var span1: int = maxi(int(flow.engine.rng_spans.get(
+		"investigate_intro_suspect", EngineScript.AUDIO_SUSPECT_INTRO_SPAN)), 1)
+	var span2: int = maxi(int(flow.engine.rng_spans.get(
+		"investigate_group_1", EngineScript.AUDIO_GROUP_1_SPAN)), 1)
+	sim.next_int(0, span1 - 1)
+	sim.next_int(0, span2 - 1)
+	var expected_hideout: int = sim.next_int(0, 2) + 1
+	while expected_hideout == 1:
+		expected_hideout = sim.next_int(0, 2) + 1
+	var expected_weapon: int = sim.next_int(0, 2)
+	var expected_sound: int = sim.next_int(0, 2)
+	var result: Dictionary = flow.engine.investigate(1)
 	_check(
-		flow.engine.hideout_location >= 1
-			and flow.engine.hideout_location <= 3
+		flow.engine.hideout_location == expected_hideout
+			and flow.engine.hideout_location != 1
+			and flow.engine.rng.get_state() == sim.get_state()
 			and flow.engine.rng.get_state() != hideout_state,
-		"1990 hideout is drawn on the first suspect-city investigation"
+		"1990 hideout is drawn after the result and avoids the investigated location"
+	)
+	_check(
+		flow.engine.investigation_weapon_variant == expected_weapon
+			and flow.engine.investigation_transition_sound == expected_sound
+			and flow.engine.investigation_escape_pose == expected_weapon
+			and int(result.get("weapon_variant", -1)) == expected_weapon
+			and int(result.get("escape_pose", -1)) == expected_weapon,
+		"1990 investigate consumes weapon/pose and sound draws in order"
 	)
 
 	# UI/fluxo com 2 pistas: lista sintetica (o pack real so tem 1 no unico
@@ -1396,6 +1538,224 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 	_test_ui_1990_city_data(pack)
 	_test_ui_1990_witness_text(pack)
 	_test_ui_1990_body_and_balloon(pack)
+	_test_ui_1990_chase(pack)
+	screen.free()
+
+
+## Item 28 (FUN_1000_2edd): transição de investigação. As funções puras vêm do
+## decompilado (`0x12edd.c:99-134`, passos 6/7, faixas 1501-1509 e 1410-1417) e
+## da captura `probe28_suspect` (arma cruzando o painel, centro y≈133).
+func _test_ui_1990_chase(pack: ResourcePack1990Script) -> void:
+	_section("ui_1990_chase")
+	_check(
+		GameScreen1990Script.investigation_weapon_steps(0) == 7
+			and GameScreen1990Script.investigation_weapon_steps(1) == 6
+			and GameScreen1990Script.investigation_weapon_steps(2) == 7,
+		"1990 chase weapon steps are 6 on the second item and 7 otherwise"
+	)
+	_check(
+		is_equal_approx(GameScreen1990Script.ANIMATION_TICK_SECONDS, 1.0 / 60.0)
+			and is_equal_approx(
+				GameScreen1990Script.INVESTIGATE_WEAPON_STEP_SECONDS,
+				20.0 / 60.0
+			),
+		"1990 animation tick is 60 Hz and the weapon step is 20 ticks"
+	)
+	var weapon_ticks: Array[int] = [68, 86, 29]
+	var weapon_sum: bool = true
+	for variant: int in range(weapon_ticks.size()):
+		var sequence: Array = GameScreen1990Script.weapon_script_sequence(variant)
+		var total: int = 0
+		for entry_value: Variant in sequence:
+			total += int((entry_value as Array)[1])
+		if total != weapon_ticks[variant]:
+			weapon_sum = false
+	_check(
+		weapon_sum
+			and GameScreen1990Script.weapon_script_ticks(0) == 68
+			and GameScreen1990Script.weapon_script_ticks(1) == 86
+			and GameScreen1990Script.weapon_script_ticks(2) == 29
+			and GameScreen1990Script.script_frame_at(
+				GameScreen1990Script.weapon_script_sequence(1), 0
+			) == 1505
+			and GameScreen1990Script.script_frame_at(
+				GameScreen1990Script.weapon_script_sequence(1), 30
+			) == 1506,
+		"1990 weapon scripts sum to the decoded 68/86/29 ticks"
+	)
+	var escape_ticks: Array[int] = [280, 429, 315]
+	var escape_sum: bool = true
+	for variant: int in range(escape_ticks.size()):
+		var sequence: Array = GameScreen1990Script.escape_script_sequence(variant)
+		var total: int = 0
+		for entry_value: Variant in sequence:
+			total += int((entry_value as Array)[1])
+		if total != escape_ticks[variant]:
+			escape_sum = false
+	_check(
+		escape_sum
+			and GameScreen1990Script.escape_script_ticks(0) == 280
+			and GameScreen1990Script.escape_script_ticks(1) == 429
+			and GameScreen1990Script.escape_script_ticks(2) == 315
+			and GameScreen1990Script.script_frame_at(
+				GameScreen1990Script.escape_script_sequence(0), 0
+			) == 1402,
+		"1990 escape scripts sum to the decoded 280/429/315 ticks"
+	)
+	var first: Rect2 = GameScreen1990Script.investigation_weapon_rect(0, 7, 54, 29)
+	var last: Rect2 = GameScreen1990Script.investigation_weapon_rect(6, 7, 54, 29)
+	_check(
+		is_equal_approx(first.position.x, 99.0)
+			and is_equal_approx(last.position.x, 255.0)
+			and is_equal_approx(first.position.y, 118.5)
+			and is_equal_approx(last.position.y, 118.5),
+		"1990 chase weapon enters left and leaves right at y=133 center"
+	)
+	_check(
+		GameScreen1990Script.investigation_weapon_jitter(0, 1) == Vector2i(1, 0)
+			and GameScreen1990Script.investigation_weapon_jitter(0, 0) == Vector2i(0, 2)
+			and GameScreen1990Script.investigation_weapon_jitter(2, 1) == Vector2i(1, 0),
+		"1990 chase weapon jitter comes from DS:0x2720/0x2722"
+	)
+	_check(
+		GameScreen1990Script.investigation_weapon_frame_id(0, 0) == 1501
+			and GameScreen1990Script.investigation_weapon_frame_id(0, 1) == 1502
+			and GameScreen1990Script.investigation_weapon_frame_id(1, 0) == 1505
+			and GameScreen1990Script.investigation_weapon_frame_id(2, 0) == 1509,
+		"1990 chase weapon alternates the proven 1500 ranges"
+	)
+	_check(
+		GameScreen1990Script.investigation_run_frame_id(0) == 1410
+			and GameScreen1990Script.investigation_run_frame_id(7) == 1417
+			and GameScreen1990Script.investigation_run_frame_id(99) == 1417
+			and GameScreen1990Script.investigation_run_frame_id(0, 0) == 1401
+			and GameScreen1990Script.investigation_run_frame_id(3, 0) == 1404
+			and GameScreen1990Script.investigation_run_frame_id(0, 1) == 1405
+			and GameScreen1990Script.investigation_run_frame_id(4, 1) == 1409,
+		"1990 chase run uses the 1401-1404/1405-1409/1410-1417 ranges"
+	)
+	_check(
+		GameScreen1990Script.investigation_weapon_set(0, 0) == 0
+			and GameScreen1990Script.investigation_weapon_set(1, 1) == 2,
+		"1990 chase weapon set is deterministic (no RNG in presentation)"
+	)
+
+	var screen: GameScreen1990Script = _make_1990_city_screen(pack)
+	if screen == null:
+		_check(false, "1990 chase opens the city screen")
+		return
+	var flow: FlowScript = screen.get_flow()
+	# Visão do suspeito: cidade atual = cidade do suspeito e esconderijo em 1.
+	flow.engine.city_index = flow.engine.suspect_city_index
+	flow.engine.previous_suspect_city_index = -1
+	flow.engine.hideout_location = 1
+	flow.engine.moves_used = flow.engine.move_budget
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.screen == FlowScript.Screen.MAP, "1990 chase opens the Investigate popup")
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.is_investigation_animation_active()
+			and screen.get_investigation_animation_kind() == "arrest",
+		"1990 hideout investigation starts the chase animation before the outcome"
+	)
+	var tick: float = GameScreen1990Script.ANIMATION_TICK_SECONDS
+	var weapon_script: int = GameScreen1990Script.weapon_script_ticks(
+		screen.get_investigation_weapon_set()
+	)
+	_check(
+		is_equal_approx(
+			screen.get_investigation_animation_duration(),
+			7.0 * GameScreen1990Script.INVESTIGATE_WEAPON_STEP_SECONDS
+				+ float(60 + weapon_script) * tick
+		),
+		"1990 chase duration is 7x20 ticks + gaps + weapon script (60 Hz)"
+	)
+	_check(
+		screen.advance_investigation_animation(0.2)
+			and screen.is_investigation_animation_active(),
+		"1990 chase advances deterministically by delta"
+	)
+	_check(
+		not screen.advance_investigation_animation(10.0)
+			and not screen.is_investigation_animation_active(),
+		"1990 chase ends after its duration"
+	)
+	_check(
+		flow.screen == FlowScript.Screen.OUTCOME,
+		"1990 chase does not change the outcome owned by the flow"
+	)
+	screen.free()
+
+	# Testemunha (fora da cidade do suspeito): só a arma, sem pose de suspeito.
+	screen = _make_1990_city_screen(pack)
+	if screen == null:
+		_check(false, "1990 chase reopens the city screen")
+		return
+	flow = screen.get_flow()
+	flow.engine.previous_suspect_city_index = -1
+	flow.engine.hideout_location = 0
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.is_investigation_animation_active()
+			and screen.get_investigation_animation_kind() != "arrest",
+		"1990 witness investigation also runs the weapon transition"
+	)
+	var expected: float = 7.0 * GameScreen1990Script.INVESTIGATE_WEAPON_STEP_SECONDS
+	if screen.get_investigation_animation_kind() == "suspect_fled":
+		expected += float(
+			60 + GameScreen1990Script.weapon_script_ticks(
+				screen.get_investigation_weapon_set()
+			)
+		) * tick
+	_check(
+		is_equal_approx(screen.get_investigation_animation_duration(), expected),
+		"1990 non-arrest transition is the weapon (plus the script when seen)"
+	)
+	# Uma tecla encerra a transição e o mesmo evento segue para o painel.
+	_press_screen(screen, KEY_SPACE)
+	_check(
+		not screen.is_investigation_animation_active(),
+		"1990 any key finishes the chase transition"
+	)
+	screen.free()
+
+
+## Item 29: preso 1631/1632 na jaula do ramo de prisao e manchete no painel.
+func _test_ui_1990_outcome_art(pack: ResourcePack1990Script) -> void:
+	_section("ui_1990_outcome_art")
+	_check(
+		GameScreen1990Script.OUTCOME_INMATE_RECT == Rect2(211, 60, 45, 67),
+		"1990 inmate sits inside the 1630 cage at (211,60)"
+	)
+	_check(
+		GameScreen1990Script.OUTCOME_HEADLINE_TOPS == [129, 139]
+			and is_equal_approx(
+				GameScreen1990Script.OUTCOME_HEADLINE_CENTER_X, 232.5
+			),
+		"1990 chase headline uses the measured panel geometry"
+	)
+	_check(
+		pack.load_resource_texture(1631) != null
+			and pack.load_resource_texture(1632) != null,
+		"1990 pack loads the 1631/1632 inmate art"
+	)
+	var screen: GameScreen1990Script = _make_1990_city_screen(pack)
+	if screen == null:
+		_check(false, "1990 outcome art opens the city screen")
+		return
+	var flow: FlowScript = screen.get_flow()
+	flow.engine.outcome = EngineScript.Outcome.SUCCESS
+	_check(screen._outcome_shows_inmate(), "1990 success shows the cuffed inmate")
+	flow.engine.outcome = EngineScript.Outcome.CARMEN
+	_check(screen._outcome_shows_inmate(), "1990 Carmen shows the cuffed inmate")
+	flow.engine.outcome = EngineScript.Outcome.TIMEOUT
+	_check(not screen._outcome_shows_inmate(), "1990 timeout keeps the cage empty")
+	flow.engine.outcome = EngineScript.Outcome.WRONG_SUSPECT
+	_check(
+		not screen._outcome_shows_inmate(),
+		"1990 wrong-suspect branch keeps the cage empty"
+	)
 	screen.free()
 
 
@@ -2046,6 +2406,20 @@ func _test_ui_1990_warrant(pack: ResourcePack1990Script) -> void:
 		"1990 clicking COMPUTE computes the warrant"
 	)
 
+	# E001 mede 250 draws por COMPUTE (125 iteracoes de rng(4)+rng(0xF)).
+	var saved_rng_state: int = flow.engine.rng.get_state()
+	var expected_rng: Lcg32Script = Lcg32Script.new(0x12345678)
+	for _frame: int in range(EngineScript.WARRANT_WAIT_FRAMES_1990):
+		expected_rng.next_int(0, 4)
+		expected_rng.next_int(0, 15)
+	flow.engine.rng.set_state(0x12345678)
+	flow.engine.compute_warrant()
+	_check(
+		flow.engine.rng.get_state() == expected_rng.get_state(),
+		"1990 COMPUTE consumes 250 E001 draws (125 frames)"
+	)
+	flow.engine.rng.set_state(saved_rng_state)
+
 	# O botão CRIME também fecha a tela (§3.8).
 	_press_screen(screen, KEY_ENTER)
 	_check(flow.screen == FlowScript.Screen.WARRANT, "1990 CRIME reopens the computer")
@@ -2351,8 +2725,9 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 	_check(flow.screen == FlowScript.Screen.NEXT_CASE, "1990 outcome advances to next case")
 	_press_screen(screen, KEY_N)
 	_check(
-		screen.get_state() == 0 and flow.state == FlowScript.State.TITLE,
-		"1990 N on the next-case prompt returns to the title"
+		screen.get_state() == GameScreen1990Script.State.SPLASH
+			and flow.state == FlowScript.State.TITLE,
+		"1990 N on the next-case prompt restarts the attract on the splash"
 	)
 
 	# Textos e ordem de cada ramo do epílogo 1990, direto do
@@ -2411,12 +2786,12 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		EngineScript.Outcome.NO_WARRANT, outcome_strings, outcome_context
 	)
 	_check(
-		no_warrant_blocks.size() == 5
+		no_warrant_blocks.size() == 4
 			and str((no_warrant_blocks[0] as Dictionary).get("text", ""))
-				== "There goes\rthe suspect!"
-			and str((no_warrant_blocks[2] as Dictionary).get("text", ""))
+				!= "There goes\rthe suspect!"
+			and str((no_warrant_blocks[1] as Dictionary).get("text", ""))
 				== "You have caught up with Lady Agatha."
-			and str((no_warrant_blocks[4] as Dictionary).get("text", ""))
+			and str((no_warrant_blocks[3] as Dictionary).get("text", ""))
 				== "It looks like Carmen's gang has gotten away with another "
 				+ "caper!",
 		"1990 no-warrant transcript follows the EXE order"
@@ -2425,12 +2800,12 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		EngineScript.Outcome.WRONG_SUSPECT, outcome_strings, outcome_context
 	)
 	_check(
-		wrong_blocks.size() == 6
-			and str((wrong_blocks[2] as Dictionary).get("text", ""))
+		wrong_blocks.size() == 5
+			and str((wrong_blocks[1] as Dictionary).get("text", ""))
 				== "You have trailed Lady Agatha correctly."
-			and str((wrong_blocks[3] as Dictionary).get("text", ""))
+			and str((wrong_blocks[2] as Dictionary).get("text", ""))
 				== "Unfortunately, you have a warrant for Scar Graynolt."
-			and str((wrong_blocks[5] as Dictionary).get("text", ""))
+			and str((wrong_blocks[4] as Dictionary).get("text", ""))
 				== "We hope you do better on your next case.",
 		"1990 wrong-suspect transcript follows the EXE order"
 	)
@@ -2438,16 +2813,16 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		EngineScript.Outcome.SUCCESS, outcome_strings, outcome_context
 	)
 	_check(
-		success_blocks.size() == 6
-			and str((success_blocks[1] as Dictionary).get("text", ""))
+		success_blocks.size() == 5
+			and str((success_blocks[0] as Dictionary).get("text", ""))
 				== "Thanks to your help, the Cairo police have apprehended "
 				+ "Lady Agatha."
-			and str((success_blocks[2] as Dictionary).get("text", ""))
+			and str((success_blocks[1] as Dictionary).get("text", ""))
 				== "Lady Agatha had the loot, the golden scarab, which will be "
 				+ "returned to the grateful residents of Cairo."
-			and str((success_blocks[4] as Dictionary).get("text", ""))
+			and str((success_blocks[3] as Dictionary).get("text", ""))
 				== "Your success will be noted on your record."
-			and str((success_blocks[5] as Dictionary).get("text", ""))
+			and str((success_blocks[4] as Dictionary).get("text", ""))
 				== "Three more cases until your next promotion.",
 		"1990 success transcript (no promotion) follows the EXE order"
 	)
@@ -2457,12 +2832,12 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		EngineScript.Outcome.SUCCESS, outcome_strings, promoted_context
 	)
 	_check(
-		promoted_blocks.size() == 7
-			and str((promoted_blocks[4] as Dictionary).get("text", ""))
+		promoted_blocks.size() == 6
+			and str((promoted_blocks[3] as Dictionary).get("text", ""))
 				== "Good job, probe, you have earned a promotion."
-			and str((promoted_blocks[5] as Dictionary).get("text", ""))
+			and str((promoted_blocks[4] as Dictionary).get("text", ""))
 				== "Your new rank is: Rookie."
-			and str((promoted_blocks[6] as Dictionary).get("text", ""))
+			and str((promoted_blocks[5] as Dictionary).get("text", ""))
 				== "Three more cases until your next promotion.",
 		"1990 promotion transcript adds the rank page"
 	)
@@ -2470,13 +2845,13 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		EngineScript.Outcome.CARMEN, outcome_strings, outcome_context
 	)
 	_check(
-		carmen_blocks.size() == 4
-			and str((carmen_blocks[1] as Dictionary).get("text", ""))
+		carmen_blocks.size() == 3
+			and str((carmen_blocks[0] as Dictionary).get("text", ""))
 				== "Fantastic!"
-			and str((carmen_blocks[2] as Dictionary).get("text", ""))
+			and str((carmen_blocks[1] as Dictionary).get("text", ""))
 				== "You have successfully arrested the ring-leader, Carmen "
 				+ "Sandiego, and sent her to jail for good!"
-			and str((carmen_blocks[3] as Dictionary).get("text", ""))
+			and str((carmen_blocks[2] as Dictionary).get("text", ""))
 				== "Congratulations, your name will go into the Interpol Hall "
 				+ "of Fame!",
 		"1990 Carmen transcript has the Hall message"
@@ -2921,6 +3296,17 @@ func _test_ui_1990_game_menu(pack: ResourcePack1990Script) -> void:
 		not screen.is_about_open() and screen.get_last_action() == &"about_close",
 		"1990 About closes with Escape"
 	)
+	# Qualquer tecla fecha e e consumida (item 30, probe30c: Space/letra/setas).
+	screen.handle_key(_alt_key(KEY_G))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_SPACE)
+	_check(
+		not screen.is_about_open()
+			and screen.get_last_action() == &"about_close"
+			and flow.screen == FlowScript.Screen.CITY_MENU,
+		"1990 About closes with any key (Space)"
+	)
 	# Clique fecha no toque (adaptação do port; o original foi provado por tecla).
 	screen.handle_key(_alt_key(KEY_G))
 	_press_screen(screen, KEY_DOWN)
@@ -2947,13 +3333,28 @@ func _test_ui_1990_game_menu(pack: ResourcePack1990Script) -> void:
 		not prompt.contains("(Y/N)"),
 		"1990 New prompt does not reuse the 1986 (Y/N) suffix"
 	)
-	# No: o fluxo volta ao título (regra do próximo caso 1990).
+	# No: o fluxo volta ao título e o attract reinicia no splash (probe30j).
 	_press_screen(screen, KEY_N)
 	_check(
-		screen.get_state() == GameScreen1990Script.State.TITLE
+		screen.get_state() == GameScreen1990Script.State.SPLASH
 			and flow.state == FlowScript.State.TITLE
-			and screen.get_last_action() == &"next_case_no",
-		"1990 New -> N returns to the title"
+			and screen.get_last_action() == &"splash",
+		"1990 New -> N restarts the attract on the splash"
+	)
+	screen.free()
+
+	# Esc nao cancela: abre o menu Game sobre a pergunta (probe30k).
+	screen = _make_1990_city_screen(pack)
+	flow = screen.get_flow()
+	screen.handle_key(_alt_key(KEY_G))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		flow.screen == FlowScript.Screen.NEXT_CASE
+			and screen.get_menu_open() == "game",
+		"1990 New -> Esc opens the Game menu instead of cancelling"
 	)
 	screen.free()
 

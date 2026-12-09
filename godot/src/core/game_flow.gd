@@ -194,7 +194,7 @@ func start(case_seed: int, cities: Array, p_rng_mode: String = RngFactoryScript.
 	_outcome_applied = false
 	if _is_case_1990():
 		_rng = Lcg32Script.new(seed)
-		_adjacency = TravelGraphScript.build_1990(_rng, cities.size())
+		_adjacency = TravelGraphScript.build_1990(_rng, cities.size(), cities)
 	else:
 		_rng = RngFactoryScript.create(rng_mode, seed)
 		# 0x10a7c: grafo da sessao construido antes do sign-on.
@@ -879,9 +879,14 @@ func warrant_compute() -> Dictionary:
 	var matches: Array = result.get("names", []) as Array
 	var kind: int = int(result.get("result", 0))
 	warrant_message = ""
+	# O 1990 imprime `Wait...\r\r` antes de **todos** os resultados
+	# (`FUN_0000_e89f(0x1793)` em `0x0E066`, incondicional). O 1986 mantém o
+	# texto por ramo.
+	if outcome_is_1990():
+		warrant_message = _string("warrant_wait") + "\r"
 	match kind:
 		1:
-			warrant_message = _string("warrant_eliminated")
+			warrant_message += _string("warrant_eliminated")
 		2:
 			# O 1990 imprime o mandado como uma única frase com o nome duas
 			# vezes (`Suspect:\\r%s\\r\\rYou now have... %s.`); o programa 1990
@@ -889,15 +894,16 @@ func warrant_compute() -> Dictionary:
 			# compondo "issued" + nome, sem mudança.
 			var one_template: String = _string("warrant_one_template")
 			if one_template.is_empty():
-				warrant_message = (
+				warrant_message += (
 					_string("warrant_issued") + "\r" + str(matches[0]) + "\r"
 				)
 			else:
-				warrant_message = one_template.replace("%s", str(matches[0]))
+				warrant_message += one_template.replace("%s", str(matches[0]))
 		3:
 			# F27 (§9.7): ramo de vários suspeitos do original: "Wait...", o
 			# cabeçalho "Suspects:" e um nome por linha. Sem "No warrant".
-			warrant_message = _string("warrant_wait") + "\r"
+			if not outcome_is_1990():
+				warrant_message = _string("warrant_wait") + "\r"
 			warrant_message += _string("warrant_suspects")
 			for name_value: Variant in matches:
 				warrant_message += "\r" + str(name_value)
@@ -1397,7 +1403,7 @@ func _begin_case() -> void:
 	if _adjacency.is_empty():
 		# Fallback apenas para documentos antigos sem grafo salvo.
 		if _is_case_1990():
-			_adjacency = TravelGraphScript.build_1990(_rng, _cities.size())
+			_adjacency = TravelGraphScript.build_1990(_rng, _cities.size(), _cities)
 		else:
 			_adjacency = TravelGraphScript.build(_rng, _cities.size())
 	var actual_suspect: int = 0 if _detective_solved >= CARMEN_SOLVED_THRESHOLD else suspect_index
@@ -1565,7 +1571,6 @@ static func build_outcome_1990_blocks(
 				false
 			)
 		EngineScript.Outcome.NO_WARRANT:
-			_append_outcome_1990(blocks, _outcome_string(strings, "chase_headline"), 0.0, false)
 			_append_outcome_1990(blocks, _outcome_string(strings, "no_warrant_interpol"), 2.0, true)
 			_append_outcome_1990(
 				blocks, _fill_outcome_1990(_outcome_string(strings, "caught_up"), [suspect]), 2.0, true
@@ -1573,7 +1578,6 @@ static func build_outcome_1990_blocks(
 			_append_outcome_1990(blocks, _outcome_string(strings, "no_warrant_text"), 2.0, true)
 			_append_outcome_1990(blocks, _outcome_string(strings, "gang_escaped"), 2.0, true)
 		EngineScript.Outcome.WRONG_SUSPECT:
-			_append_outcome_1990(blocks, _outcome_string(strings, "chase_headline"), 0.0, false)
 			_append_outcome_1990(blocks, _outcome_string(strings, "wrong_interpol"), 2.0, true)
 			_append_outcome_1990(
 				blocks, _fill_outcome_1990(_outcome_string(strings, "trailed"), [suspect]), 2.0, true
@@ -1587,7 +1591,6 @@ static func build_outcome_1990_blocks(
 			_append_outcome_1990(blocks, _outcome_string(strings, "false_arrest"), 2.0, true)
 			_append_outcome_1990(blocks, _outcome_string(strings, "better_luck"), 2.0, true)
 		EngineScript.Outcome.SUCCESS:
-			_append_outcome_1990(blocks, _outcome_string(strings, "chase_headline"), 0.0, false)
 			_append_outcome_1990(
 				blocks,
 				_fill_outcome_1990(_outcome_string(strings, "success_police"), [city, suspect]),
@@ -1623,7 +1626,6 @@ static func build_outcome_1990_blocks(
 				true
 			)
 		EngineScript.Outcome.CARMEN:
-			_append_outcome_1990(blocks, _outcome_string(strings, "chase_headline"), 0.0, false)
 			_append_outcome_1990(blocks, _outcome_string(strings, "carmen_fantastic"), 2.0, true)
 			_append_outcome_1990(blocks, _outcome_string(strings, "carmen_caught"), 2.0, true)
 			_append_outcome_1990(blocks, _outcome_string(strings, "carmen_hof"), 2.0, true)

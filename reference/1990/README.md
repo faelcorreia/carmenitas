@@ -172,7 +172,7 @@ os 135 ids abaixo como PNGs em `resources/<id>.png.bin`, indexados em
 | 1200 | 1201–1212 | 12 ícones de local 54×32 |
 | 1300 | 1301–1310 | 10 retratos de vilão 64×76 |
 | 1400 | 1401–1417 | corpos/poses do suspeito (48×32, 46×42, 46×41) |
-| 1500 | 1501–1509 | armas da animação de perseguição: machado 1501–1504, pistolas 1505–1508, faca 1509 (44×47, 54×29, 60×16; 1508 é cru 6×1 1 bpp); uso provado em `FUN_1000_2edd` (`0x12edd.c:159-185`), geometria/tempo `[unk]` |
+| 1500 | 1501–1509 | armas da animação de perseguição: machado 1501–1504, pistolas 1505–1508, faca 1509 (44×47, 54×29, 60×16; 1508 é cru 6×1 1 bpp); uso provado em `FUN_1000_2edd` (`0x12edd.c:159-185`); scripts `0x17dd` decodificados (sequências/durações a 60 Hz) |
 | 1600 | 1601–1632 | 1601–1606 cenas de prisão, 1607–1611 trio de policiais, 1612–1619 ladrão, 1620–1629 policial, 1630 jaula e 1631/1632 preso (48×49 … 124×121, 45×67); 1601–1606/1607–1611/1612–1619/1620–1629 provados em `FUN_1000_17c8` (chamadas `0x1201a`/`0x11f84`/`0x11f12`/`0x1208d`); 1630 provado por captura; 1631/1632 `[unk]` |
 | 2000 | 2001–2005 | logo 245×142 e cintilações 15×20 (2003/2005 provados em `probe15` em (122,60) e (185,60); 2002/2004 inferidos) |
 | 2100 | 2101 | título 320×188 |
@@ -338,22 +338,24 @@ são os mesmos de `_attribute_clue` no motor 1986; só o RNG concreto difere.
 - `0x11C14`: suspeito, `rng(8)+1` (1..9, sem Carmen), quando o campo da
   cidade em `0x3A7C` é `< 0x1D`.
 
-**Dumps do DOSBox (debugger interno).** Dois dumps foram obtidos com o
-debugger (`Alt+Pause`), via `MEMDUMPBIN DS:0000 ffff`, depois do init:
-`build/1990/ui/dbg/run1` e `run2` (ignorados). Em ambos `0x36AA = 30` e a
-lista `0x36AC` tem 30 nós na **ordem alfabética do pack** (Athens..Tokyo,
-índices 0..29). A simulação do LCG32 com o algoritmo de `0xFBF6` reproduz a
-adjacência exata e o estado final:
+**Dumps do DOSBox (debugger interno).** Três dumps foram obtidos com o
+debugger (`Alt+Pause`), via `MEMDUMPBIN DS:0000 ffff`: `build/1990/ui/dbg/run1`,
+`run2` e `run3` (ignorados). Em todos `0x36AA = 30` e a lista `0x36AC` tem 30
+nós na **ordem alfabética do pack** (Athens..Tokyo, índices 0..29). A simulação
+do LCG32 com o algoritmo de `0xFBF6` reproduz a adjacência exata e o estado
+final:
 
 | Dump | Estado inicial (`0x36A6/0x36A8`) | Draws | Estado final (`0x3494/0x3496`) |
 |---|---|---|---|
 | run1 | `0x0EDAC6` | 67 | `0x565BB9B3` |
 | run2 | `0x0EE26E` | 70 | `0x47B0DEDC` |
+| run3 | `0x0EF028` | 71 | `0x8266C031` |
 
 No run2, depois do grafo o RNG vai para `0x1A78C436` com cidade 20 (Paris) e
 tesouro 2 (terceiro item), exatamente como o dump. Isso prova a lista, o
 grafo, o LCG32 e a ordem cidade -> tesouro. Os vetores estão em
-`godot/tests/run_tests.gd` (`GRAPH_1990_A/B`).
+`godot/tests/run_tests.gd` (`GRAPH_1990_A/B/C`); em nenhum dos três seeds o
+`F31E` rejeitou aresta (a simulação sem F31E casa com o dump).
 
 O port 1990 agora usa `lcg32_1990.gd`, `TravelGraphScript.build_1990` e a
 ordem 1990 em `GameFlow._draw_case`; a pista também já está ligada. O caminho
@@ -380,14 +382,109 @@ guarda o estado do RNG em `0x36A6/0x36A8`, zera o grau e, para nível 1..4,
 tenta dar até quatro vizinhos a cada nó com `rng(0x36AA)` (0..30). O nó
 escolhido anda `draw` passos a partir da própria cidade e a aresta é aceita
 se o candidato tem grau livre e não está a até 4 saltos. A simulação sem o
-`FUN_0000_F31E` reproduziu **as duas adjacências e os dois estados finais**
-dos dumps; `F31E` (posicionamento de linhas no mapa 300x107) não rejeitou
-nenhuma aresta nesses seeds. `F31E` valida o layout dos rótulos e **pode**
-devolver 0; nesse caso `FBF6` desfaz a aresta (`0x0fbf6.c:52-58`). A rejeição
-não consome RNG, mas muda o grau e pode mudar quantos draws os níveis
-seguintes fazem; só os dois seeds amostrados provam que não rejeitou.
-`TravelGraphScript.build_1990` implementa esse algoritmo; se um dia um seed
-divergir, o primeiro suspeito é `F31E`.
+`FUN_0000_F31E` reproduziu **três** adjacências e os três estados finais dos
+dumps: run1 (`0x0EDAC6 -> 0x565BB9B3`), run2 (`0x0EE26E -> 0x47B0DEDC`) e
+run3 (`0x0EF028 -> 0x8266C031`). O run3 foi extraído do dump
+`build/1990/ui/dbg/run3` (mesmo `MEMDUMPBIN 1b11:0000 ffff`) e entrou em
+`godot/tests/run_tests.gd` como `GRAPH_1990_C`: a adjacência observada casa
+exatamente com a simulação sem F31E, então **F31E não rejeitou nenhuma aresta
+nesses três seeds**. `F31E` valida o layout dos rótulos no mapa 300x107 e
+**pode** devolver 0; nesse caso `FBF6` desfaz a aresta (`0x0fbf6.c:52-58`).
+A rejeição não consome RNG, mas muda o grau e pode mudar quantos draws os
+níveis seguintes fazem. **F31E foi decodificada e implementada** (item 32):
+as primitivas `12B2/1389/1679/175B` vivem no overlay `00E4`, recuperado do
+dump de memória; o layout reproduz byte a byte os 15 retângulos dos três
+dumps. O filtro está em `MapLabelLayout1990` (`godot/src/core/
+map_label_layout_1990.gd`) e é ligado quando as cidades trazem `map.x/map.y`.
+Em 20.003 seeds de `INT 1A` (0..0x1800B0), 43 (0,215%) têm ao menos uma
+rejeição, sempre com grau 4 em aglomerados densos; todos mudam o grafo ou o
+RNG. Os três dumps de referência continuam sem rejeição. Continua `[unk]` só
+o loader que preenche o overlay `00E4` e o writer do `y1=310` do viewport; a
+regra de layout é determinística e está fechada.
+
+### 5.13 F31E: layout dos rótulos no mapa
+
+`FUN_0000_F31E` (`0xF31E`) é o filtro de aceitação de aresta do grafo 1990.
+Depois de tentar uma aresta, `FBF6` chama F31E para a cidade e para o vizinho;
+se qualquer um devolver 0, a aresta é desfeita (`0x0fbf6.c:44-59`). A regra
+foi decodificada a partir do overlay de código `00E4` (recuperado por dump de
+memória; as primitivas `12B2/1389/1679/175B` não estão na imagem estática) e
+implementada em `godot/src/core/map_label_layout_1990.gd`.
+
+- **Viewport**: `(73,10)-(180,310)` (o valor runtime `y1=310`; a imagem
+  estática guarda 54). O `writer` exato do 310 é `[unk]`.
+- **Slot da cidade**: `(map.y+71, map.x+8)` 4×4. O mapa é desenhado
+  rotacionado; `+2` do nó é `map.y` e `+4` é `map.x`.
+- **Rótulo**: vertical, `CROSS=7` de largura por `largura_small(nome)+1` de
+  altura. A largura é a soma dos `step` da fonte `small` (`fonts.json`); a
+  tabela 32..126 está embutida no port para não depender do pack.
+- **Direções** (`DS:0x18D8/0x18DA`, 8 pares): `(0,1)`, `(0,-1)`, `(-1,1)`,
+  `(-1,-1)`, `(1,1)`, `(1,-1)`, `(-1,0)`, `(1,0)`.
+- **Colisão**: `1679` é interseção estrita (encostar na borda não conta);
+  `12B2(-2,-2)` expande o slot em 2 px para o teste; `51B6` (memcmp) exige o
+  rótulo inteiro dentro do viewport; `51DE` grava o retângulo aceito.
+- **Algoritmo**: para cada rótulo `i` (0 = cidade, 1..grau = vizinhos), tenta
+  as 8 direções a partir de `retry`, testa viewport, slots de todas as cidades
+  e rótulos já colocados; se algum não couber, repete o layout inteiro com
+  `retry+1` até 8; devolve 0 se falhar. A direção inicial de cada tentativa é
+  `retry` (não 0).
+
+**Validação.** O modelo reproduz **byte a byte** os 15 retângulos dos três
+dumps (`run1/run2/run3`) e as três adjacências/estados finais
+(`GRAPH_1990_A/B/C`). Nos três seeds F31E não rejeitou. Em 20.003 seeds de
+`INT 1A` (0..0x1800B0), 43 (0,215%) têm ao menos uma rejeição, sempre com
+grau 4 em aglomerados densos; em todos o grafo ou o RNG muda em relação à
+simulação sem filtro. O port liga o filtro quando as cidades trazem
+`map.x/map.y`; sem o mapa (chamadas sintéticas), ele fica desligado.
+
+`[unk]`: o loader que preenche o overlay `00E4` e o writer do `y1=310` do
+viewport; a regra de layout em si está fechada.
+
+### 5.14 Scripts de animação (`0x17dd`) e o tick de 60 Hz
+
+Os scripts da perseguição/armas vivem no segmento `0x17dd` (arquivo plano
+`0x17DD0`), não no DGROUP. A VM é `FUN_0000_d0d8` (`0xd0d8`); `FUN_0000_d474`
+copia 8 bytes de header, guarda o cursor em `script+8` e pré-carrega os
+quadros `first..last` do bloco (1500/1400/1600). A **cópia de runtime**
+(`0x197f:0000`) difere da imagem estática em 3 bytes (`0x60`, `0x68`,
+`0x1fc` do segmento); a de runtime é a correta e é a usada nas tabelas.
+
+**Tick.** `FUN_0000_6293(0x3c)` reprograma o PIT para **60 Hz** (divisor
+19886; `int 8` em `0x636f`). `DAT_2c9c = 0x14` = **20 ticks = 0,3333 s** por
+passo do laço direto da arma; o `wait` dos scripts usa o contador de 32 bits
+`DS:0x2c98/0x2c9a`, também a 60 Hz.
+
+**Formato (bytecode, cursor `script+8`):**
+
+| opcode | bytes | efeito |
+| --- | --- | --- |
+| `00` | 1 | fim |
+| `01 count:u16 period:u16` | 5 | `count` chamadas de `d7fa`, uma a cada `period` ticks |
+| `10..1f arg:u16` | 3 | callback/som `idx` com `arg` (0 = mostra recurso/som) |
+| `20..2f count:u16 rel:i16` | 5 | loop: corpo `count+1` vezes |
+| `30..3f mask:u16 val:u16` | 5 | flags |
+| `40..4f dx:i16 dy:i16` | 5 | soma posição |
+| `50..5f x:i16 y:i16` | 5 | define posição |
+| `60..6f first:u16 last:u16` | 5 | intervalo de quadros |
+| `70..7f ax ay vx vy` | 9 | velocidade (32 bits; alta = px) |
+| `80..8f ...` | 9 | aceleração |
+| `90..9f mode` | 2 | desenha agora |
+
+**Durações (60 Hz):** armas `0x0000` 1501–1504 = 68 ticks (1,133 s),
+`0x0036` 1505–1508 = 86 ticks (1,433 s), `0x0094` 1509 = 29 ticks; fuga
+`0x01d7` 1401–1404 = 280 ticks (4,667 s), `0x0228` 1405–1409 = 429 ticks
+(7,150 s), `0x0258` 1410–1417 = 315 ticks (5,250 s); perseguição `0x00bb`
+1601–1606 = 580, `0x00f6` 1607–1611 = 272, `0x015e` 1612–1619 = 256 e
+`0x01a1` 1620–1629 = 480 ticks. As sequências `[id, ticks]` e os sons estão
+tabelados no `build/1990/report-33.md` (ignorado) e no port em
+`WEAPON_SCRIPT_SEQUENCES`/`escape_script_sequence`.
+
+**Port.** O laço direto usa 6/7 passos de 20 ticks (2,0/2,33 s; som 206 por
+passo); depois vêm 30 ticks de pausa, o script (arma ou fuga) e mais 30 ticks
+no ramo do suspeito. A primeira visita à cidade anterior soma 180 ticks. A
+posição/hotspot do sprite e os opcodes `0x80`/`0x90` seguem `[unk]`; o port
+usa as bordas do painel e o centro vertical de 133 para as armas e a base
+`163` para o corpo.
 
 **Horas de viagem (provadas e implementadas).** `FUN_0000_ecc2` (`0xecc2`)
 calcula `horas = min((|dx|+|dy|+1)/40 + 2, 7)`, com divisão inteira, a partir
@@ -425,6 +522,33 @@ Montreal (114) no grupo 5-7, e a falha cai no slot do meio: o resultado real é
 **1 pista**, não 2. Não há par real de 2 pistas neste pack; a UI e o fluxo
 foram ajustados para 1..3 e testados com uma lista sintética de 2.
 
+**Resultado da investigação e esconderijo (corrigidos).** `FUN_1000_2edd`
+(`0x12EDD`) é o handler do resultado, depois da entrada/áudio. A ordem provada
+é:
+1. se a cidade atual é a do suspeito e `0x265A` ainda é 0, sorteia o
+   esconderijo com `rng(2)+1` e **repete enquanto cair no local confirmado**
+   (`local_12`; `0x1312F..0x13141`); o original não tem contador;
+2. se `0x265A` já existe e `local_12 == 0x265A`, chama a prisão (`0x17C8`);
+3. avança o relógio (sem RNG) e, na cidade do suspeito, consome
+   `rng(2)` para a arte/pose da transição (`0x131A6`, a linha 159 do
+   decompilado) e `rng(2)` para o som (`0x131FB`, linha 190). A mesma
+   variante escolhe a arma e a pose de fuga (`FUN_1000_3EB1`), então é **um**
+   draw de arte, não dois;
+4. na cidade anterior (`0x3982 == 0x39A0`, com `0x399E` não nula e diferente
+   da atual), consome `rng(3)` para o som (`0x13281`) e `rng(2)` para a arte
+   (`0x132A5`).
+
+O port antes sorteava o esconderijo na entrada de `investigate`, antes dos
+draws de áudio, sem repetir e sem consumir arte/som. `CaseEngine.investigate`
+agora segue a ordem acima quando `case_style == "1990"`, expõe
+`investigation_weapon_variant`, `investigation_transition_sound` e
+`investigation_escape_pose` (a pose repete o valor da arma) e devolve
+`weapon_variant`/`transition_sound`/`escape_pose` no resultado. O caminho 1986
+continua prendendo antes do relógio/áudio, como antes. O retry do esconderijo
+usa o mesmo limite de segurança `CATEGORY_ATTEMPTS_1990` porque o original não
+tem contador e uma cidade com um único local travaria o laço; isso continua
+`[unk]`.
+
 **Relógio e movimento (provados).** `FUN_1000_3AC6` (`0x13AC6`) avança a hora
 `0x19EA` e o dia `0x19E8`, **sem RNG**; a pausa noturna é `hora < 8` ou
 `hora >= 23` (+9 h, `0x13B69/0x13B70`) e o timeout é `dia >= 6 && hora >= 17`
@@ -432,46 +556,82 @@ foram ajustados para 1..3 e testados com uma lista sintética de 2.
 movimento do suspeito em `0xEA0E` faz `rng(neighbors-1)` e **repete o draw**
 enquanto cai na cidade anterior (`0xEA28..0xEA4E`), diferente do 1986, que
 avança o anel sem novo draw. Na primeira investigação na cidade do suspeito
-(`0x1312F`), o original sorteia o esconderijo com `rng(2)+1` e guarda em
-`0x265A`; o port faz o mesmo em `investigate` com `hideout_location`. Em um
-caso com menos de 3 pistas, o local sorteado pode não estar na lista exibida;
-esse caso continua `[unk]`.
+(`0x1312F`), o original sorteia o esconderijo com `rng(2)+1`, **depois do
+resultado** e repetindo enquanto cair no local confirmado, e guarda em
+`0x265A`; o port faz o mesmo em `investigate` com `hideout_location` (ver o
+parágrafo do resultado da investigação). Em um caso com menos de 3 pistas, o
+local sorteado pode não estar na lista exibida; esse caso continua `[unk]`.
 
-**Mandado (parcial, `[unk]`).** `FUN_0000_E001` (`0xE001`) varre os 10
-suspeitos e, **em todo COMPUTE**, imprime "Wait..." (`0x1793`) e entra no laço
-de animação: cada iteração de um `do..while` consome `rng(4)` (`0xE09A`) e
-`rng(0xF)` (`0xE0AE`), nessa ordem. O corpo roda **ao menos uma vez**, então há
-um mínimo de **2 draws por COMPUTE** (inclusive quando nenhum suspeito casa).
-A condição de repetição é `FUN_0000_5C47`, o OR de `0x2c8a|0x2c88|0x2d12`
+**Mandado (medido; sem implementação).** `FUN_0000_E001` (`0xE001`) varre os
+10 suspeitos e, **em todo COMPUTE**, imprime "Wait..." (`0x1793`) e entra no
+laço de animação: cada iteração de um `do..while` consome `rng(4)` (`0xE09A`)
+e `rng(0xF)` (`0xE0AE`), nessa ordem. O corpo roda **ao menos uma vez**. A
+condição de repetição é `FUN_0000_5C47`, o OR de `0x2c8a|0x2c88|0x2d12`
 (flags do driver de som), **não uma tecla**: o laço roda enquanto o som 217
 (`0xd9`, sequência de tons só de `CARMEN.DAT`; ausente de `MIDISND` e
-`DIGISND`) ainda toca. O número de iterações depende do driver/hardware e do
-tempo de quadro, não do RNG. O port mantém o COMPUTE sem esses draws e o ponto
-fica `[unk]` até um dump de `DS:0x3494/0x3496` depois de um COMPUTE provar
-quantas iterações o caminho determinístico faz.
+`DIGISND`) ainda toca.
+
+O experimento do item 27 usou o debugger com `F5` (não existe comando `RUN`
+no 0.74-3) e breakpoints em `0F73:02F1` (entrada de E001) e `0F73:03BC`
+(saída do `do..while`), com o segmento calculado de `DS - 0x196F + 0xDD1`.
+Três execuções deram **250 draws = 125 iterações** cada:
+
+| Run | Config | Estado A (entrada) | Estado C (saída) | Draws |
+|---|---|---|---|---|
+| probe27g | cycles 3000, PC speaker padrão | `0xFE17373F` | `0x851A4749` | 250 |
+| probe27j | cycles 3000, `pcspeaker=false`, `sbtype=none` | `0x46634A0D` | `0x4B4DDBC7` | 250 |
+| probe27k | cycles 10000, idem | `0x20375D05` | `0x40C2DB7F` | 250 |
+
+Em todas, `C` está a exatamente 250 passos do LCG32 a partir de `A`
+(`A -> LCG -> ... -> C`), então a ordem `rng(4)`/`rng(0xF)` por iteração está
+confirmada; o que **não** é 2 é o número de iterações. O laço só para quando o
+driver zera as flags, e esse tempo é a duração da cue 217 no relógio de
+quadro. Desligar o speaker no DOSBox não encurtou o laço: a flag é de
+software/PIT, não do alto-falante físico. O número de quadros continua
+dependendo do driver/hardware/relógio de vídeo; 125 é o valor medido no
+DOSBox, não uma constante provada da máquina original.
+
+**Decisão.** O port **consome 250 draws por COMPUTE** 1990 (125 iterações de
+`rng(4)`+`rng(0xF)`), o valor medido em três runs do debugger e fixado em
+`WARRANT_WAIT_FRAMES_1990`; a regra é 2 draws por quadro da cue 217. O número
+de quadros é a duração da cue no relógio de quadro do DOSBox (125); se a cue
+ou o relógio mudar em outra configuração, o valor precisa ser revisto, mas
+250 é a referência do projeto para o caminho `nosound`/PC speaker.
 
 **Como os dumps foram obtidos (debugger do DOSBox).** O `dosbox` do pacote
 não traz a tabela de comandos do debugger; foi compilado um 0.74-3 com
 `./configure --enable-debug` (a única correção foi trocar `win->_begy` por
 `getbegy(win)` em `src/debug/debug_gui.cpp`). O debugger desenha em curses no
 **terminal/PTY** do processo, não na janela SDL. O probe sobe o DOSBox no
-Xvfb `:96`, espera o caso, envia `Alt+Pause`, e digita no PTY:
+Xvfb, espera o caso, envia `Alt+Pause`, e digita no PTY:
 
 ```
 MEMDUMPBIN 1b11:0000 ffff
-RUN
 ```
 
-`MEMDUMPBIN` grava `MEMDUMP.BIN` no diretório de trabalho do processo. O
-segmento de dados no dump é `DS=0x1B11` (carga `0x1A2` + `0x196F`); a lista
-`0x36AC`, o RNG `0x3494` e o grafo ficam nesse dump. Os arquivos ficam em
-`build/1990/ui/dbg/run1` e `run2` (ignorados). O `MEMDUMP.BIN` do run1/run2
-tem 65535 bytes (`ffff`); para 64 KiB exatos, usar `10000`.
+**Não existe comando `RUN` no 0.74-3** (o `RUN` antigo dos probes na verdade
+não fazia nada; o debugger retomava sozinho quando um IRQ mudava `CS:EIP`).
+Para retomar de fato use `F5`; o `curses` com `keypad()` aceita a sequência
+xterm `\x1b[15~`. Para medir o COMPUTE do item 27, o probe usa `F5` e
+breakpoints em `0F73:02F1`/`0F73:03BC` (entrada/saída de E001), com o segmento
+calculado de `DS - 0x196F + 0xDD1` porque o segmento de carga variou entre
+`0x1A1` e `0x1A2` nos runs (DS `0x1B11`/`0x1B10`).
+
+`MEMDUMPBIN` grava `MEMDUMP.BIN` no diretório de trabalho do processo. Com o
+segmento de carga `0x1A2`, o segmento de dados no dump é `DS=0x1B11` (carga
+`0x1A2` + `0x196F`); a lista `0x36AC`, o RNG `0x3494` e o grafo ficam nesse
+dump. Os arquivos ficam em `build/1990/ui/dbg/run1`, `run2` e `run3`
+(ignorados). O `MEMDUMP.BIN` dos runs tem 65535 bytes (`ffff`); para 64 KiB
+exatos, usar `10000`.
 
 **Decisão.** O caminho 1990 usa o **LCG32**, a **lista alfabética**, o
 **grafo de `0xFBF6`**, a ordem **cidade -> tesouro -> suspeito**, a **ordem
 da pista** (categoria/fonte/atributo/papel, com retry), o movimento com
-redraw e a pausa noturna `<8`/`>=23`; o 1986 permanece no LCG16 e na ordem
-antiga. `[unk]` restante: a trava de 256 do retry (o original não tem
-contador), o efeito exato de `0xF31E` em seeds não amostrados e os draws do
-mandado, que dependem do tempo da animação "Wait..." (`0xE001`).
+redraw, a pausa noturna `<8`/`>=23` e a **ordem do resultado da investigação**
+(esconderijo depois do resultado e repetindo o local; arte/som da transição).
+O 1986 permanece no LCG16 e na ordem antiga. `[unk]` restante: a trava de 256
+do retry (o original não tem contador), a trava do retry do esconderijo e o
+efeito exato de `F31E` em seeds não amostrados (não rejeitou em três dumps; a
+tabela `DS:0x1858` e as primitivas de colisão continuam sem reprodução). Os
+draws do mandado são consumidos (250 = 125 quadros) e o valor está fixado em
+`WARRANT_WAIT_FRAMES_1990`.
