@@ -23,9 +23,9 @@ binário publicado é único por plataforma e lê uma pasta `data/` ao lado de s
 mesmo. Sem essa pasta, o jogo não tem os dados da versão e mostra apenas a tela
 inicial de apoio.
 
-O modo 1986 é a referência de fidelidade. O 1990 caminha para um modo próprio e
-completo. O 1992 ainda não é um modo de jogo. A ordem de trabalho é sempre
-1986, depois 1990, depois 1992.
+O modo 1986 é a referência de fidelidade. O 1990 é um modo próprio, completo e
+aprovado. O 1992 ainda não é um modo de jogo. A ordem de trabalho foi 1986,
+depois 1990, e agora o 1992.
 
 ## Propósito educativo e preservação
 
@@ -45,12 +45,12 @@ técnicos ficam em `reference/` e `docs/rea-workflow.md`.
 | Área | Estado |
 |---|---|
 | Motor | Godot 4.7.2, GDScript tipado, núcleo determinístico sem dependência de tempo real. |
-| Versão 1986 (clássico) | Jogável de ponta a ponta: título, sign-on, caso, viagem, investigação, mandado, prisão e desfecho. É a referência de fidelidade e não pode regredir. |
-| Versão 1990 (enhanced) | Shell com splash, intro (quadros 1600 do ladrão/trio e cartaz ACME 2200–2500), sign-on, cidade com os ícones 1004–1008 nos quatro botões, viagem, mandado, dossiês, menus Game (About/New/Save/Quit), Options (Sound/Joystick), retomada de save no sign-on (pergunta no papel, Yes restaura e apaga o save, No apaga e segue o caso novo; captura `probe43`, G8), desfecho com textos do EXE 1990 e geometria do timeout (papel/jaula 1630); sucesso/promoção/Carmen vêm da decompilação. A interação fina do G7 foi provada no DOSBox (foco inicial, setas de menu/popup, Left/Right do CRIME e roster com Ctrl-D). Os dados de caso 1990 usam o LCG de 32 bits, a lista alfabética de cidades, o grafo de viagem de `FBF6` e a ordem cidade→tesouro→suspeito, validados por dumps do debugger do DOSBox, e a ordem completa da pista (categoria com retry, fonte, atributo e papel) está ligada; o balão de fala longo (fórmula `146 - (6 + 10n)`) e o corpo fixo 1407 do grupo 1400 estão provados (G15); a trava do retry ainda é `[unk]`; os draws do mandado seguem a medição de 250 por COMPUTE (125 quadros da cue 217) e o filtro de layout `F31E` está implementado em `MapLabelLayout1990`, e o 1986 continua no LCG16. O item 19 fechou o G10 para os ícones dos botões, o grupo 1600 e as fachadas ACME; as armas 1500 e a arte 1601–1629 têm uso provado na perseguição/desfecho; a transição de investigação e os quadros 1631/1632 do ramo de prisão estão implementados, a manchete é desenhada no painel direito e 2002–2005 são cintilações do splash (2002–2005 provados em `probe30`). É jogável de ponta a ponta; a viagem usa a fórmula 1990 provada (`min((|dx|+|dy|+1)/40+2, 7)`, `FUN_0000_ecc2`), e os scripts da perseguição foram decodificados (60 Hz), restando `[unk]` o header/hotspot e os opcodes `0x80`/`0x90`, documentados em `reference/1990/`; a validação final passou em 1474 testes Godot e 110 Python, com `compare_f10c` PASS, e a aprovação fica para depois de fechar essas lacunas. |
-| Versão 1992 (deluxe) | Ainda não é um modo de jogo; aparece no menu como indisponível. A pesquisa inicial mapeou os containers, os 45 países, os 20 vilões, o LCG32 e o grafo de 45 nós; a Fatia 0 gera um pack de modelo (JSON, ignorado) com 45 locais, a lista alfabética, 20 vilões e metadados de desfechos/capangas/perigos/áudio, sem asset binário e sem ligar o menu. O plano de fatias está em `reference/1992/` e o inventário em `docs/1992-inventario.md`. |
+| Versão 1986 (clássico) | Jogável de ponta a ponta: título, sign-on, caso, viagem, investigação, mandado, prisão e desfecho. Usa a lógica do binário original, com LCG16, relógio do caso, grafo de viagens, pistas, mandado e ranks, e a arte CGA 320x200 na geometria original. É a referência de fidelidade e não pode regredir. |
+| Versão 1990 (enhanced) | Modo completo e aprovado pela pessoa em 09/12/2026: splash, intro, sign-on, cidade, dossiês, menus Game e Options, save no sign-on, viagem, investigação, mandado, perseguição e desfecho próprios. Usa o LCG32, a lista alfabética, o grafo de `FBF6`, a ordem cidade→tesouro→suspeito, a fórmula de horas `min((\|dx\|+\|dy\|+1)/40+2, 7)` e as regras de pista e de desfecho provadas na decompilação e no DOSBox. Restam `[unk]` finos (header/hotspot da perseguição, opcodes `0x80`/`0x90`, trava do retry e detalhes de `F31E`), documentados em `reference/1990/`; a validação da aprovação passou em 1474 testes Godot e 122 Python, com `compare_f10c` PASS. |
+| Versão 1992 (deluxe) | Ainda não é um modo de jogo; aparece no menu como indisponível. A pesquisa inicial mapeou os containers, os 45 países, os 20 vilões, o LCG32 e o grafo de 45 nós; a Fatia 0 gera um pack de modelo (JSON, ignorado) com 45 locais, a lista alfabética, 20 vilões e metadados de desfechos/capangas/perigos/áudio, sem asset binário e sem ligar o menu. A Fatia 1 começou o núcleo headless com o LCG32, o seletor sem repetição e os draws de startup, país, data, tesouro e suspeito; grafo, pistas e mandado dependem do layout de `OFNI`, ainda `[unk]`. O plano de fatias está em `reference/1992/` e o inventário em `docs/1992-inventario.md`. |
 | Menu inicial | Implementado: menu DOS 320x200 em preto e vermelho, com as três versões. As hotkeys aparecem no rodapé e o 1992 fica indisponível. |
 | Dados externos | Os packs ficam em `data/1986/` e `data/1990/` ao lado do executável. O modo de desenvolvimento usa `godot/assets/generated*` como fallback. |
-| Testes Godot | 1435 passed, 0 failed no runner headless. A contagem muda conforme o projeto evolui. |
+| Testes Godot | 1583 passed, 0 failed no runner headless. A contagem muda conforme o projeto evolui. |
 | Testes Python | 122 OK nos testes das ferramentas. A contagem muda conforme o projeto evolui. |
 | Release | CI pronto em `.github/workflows/release.yml` para Linux e Windows em binário único; a primeira release depende de uma tag `v*`. |
 | Hot swap | Pesquisa concluída em [docs/hot-swap.md](docs/hot-swap.md): o hot swap fiel entre as três versões é inviável. O menu inicial é a escolha. |
@@ -73,15 +73,18 @@ original.
 
 ### 1990, enhanced
 
-Tem telas, fontes, paletas e dados próprios. O shell já cobre sign-on, cidade,
-viagem, mandado e parte do desfecho, mas ainda faltam capturas e ajustes de
-fidelidade para ser um modo completo. Os arquivos de áudio e imagem são
-convertidos da cópia do usuário com as ferramentas do repositório.
+Tem telas, fontes, paletas e dados próprios. É um modo completo e aprovado,
+com as lacunas finas de fidelidade documentadas em `reference/1990/`. Os
+arquivos de áudio e imagem são convertidos da cópia do usuário com as
+ferramentas do repositório.
 
 ### 1992, deluxe
 
-Os formatos e o áudio já foram analisados, mas o jogo ainda não é um modo
-jogável. No menu inicial, a opção 1992 fica indisponível até existir um modo
+Os formatos e o áudio já foram analisados, e o pack de modelo da Fatia 0
+(capitais, países, vilões e metadados) está pronto. A Fatia 1 começou o núcleo
+headless com o LCG32, o seletor sem repetição e os draws de startup, país,
+data, tesouro e suspeito; grafo, pistas e mandado ainda dependem do layout de
+`OFNI`. No menu inicial, a opção 1992 fica indisponível até existir um modo
 completo e fiel.
 
 ## Como jogar a release

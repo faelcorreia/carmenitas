@@ -216,7 +216,7 @@ do documento. Se o estado vier do 1986, o 1990 desenha descrição e pistas de
 1986. Para ser fiel ao 1990, seria preciso regenerar a descrição e as pistas
 com as tabelas 1990 — o que consome RNG, pode escolher outra categoria e pode
 não ter o local disponível nas 5 cidades que mudaram. Não há uma resposta
-“certa” enquanto o 1990 não estiver fechado.
+“certa” enquanto as lacunas finas do 1990 não fecharem.
 
 ### O que se perde
 
@@ -310,9 +310,8 @@ não o RNG, a viagem, as tabelas de pista e boa parte do conteúdo. O critério
 do produto — “se o conteúdo ou a estrutura forem diferentes a ponto de quebrar
 a fidelidade, fica o menu inicial” — é atingido: 40/90 itens, 0/30 descrições,
 5/30 listas de categoria e um RNG diferente são incompatibilidade suficiente.
-O 1990 já é jogável de ponta a ponta, mas ainda não está 100% fiel: a
-aprovação do usuário fica para depois de fechar as lacunas de perseguição e
-artes.
+O 1990 foi aprovado pela pessoa em 09/12/2026, com as lacunas finas de
+perseguição e artes documentadas em `reference/1990/`.
 
 **(b) só como modo comparativo lossy.** É tecnicamente possível abrir o mesmo
 caso nas duas cascas, no hub da cidade, carregando os fatos por índice e
@@ -330,30 +329,28 @@ fidelidade.
    Carregar só o pack da versão escolhida.
 2. **Manter saves por variante** (`carmen-1986-*`, `carmen-1990-*`) e o F10
    para voltar ao menu. Não misturar perfil/caso entre variantes.
-3. **Fechar o 1990 a 100% antes do 1992.** Ordem decidida pelo usuário: a
-   viagem, já provada e implementada, seguida da geometria/tempo exata dos
-   scripts da perseguição, antes de abrir o 1992. O 1990 só é aprovado depois
-   disso.
-4. **Não implementar hot swap nem `GameState` única** enquanto o 1990 não
-   estiver 100% e o 1992 não existir como modo. A camada comum agora
-   solidificaria perdas conhecidas como se fossem arquitetura.
+3. **Seguir para o 1992.** O 1990 foi aprovado pela pessoa em 09/12/2026,
+   com as lacunas finas de perseguição e artes documentadas. A ordem agora é
+   abrir o 1992 como modo individual; a Fatia 1 (núcleo headless) está em
+   andamento.
+4. **Não implementar hot swap nem `GameState` única** enquanto o 1992 não
+   existir como modo. A camada comum agora solidificaria perdas conhecidas
+   como se fossem arquitetura.
 
 ### Depois
 
-1. Fechar o 1990 como modo individual 100% fiel e validar contra o DOSBox.
-2. Só então abrir o **1992** como modo individual, com lógica de caso, RNG,
-   dados e UI provados.
-3. Se a pessoa quiser, prototipar o **modo comparativo 1986↔1990** atrás de
+1. Fechar o 1992 como modo individual fiel e validar contra o DOSBox.
+2. Se a pessoa quiser, prototipar o **modo comparativo 1986↔1990** atrás de
    flag: `CaseFacts` + `VersionRuntime`, troca só no hub, texto de origem
    marcado como extensão, RNG do destino reiniciado por regra documentada.
-4. O hot swap fiel entre as três versões só é reconsiderado depois de os três
+3. O hot swap fiel entre as três versões só é reconsiderado depois de os três
    modos existirem e serem aprovados.
 
 ### Condições para reabrir o hot swap
 
-- O 1990 estiver 100% fiel e aprovado como modo individual, com RNG de 32
-  bits, fórmula de viagem, tabela de atributos, pistas, artes e conteúdo
-  próprios provados.
+- O 1990 estiver aprovado como modo individual (feito em 09/12/2026), com as
+  lacunas finas documentadas, e o RNG de 32 bits, a fórmula de viagem, a
+  tabela de atributos, as pistas, as artes e o conteúdo próprios provados.
 - Existir um `CaseState` separado de `VersionRuntime`, com teste de ida e volta
   e uma regra explícita para item/descrição/pista sem correspondência.
 - A troca for restrita a pontos estáveis (hub da cidade, sem modal, animação
