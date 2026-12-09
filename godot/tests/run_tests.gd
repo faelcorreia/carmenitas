@@ -1004,6 +1004,7 @@ func _test_ui_1990() -> void:
 
 	_test_ui_1990_intro(pack)
 	_test_ui_1990_city(pack)
+	_test_ui_1990_outcome_art(pack)
 	_test_ui_1990_fine(pack)
 	_test_ui_1990_travel(pack)
 	_test_ui_1990_warrant(pack)
@@ -1031,6 +1032,46 @@ func _test_ui_1990_intro(pack: ResourcePack1990Script) -> void:
 	_check(
 		GameScreen1990Script.splash_rect() == Rect2(36, 35, 245, 142),
 		"1990 splash logo sits at (36,35)-(280,176)"
+	)
+	# Cintilacao do splash (item 30): 2002..2005 em duas rajadas de 7 passos.
+	var flicker_step: float = GameScreen1990Script.SPLASH_FLICKER_STEP_SECONDS
+	var flicker_start: float = GameScreen1990Script.SPLASH_FLICKER_START_SECONDS
+	var flicker_first: Dictionary = GameScreen1990Script.splash_flicker_frame(
+		flicker_start
+	)
+	var flicker_peak: Dictionary = GameScreen1990Script.splash_flicker_frame(
+		flicker_start + 3.0 * flicker_step
+	)
+	var flicker_pause: Dictionary = GameScreen1990Script.splash_flicker_frame(
+		flicker_start + 7.0 * flicker_step
+	)
+	var flicker_second: Dictionary = GameScreen1990Script.splash_flicker_frame(
+		flicker_start + 14.0 * flicker_step
+	)
+	_check(
+		int(flicker_first.get("id", 0)) == 2002
+			and int(flicker_peak.get("id", 0)) == 2005
+			and flicker_pause.is_empty()
+			and int(flicker_second.get("id", 0)) == 2002
+			and (flicker_first.get("position", Vector2i.ZERO) as Vector2i)
+				== Vector2i(122, 60)
+			and (flicker_second.get("position", Vector2i.ZERO) as Vector2i)
+				== Vector2i(185, 60),
+		"1990 splash flicker runs 2002..2005 at (122,60) and (185,60)"
+	)
+	_check(
+		GameScreen1990Script.splash_flicker_frame(flicker_start - 0.01).is_empty()
+			and GameScreen1990Script.splash_flicker_frame(
+				flicker_start + 21.0 * flicker_step
+			).is_empty(),
+		"1990 splash flicker stays inside the two 7-step bursts"
+	)
+	_check(
+		pack.load_resource_texture(2002) != null
+			and pack.load_resource_texture(2003) != null
+			and pack.load_resource_texture(2004) != null
+			and pack.load_resource_texture(2005) != null,
+		"1990 pack loads the four splash flicker phases"
 	)
 	_check(
 		GameScreen1990Script.intro_facade_index_for_second(0) == 0
@@ -1396,6 +1437,163 @@ func _test_ui_1990_city(pack: ResourcePack1990Script) -> void:
 	_test_ui_1990_city_data(pack)
 	_test_ui_1990_witness_text(pack)
 	_test_ui_1990_body_and_balloon(pack)
+	_test_ui_1990_chase(pack)
+	screen.free()
+
+
+## Item 28 (FUN_1000_2edd): transição de investigação. As funções puras vêm do
+## decompilado (`0x12edd.c:99-134`, passos 6/7, faixas 1501-1509 e 1410-1417) e
+## da captura `probe28_suspect` (arma cruzando o painel, centro y≈133).
+func _test_ui_1990_chase(pack: ResourcePack1990Script) -> void:
+	_section("ui_1990_chase")
+	_check(
+		GameScreen1990Script.investigation_weapon_steps(0) == 7
+			and GameScreen1990Script.investigation_weapon_steps(1) == 6
+			and GameScreen1990Script.investigation_weapon_steps(2) == 7,
+		"1990 chase weapon steps are 6 on the second item and 7 otherwise"
+	)
+	var first: Rect2 = GameScreen1990Script.investigation_weapon_rect(0, 7, 54, 29)
+	var last: Rect2 = GameScreen1990Script.investigation_weapon_rect(6, 7, 54, 29)
+	_check(
+		is_equal_approx(first.position.x, 99.0)
+			and is_equal_approx(last.position.x, 255.0)
+			and is_equal_approx(first.position.y, 118.5)
+			and is_equal_approx(last.position.y, 118.5),
+		"1990 chase weapon enters left and leaves right at y=133 center"
+	)
+	_check(
+		GameScreen1990Script.investigation_weapon_jitter(0, 1) == Vector2i(1, 0)
+			and GameScreen1990Script.investigation_weapon_jitter(0, 0) == Vector2i(0, 2)
+			and GameScreen1990Script.investigation_weapon_jitter(2, 1) == Vector2i(1, 0),
+		"1990 chase weapon jitter comes from DS:0x2720/0x2722"
+	)
+	_check(
+		GameScreen1990Script.investigation_weapon_frame_id(0, 0) == 1501
+			and GameScreen1990Script.investigation_weapon_frame_id(0, 1) == 1502
+			and GameScreen1990Script.investigation_weapon_frame_id(1, 0) == 1505
+			and GameScreen1990Script.investigation_weapon_frame_id(2, 0) == 1509,
+		"1990 chase weapon alternates the proven 1500 ranges"
+	)
+	_check(
+		GameScreen1990Script.investigation_run_frame_id(0) == 1410
+			and GameScreen1990Script.investigation_run_frame_id(7) == 1417
+			and GameScreen1990Script.investigation_run_frame_id(99) == 1417,
+		"1990 chase run uses the 1410-1417 poses in order"
+	)
+	_check(
+		GameScreen1990Script.investigation_weapon_set(0, 0) == 0
+			and GameScreen1990Script.investigation_weapon_set(1, 1) == 2,
+		"1990 chase weapon set is deterministic (no RNG in presentation)"
+	)
+
+	var screen: GameScreen1990Script = _make_1990_city_screen(pack)
+	if screen == null:
+		_check(false, "1990 chase opens the city screen")
+		return
+	var flow: FlowScript = screen.get_flow()
+	# Visão do suspeito: cidade atual = cidade do suspeito e esconderijo em 1.
+	flow.engine.city_index = flow.engine.suspect_city_index
+	flow.engine.previous_suspect_city_index = -1
+	flow.engine.hideout_location = 1
+	flow.engine.moves_used = flow.engine.move_budget
+	_press_screen(screen, KEY_ENTER)
+	_check(flow.screen == FlowScript.Screen.MAP, "1990 chase opens the Investigate popup")
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.is_investigation_animation_active()
+			and screen.get_investigation_animation_kind() == "arrest",
+		"1990 hideout investigation starts the chase animation before the outcome"
+	)
+	_check(
+		is_equal_approx(
+			screen.get_investigation_animation_duration(),
+			7.0 * GameScreen1990Script.INVESTIGATE_WEAPON_STEP_SECONDS
+				+ GameScreen1990Script.INVESTIGATE_SUSPECT_HOLD_SECONDS
+		),
+		"1990 chase duration is weapon steps plus the suspect hold"
+	)
+	_check(
+		screen.advance_investigation_animation(0.2)
+			and screen.is_investigation_animation_active(),
+		"1990 chase advances deterministically by delta"
+	)
+	_check(
+		not screen.advance_investigation_animation(10.0)
+			and not screen.is_investigation_animation_active(),
+		"1990 chase ends after its duration"
+	)
+	_check(
+		flow.screen == FlowScript.Screen.OUTCOME,
+		"1990 chase does not change the outcome owned by the flow"
+	)
+	screen.free()
+
+	# Testemunha (fora da cidade do suspeito): só a arma, sem pose de suspeito.
+	screen = _make_1990_city_screen(pack)
+	if screen == null:
+		_check(false, "1990 chase reopens the city screen")
+		return
+	flow = screen.get_flow()
+	flow.engine.previous_suspect_city_index = -1
+	flow.engine.hideout_location = 0
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_ENTER)
+	_check(
+		screen.is_investigation_animation_active()
+			and screen.get_investigation_animation_kind() != "arrest",
+		"1990 witness investigation also runs the weapon transition"
+	)
+	var expected: float = 7.0 * GameScreen1990Script.INVESTIGATE_WEAPON_STEP_SECONDS
+	if screen.get_investigation_animation_kind() == "suspect_fled":
+		expected += GameScreen1990Script.INVESTIGATE_SUSPECT_HOLD_SECONDS
+	_check(
+		is_equal_approx(screen.get_investigation_animation_duration(), expected),
+		"1990 non-arrest transition is the weapon (plus the suspect when seen)"
+	)
+	# Uma tecla encerra a transição e o mesmo evento segue para o painel.
+	_press_screen(screen, KEY_SPACE)
+	_check(
+		not screen.is_investigation_animation_active(),
+		"1990 any key finishes the chase transition"
+	)
+	screen.free()
+
+
+## Item 29: preso 1631/1632 na jaula do ramo de prisao e manchete no painel.
+func _test_ui_1990_outcome_art(pack: ResourcePack1990Script) -> void:
+	_section("ui_1990_outcome_art")
+	_check(
+		GameScreen1990Script.OUTCOME_INMATE_RECT == Rect2(211, 60, 45, 67),
+		"1990 inmate sits inside the 1630 cage at (211,60)"
+	)
+	_check(
+		GameScreen1990Script.OUTCOME_HEADLINE_TOPS == [129, 139]
+			and is_equal_approx(
+				GameScreen1990Script.OUTCOME_HEADLINE_CENTER_X, 232.5
+			),
+		"1990 chase headline uses the measured panel geometry"
+	)
+	_check(
+		pack.load_resource_texture(1631) != null
+			and pack.load_resource_texture(1632) != null,
+		"1990 pack loads the 1631/1632 inmate art"
+	)
+	var screen: GameScreen1990Script = _make_1990_city_screen(pack)
+	if screen == null:
+		_check(false, "1990 outcome art opens the city screen")
+		return
+	var flow: FlowScript = screen.get_flow()
+	flow.engine.outcome = EngineScript.Outcome.SUCCESS
+	_check(screen._outcome_shows_inmate(), "1990 success shows the cuffed inmate")
+	flow.engine.outcome = EngineScript.Outcome.CARMEN
+	_check(screen._outcome_shows_inmate(), "1990 Carmen shows the cuffed inmate")
+	flow.engine.outcome = EngineScript.Outcome.TIMEOUT
+	_check(not screen._outcome_shows_inmate(), "1990 timeout keeps the cage empty")
+	flow.engine.outcome = EngineScript.Outcome.WRONG_SUSPECT
+	_check(
+		not screen._outcome_shows_inmate(),
+		"1990 wrong-suspect branch keeps the cage empty"
+	)
 	screen.free()
 
 
@@ -2351,8 +2549,9 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 	_check(flow.screen == FlowScript.Screen.NEXT_CASE, "1990 outcome advances to next case")
 	_press_screen(screen, KEY_N)
 	_check(
-		screen.get_state() == 0 and flow.state == FlowScript.State.TITLE,
-		"1990 N on the next-case prompt returns to the title"
+		screen.get_state() == GameScreen1990Script.State.SPLASH
+			and flow.state == FlowScript.State.TITLE,
+		"1990 N on the next-case prompt restarts the attract on the splash"
 	)
 
 	# Textos e ordem de cada ramo do epílogo 1990, direto do
@@ -2411,12 +2610,12 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		EngineScript.Outcome.NO_WARRANT, outcome_strings, outcome_context
 	)
 	_check(
-		no_warrant_blocks.size() == 5
+		no_warrant_blocks.size() == 4
 			and str((no_warrant_blocks[0] as Dictionary).get("text", ""))
-				== "There goes\rthe suspect!"
-			and str((no_warrant_blocks[2] as Dictionary).get("text", ""))
+				!= "There goes\rthe suspect!"
+			and str((no_warrant_blocks[1] as Dictionary).get("text", ""))
 				== "You have caught up with Lady Agatha."
-			and str((no_warrant_blocks[4] as Dictionary).get("text", ""))
+			and str((no_warrant_blocks[3] as Dictionary).get("text", ""))
 				== "It looks like Carmen's gang has gotten away with another "
 				+ "caper!",
 		"1990 no-warrant transcript follows the EXE order"
@@ -2425,12 +2624,12 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		EngineScript.Outcome.WRONG_SUSPECT, outcome_strings, outcome_context
 	)
 	_check(
-		wrong_blocks.size() == 6
-			and str((wrong_blocks[2] as Dictionary).get("text", ""))
+		wrong_blocks.size() == 5
+			and str((wrong_blocks[1] as Dictionary).get("text", ""))
 				== "You have trailed Lady Agatha correctly."
-			and str((wrong_blocks[3] as Dictionary).get("text", ""))
+			and str((wrong_blocks[2] as Dictionary).get("text", ""))
 				== "Unfortunately, you have a warrant for Scar Graynolt."
-			and str((wrong_blocks[5] as Dictionary).get("text", ""))
+			and str((wrong_blocks[4] as Dictionary).get("text", ""))
 				== "We hope you do better on your next case.",
 		"1990 wrong-suspect transcript follows the EXE order"
 	)
@@ -2438,16 +2637,16 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		EngineScript.Outcome.SUCCESS, outcome_strings, outcome_context
 	)
 	_check(
-		success_blocks.size() == 6
-			and str((success_blocks[1] as Dictionary).get("text", ""))
+		success_blocks.size() == 5
+			and str((success_blocks[0] as Dictionary).get("text", ""))
 				== "Thanks to your help, the Cairo police have apprehended "
 				+ "Lady Agatha."
-			and str((success_blocks[2] as Dictionary).get("text", ""))
+			and str((success_blocks[1] as Dictionary).get("text", ""))
 				== "Lady Agatha had the loot, the golden scarab, which will be "
 				+ "returned to the grateful residents of Cairo."
-			and str((success_blocks[4] as Dictionary).get("text", ""))
+			and str((success_blocks[3] as Dictionary).get("text", ""))
 				== "Your success will be noted on your record."
-			and str((success_blocks[5] as Dictionary).get("text", ""))
+			and str((success_blocks[4] as Dictionary).get("text", ""))
 				== "Three more cases until your next promotion.",
 		"1990 success transcript (no promotion) follows the EXE order"
 	)
@@ -2457,12 +2656,12 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		EngineScript.Outcome.SUCCESS, outcome_strings, promoted_context
 	)
 	_check(
-		promoted_blocks.size() == 7
-			and str((promoted_blocks[4] as Dictionary).get("text", ""))
+		promoted_blocks.size() == 6
+			and str((promoted_blocks[3] as Dictionary).get("text", ""))
 				== "Good job, probe, you have earned a promotion."
-			and str((promoted_blocks[5] as Dictionary).get("text", ""))
+			and str((promoted_blocks[4] as Dictionary).get("text", ""))
 				== "Your new rank is: Rookie."
-			and str((promoted_blocks[6] as Dictionary).get("text", ""))
+			and str((promoted_blocks[5] as Dictionary).get("text", ""))
 				== "Three more cases until your next promotion.",
 		"1990 promotion transcript adds the rank page"
 	)
@@ -2470,13 +2669,13 @@ func _test_ui_1990_modals(pack: ResourcePack1990Script) -> void:
 		EngineScript.Outcome.CARMEN, outcome_strings, outcome_context
 	)
 	_check(
-		carmen_blocks.size() == 4
-			and str((carmen_blocks[1] as Dictionary).get("text", ""))
+		carmen_blocks.size() == 3
+			and str((carmen_blocks[0] as Dictionary).get("text", ""))
 				== "Fantastic!"
-			and str((carmen_blocks[2] as Dictionary).get("text", ""))
+			and str((carmen_blocks[1] as Dictionary).get("text", ""))
 				== "You have successfully arrested the ring-leader, Carmen "
 				+ "Sandiego, and sent her to jail for good!"
-			and str((carmen_blocks[3] as Dictionary).get("text", ""))
+			and str((carmen_blocks[2] as Dictionary).get("text", ""))
 				== "Congratulations, your name will go into the Interpol Hall "
 				+ "of Fame!",
 		"1990 Carmen transcript has the Hall message"
@@ -2921,6 +3120,17 @@ func _test_ui_1990_game_menu(pack: ResourcePack1990Script) -> void:
 		not screen.is_about_open() and screen.get_last_action() == &"about_close",
 		"1990 About closes with Escape"
 	)
+	# Qualquer tecla fecha e e consumida (item 30, probe30c: Space/letra/setas).
+	screen.handle_key(_alt_key(KEY_G))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_SPACE)
+	_check(
+		not screen.is_about_open()
+			and screen.get_last_action() == &"about_close"
+			and flow.screen == FlowScript.Screen.CITY_MENU,
+		"1990 About closes with any key (Space)"
+	)
 	# Clique fecha no toque (adaptação do port; o original foi provado por tecla).
 	screen.handle_key(_alt_key(KEY_G))
 	_press_screen(screen, KEY_DOWN)
@@ -2947,13 +3157,28 @@ func _test_ui_1990_game_menu(pack: ResourcePack1990Script) -> void:
 		not prompt.contains("(Y/N)"),
 		"1990 New prompt does not reuse the 1986 (Y/N) suffix"
 	)
-	# No: o fluxo volta ao título (regra do próximo caso 1990).
+	# No: o fluxo volta ao título e o attract reinicia no splash (probe30j).
 	_press_screen(screen, KEY_N)
 	_check(
-		screen.get_state() == GameScreen1990Script.State.TITLE
+		screen.get_state() == GameScreen1990Script.State.SPLASH
 			and flow.state == FlowScript.State.TITLE
-			and screen.get_last_action() == &"next_case_no",
-		"1990 New -> N returns to the title"
+			and screen.get_last_action() == &"splash",
+		"1990 New -> N restarts the attract on the splash"
+	)
+	screen.free()
+
+	# Esc nao cancela: abre o menu Game sobre a pergunta (probe30k).
+	screen = _make_1990_city_screen(pack)
+	flow = screen.get_flow()
+	screen.handle_key(_alt_key(KEY_G))
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_DOWN)
+	_press_screen(screen, KEY_ENTER)
+	_press_screen(screen, KEY_ESCAPE)
+	_check(
+		flow.screen == FlowScript.Screen.NEXT_CASE
+			and screen.get_menu_open() == "game",
+		"1990 New -> Esc opens the Game menu instead of cancelling"
 	)
 	screen.free()
 

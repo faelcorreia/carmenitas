@@ -41,6 +41,7 @@ const ResourcePack1990Script = preload("res://src/assets/resource_pack_1990.gd")
 const ResourcePackScript = preload("res://src/assets/resource_pack.gd")
 const BitmapFont1990Script = preload("res://src/core/bitmap_font_1990.gd")
 const FlowScript = preload("res://src/core/game_flow.gd")
+const EngineScript = preload("res://src/core/case_engine.gd")
 const SaveStoreScript = preload("res://src/core/save_store.gd")
 const SoundBoardScript = preload("res://src/app/sound_board.gd")
 
@@ -84,6 +85,15 @@ const SESSION_SEED: int = 1990
 ## preto do sprite casa com a tela preta da intro.
 const SPLASH_RESOURCE_ID: int = 2001
 const SPLASH_RECT: Rect2 = Rect2(36, 35, 245, 142)
+## Cintilação do splash (item 30, `probe30/cap1b` a 60 fps): as fases
+## 2002→2003→2004→2005→2004→2003→2002 piscam em (122,60) e (185,60), 1/6 s
+## por passo, duas rajadas separadas por 7 passos; começa ~6,7 s depois do
+## logo aparecer (cycles=3000).
+const SPLASH_FLICKER_IDS: Array[int] = [2002, 2003, 2004, 2005, 2004, 2003, 2002]
+const SPLASH_FLICKER_POSITIONS: Array[Vector2i] = [Vector2i(122, 60), Vector2i(185, 60)]
+const SPLASH_FLICKER_STEP_SECONDS: float = 1.0 / 6.0
+const SPLASH_FLICKER_START_SECONDS: float = 6.68
+const SPLASH_FLICKER_TRACK_STEPS: int = 14
 const INTRO_SPLASH_SECONDS: float = 12.8
 const INTRO_SPLASH_BLACK_SECONDS: float = 0.4
 const INTRO_THIEF_SECONDS: float = 5.6
@@ -249,6 +259,36 @@ const CITY_PANEL_BOTTOM: int = 163
 ## faixas 1401-1404, 1405-1409 e 1410-1417). A faixa é sorteada por
 ## `FUN_1000_3fe9(2)`, não pelo suspeito. Não há tabela suspeito->corpo.
 const SUSPECT_BODY_ID: int = 1407
+
+## Investigação (FUN_1000_2edd, `build/1990/report-28.md`): toda confirmação de
+## local no popup roda uma transição no painel direito antes do resultado. O
+## código (`0x12edd.c:99-134`) monta um Bresenham entre a posição do item
+## escolhido e a janela do popup e desenha a arma do grupo 1500 em `local_28`
+## passos (6 quando o item é o 2.º, senão 7) com duas poses alternadas. A
+## captura `probe28_suspect` mostra a arma entrando pela borda esquerda do
+## painel e saindo pela direita, com o centro vertical em y≈133; a escolha da
+## arma é `rng(2)` no original (`0x12edd.c:159`), mas o port não consome RNG no
+## desenho e deriva a faixa do caso (decisão do port registrada no relatório).
+const INVESTIGATE_WEAPON_SETS: Array = [
+	[1501, 1502, 1503, 1504],
+	[1505, 1506, 1507, 1508],
+	[1509],
+]
+const INVESTIGATE_WEAPON_Y_CENTER: int = 133
+## Passo do desenho: o original espera `DAT_2c9c = 0x14` por passo; a taxa do
+## contador não está provada. O port usa 0,16 s por passo (decisão declarada).
+const INVESTIGATE_WEAPON_STEP_SECONDS: float = 0.16
+const INVESTIGATE_WEAPON_END_INSET: int = 6
+## Suspeito correndo da fuga (`0x12edd.c:202-228`): poses 1410-1417 do grupo
+## 1400 (correndo com sacola), escolhidas por `rng(2)` no original. O port usa
+## a sequência natural 1410..1417 e deriva a faixa da posição investigada.
+const SUSPECT_RUN_FIRST_ID: int = 1410
+const SUSPECT_RUN_LAST_ID: int = 1417
+const SUSPECT_RUN_FRAME_SECONDS: float = 0.12
+const SUSPECT_RUN_SPEED: float = 44.0
+## Tempo em que o suspeito/corpo fica parado no painel antes de o resultado
+## aparecer (não provado; decisão declarada).
+const INVESTIGATE_SUSPECT_HOLD_SECONDS: float = 0.7
 
 ## Viagem (ui-layout §3.9), medido em `probe9/03_depart.png` (3 destinos) e
 ## confirmado no BMP `CARMEN10` (4 destinos). A caixa da lista tem moldura
@@ -475,8 +515,10 @@ const HALL_RIGHT_CENTER_X: int = 214
 const HALL_ROW_FIRST_TOP: int = 76
 const HALL_ROW_STEP: int = 6
 ## `[unk]`: sem captura do Hall vazio; a string do EXE é `0x1B464`.
-const HALL_EMPTY_CENTER_X: float = 160.0
-const HALL_EMPTY_TOP: int = 95
+## Hall vazio (item 30, `probe30b/08_hall_empty`): "THE HALL OF FAME IS EMPTY."
+## em `small` amarelo, tinta y=102..106, caixa x=97..221 (centro 159).
+const HALL_EMPTY_CENTER_X: float = 159.5
+const HALL_EMPTY_TOP: int = 102
 const HALL_CANCEL_RECT: Rect2 = Rect2(185, 163, 96, 13)
 const HALL_CANCEL_LABEL: String = "Cancel"
 const HALL_CANCEL_KEY: String = "ESC"
@@ -543,6 +585,11 @@ const DOSSIER_WRAP_RIGHT: int = 294
 ## blocos sozinho (pausas de 2 s/1 s) e a pergunta do próximo caso entra no
 ## mesmo papel, com o Yes/No medido no item 13.
 const OUTCOME_JAIL_RECT: Rect2 = Rect2(172, 30, 124, 121)
+## Preso na jaula (item 29, capturas `probe29/10_outcome_129` e `185`):
+## 1631 = sem algemas (pré-papel), 1632 = algemado (tela final do epílogo),
+## ambos 45x67 centrados na janela gradeada da 1630. O timeout não desenha
+## nenhum dos dois (a jaula fica vazia).
+const OUTCOME_INMATE_RECT: Rect2 = Rect2(211, 60, 45, 67)
 const OUTCOME_PAPER_BOTTOM: int = 147
 const OUTCOME_PAPER_MIN_TOP: int = 47
 const OUTCOME_PAPER_MAX_LINES: int = 9
@@ -550,6 +597,12 @@ const OUTCOME_PAPER_MARGIN: int = 11
 const OUTCOME_TEXT_WIDTH: int = 92
 const OUTCOME_CHAR_SECONDS: float = 0.02
 const OUTCOME_PROMPT_DELAY: float = 2.0
+## Manchete "There goes the suspect!" (item 29, `probe29/10_outcome_035`):
+## branca, fonte `body`, duas linhas centralizadas no painel direito em x=232,5,
+## topos 129/139, ~4 s antes de o papel começar a imprimir.
+const OUTCOME_HEADLINE_CENTER_X: float = 232.5
+const OUTCOME_HEADLINE_TOPS: Array[int] = [129, 139]
+const OUTCOME_HEADLINE_SECONDS: float = 4.0
 ## Fallback conservador quando o pack não traz `outcome_strings.json` (o
 ## `GameScreen1990` só o usa se o fluxo não estiver no estilo 1990).
 const OUTCOME_ART: Rect2 = Rect2(8, 16, 124, 121)
@@ -609,6 +662,20 @@ var _flow_cities: Array = []
 ## suspeito. O desfecho usa o `flow.screen` (`OUTCOME`/`NEXT_CASE`).
 var _city_panel: String = ""
 var _map_result_kind: String = ""
+## Transição de investigação (FUN_1000_2edd): só apresentação. O estado do caso
+## e o `GameFlow` não mudam; a animação cobre o painel direito e termina no
+## resultado já calculado. `_chase_after_outcome` segura a tela do desfecho
+## (papel + 1630) até a arma terminar, como no original.
+var _chase_active: bool = false
+var _chase_elapsed: float = 0.0
+var _chase_kind: String = ""
+var _chase_location_index: int = 0
+var _chase_weapon_set: int = 0
+var _chase_steps: int = 7
+var _chase_after_outcome: bool = false
+var _chase_run_frames: bool = false
+var _chase_run_city: int = -1
+var _chase_textures: Dictionary = {}
 ## Dossiê aberto pelo dropdown: o `GameFlow` é o dono dos nomes/atributos; o
 ## shell guarda só o índice selecionado. `_dossier_open` sobrevive ao menu.
 var _dossier_open: bool = false
@@ -622,6 +689,8 @@ var _monitor_texture: Texture2D = null
 var _map_texture: Texture2D = null
 var _hall_texture: Texture2D = null
 var _jail_texture: Texture2D = null
+var _inmate_free_texture: Texture2D = null
+var _inmate_cuffed_texture: Texture2D = null
 ## Ícones 1004–1008 do grupo 1000, carregados por id (o índice do botão escolhe
 ## SEE ou HIDE na hora do desenho).
 var _button_textures: Dictionary = {}
@@ -632,6 +701,10 @@ var _outcome_char_index: int = 0
 var _outcome_wait: float = 0.0
 var _outcome_printing: bool = false
 var _outcome_transcript: String = ""
+## Manchete do desfecho no painel direito (item 29): tempo restante antes de o
+## papel começar a imprimir.
+var _outcome_headline_remaining: float = 0.0
+var _outcome_headline_active: bool = false
 var _computer_strings: Dictionary = {}
 var _city_name: String = ""
 var _city_description: String = ""
@@ -651,6 +724,7 @@ var _touch_mode: bool = false
 ## derivadas dele a cada quadro para o avanço por teste (`advance_intro`) e o
 ## `_process` usarem o mesmo cálculo determinístico.
 var _splash_texture: Texture2D = null
+var _flicker_textures: Dictionary = {}
 var _intro_textures: Dictionary = {}
 var _intro_elapsed: float = 0.0
 var _intro_phase: String = ""
@@ -681,6 +755,13 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_dossier_open = false
 	_dossier_index = 0
 	_resume_strings = {}
+	_chase_active = false
+	_chase_elapsed = 0.0
+	_chase_kind = ""
+	_chase_after_outcome = false
+	_chase_run_frames = false
+	_chase_run_city = -1
+	_chase_textures = {}
 	# O original começa cada lançamento com o som ligado (check presente em
 	# `probe35/01_title_options`); o estado não vai para disco (probe37).
 	sound_enabled = true
@@ -704,6 +785,8 @@ func setup(pack: ResourcePack1990Script, load_profile: bool = true) -> bool:
 	_map_texture = pack.load_resource_texture(1003)
 	_hall_texture = pack.load_resource_texture(3001)
 	_jail_texture = pack.load_resource_texture(1630)
+	_inmate_free_texture = pack.load_resource_texture(1631)
+	_inmate_cuffed_texture = pack.load_resource_texture(1632)
 	_button_textures = {}
 	for icon_id: int in [BUTTON_ICON_HIDE_ID] + BUTTON_ICON_IDS:
 		var icon_texture: Texture2D = pack.load_resource_texture(icon_id)
@@ -1293,6 +1376,54 @@ func get_map_result_kind() -> String:
 	return _map_result_kind
 
 
+## Transição de investigação ativa (FUN_1000_2edd). `get_investigation_animation_kind`
+## é o `kind` que a disparou; `""` quando não há animação.
+func is_investigation_animation_active() -> bool:
+	return _chase_active
+
+
+func get_investigation_animation_kind() -> String:
+	return _chase_kind
+
+
+## Duração total determinística da transição: passos da arma + a pose do
+## suspeito (presente) ou a corrida (cidade anterior). O `_process` avança pelo
+## delta e os testes podem chamar `advance_investigation_animation` direto.
+func get_investigation_animation_duration() -> float:
+	if not _chase_active:
+		return 0.0
+	var total: float = float(_chase_steps) * INVESTIGATE_WEAPON_STEP_SECONDS
+	if _is_suspect_hold():
+		total += INVESTIGATE_SUSPECT_HOLD_SECONDS
+	elif _chase_run_frames:
+		total += float(SUSPECT_RUN_LAST_ID - SUSPECT_RUN_FIRST_ID + 1) \
+			* SUSPECT_RUN_FRAME_SECONDS
+	return total
+
+
+## Finaliza a transição e devolve o foco ao desenho normal (painel/desfecho).
+func finish_investigation_animation() -> bool:
+	if not _chase_active:
+		return false
+	_chase_active = false
+	_chase_elapsed = 0.0
+	queue_redraw()
+	return true
+
+
+## Avanço determinístico da transição (sem relógio real). Devolve `true`
+## enquanto a animação está ativa.
+func advance_investigation_animation(seconds: float) -> bool:
+	if not _chase_active:
+		return false
+	_chase_elapsed += maxf(seconds, 0.0)
+	if _chase_elapsed >= get_investigation_animation_duration():
+		finish_investigation_animation()
+		return false
+	queue_redraw()
+	return true
+
+
 ## Subestado da cidade: `travel`, `warrant` ou `""` (hub normal). O dono é o
 ## `GameFlow.screen`; o shell só desenha o overlay correspondente.
 func get_city_overlay() -> String:
@@ -1454,11 +1585,11 @@ func handle_key(event: InputEventKey) -> void:
 		):
 			_close_joystick_dialog()
 		return
-	# About Carmen...: fecha com Return ou Esc (probe34); a tela de trás não
-	# muda. As outras teclas não têm efeito provado e são ignoradas.
+	# About Carmen...: **qualquer tecla** fecha e é consumida (item 30, probe30c:
+	# Space, letra e as quatro setas voltam ao título idêntico). O clique também
+	# fecha, mas não é consumido e chega à tela de trás.
 	if menu_dialog == "about":
-		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_ESCAPE:
-			_close_about()
+		_close_about()
 		return
 	if event.alt_pressed:
 		if key == KEY_G:
@@ -1586,6 +1717,11 @@ func _type_sign_on_character(event: InputEventKey, key: int) -> void:
 
 
 func _handle_city_key(key: int) -> void:
+	# A transição de investigação é apresentação: qualquer tecla a encerra e o
+	# mesmo evento segue para o estado normal (o original não tem captura de
+	# tecla durante a arma; decisão do port).
+	if _chase_active:
+		finish_investigation_animation()
 	if flow != null:
 		if flow.screen == FlowScript.Screen.OUTCOME:
 			_advance_outcome()
@@ -1931,6 +2067,8 @@ func _handle_sign_on_touch(local: Vector2, is_real_touch: bool) -> void:
 
 
 func _handle_city_touch(local: Vector2) -> void:
+	if _chase_active:
+		finish_investigation_animation()
 	if flow != null:
 		if flow.screen == FlowScript.Screen.OUTCOME:
 			_advance_outcome()
@@ -2221,6 +2359,11 @@ func _load_city(id: int) -> void:
 	if city.is_empty():
 		return
 	city_id = id
+	# A fuga do suspeito só anima uma vez por cidade (`0x399e` no original);
+	# trocar de cidade libera a próxima.
+	_chase_run_city = -1
+	_chase_active = false
+	_chase_elapsed = 0.0
 	_city_texture = _pack.load_city_texture(id)
 	_city_name = str(city.get("name", ""))
 	_city_description = ""
@@ -2243,7 +2386,11 @@ func _load_city(id: int) -> void:
 func _process(delta: float) -> void:
 	if menu_dialog == "about":
 		advance_about(delta)
-	if state == State.CITY and flow != null and flow.screen == FlowScript.Screen.OUTCOME:
+	if _chase_active:
+		# A transição de investigação segura a impressão do desfecho até a arma
+		# terminar (o original anima antes de `FUN_1000_17c8`).
+		advance_investigation_animation(delta)
+	elif state == State.CITY and flow != null and flow.screen == FlowScript.Screen.OUTCOME:
 		advance_outcome_print(delta)
 	if state != State.SPLASH and state != State.INTRO:
 		return
@@ -2705,14 +2852,16 @@ func _advance_outcome() -> void:
 	queue_redraw()
 
 
-## Próximo caso: Return/Y começa o caso seguinte, N/Esc volta ao título (o dono
-## do estado é `GameFlow.next_case_answer`). A pergunta não pode prender o fluxo
-## enquanto o layout 1990 do desfecho está `[unk]` (G3).
+## Próximo caso: Return/Y começa o caso seguinte; N cancela e reinicia o
+## attract no splash (item 30, `probe30j`); Esc **não** cancela, abre o menu
+## Game sobre a pergunta (`probe30k`). O dono do estado é `GameFlow`.
 func _handle_next_case_key(key: int) -> void:
 	if key == KEY_Y or key == KEY_ENTER or key == KEY_KP_ENTER:
 		_answer_next_case(true)
-	elif key == KEY_N or key == KEY_ESCAPE:
+	elif key == KEY_N:
 		_answer_next_case(false)
+	elif key == KEY_ESCAPE:
+		_open_menu("game")
 
 
 func _answer_next_case(yes: bool) -> void:
@@ -2737,6 +2886,10 @@ func _answer_next_case(yes: bool) -> void:
 		_map_result_kind = ""
 		_paper_lines.clear()
 		last_action = &"next_case_no"
+		# O original ecoa "N", esconde o Yes/No e, após ~4-5 s, reinicia o
+		# attract no splash (`probe30j`). O port pula a espera (o temporizador
+		# exato do attract não está provado) e entra direto no splash.
+		start_intro()
 	queue_redraw()
 
 
@@ -2810,8 +2963,58 @@ func _confirm_map(index: int) -> void:
 		_city_panel = "suspect"
 	elif _map_result_kind == "henchman" or _map_result_kind == "suspicious":
 		_city_panel = "witness"
+	# FUN_1000_2edd: a arma do grupo 1500 cruza o painel antes do resultado.
+	# No original ela também precede o desfecho de prisão (`FUN_1000_17c8`);
+	# aqui o fluxo já está em OUTCOME, então a apresentação segura a tela.
+	_start_investigation_animation(_map_result_kind, index)
 	last_action = &"query_location"
 	queue_redraw()
+
+
+## Inicia a transição de investigação sem tocar no estado do caso. O `kind` já
+## veio do `GameFlow`; a animação só decide o que desenhar no painel direito.
+func _start_investigation_animation(kind: String, location_index: int) -> void:
+	if _pack == null or state != State.CITY:
+		return
+	if kind.is_empty() or kind == "invalid" or kind == "finished":
+		return
+	var suspect_index: int = 0
+	if flow != null:
+		suspect_index = flow.suspect_index
+	_chase_kind = kind
+	_chase_location_index = clampi(location_index, 0, 2)
+	_chase_steps = investigation_weapon_steps(_chase_location_index)
+	_chase_weapon_set = investigation_weapon_set(_chase_location_index, suspect_index)
+	_chase_elapsed = 0.0
+	_chase_after_outcome = kind == "arrest"
+	_chase_run_frames = false
+	if kind != "suspect_fled" and kind != "arrest" and _is_previous_suspect_city():
+		if _chase_run_city != _current_city_index():
+			_chase_run_frames = true
+			_chase_run_city = _current_city_index()
+	_chase_active = true
+
+
+## Cidade atual == cidade anterior do suspeito (`0x39a0`): o ramo de fuga de
+## `FUN_1000_2edd` (`0x12edd.c:194-244`). A condição `0x399e` do original é
+## substituída por "uma vez por cidade" (`_chase_run_city`).
+func _is_previous_suspect_city() -> bool:
+	if flow == null or flow.engine == null:
+		return false
+	var previous: int = flow.engine.previous_suspect_city_index
+	return previous >= 0 and flow.engine.city_index == previous
+
+
+func _current_city_index() -> int:
+	if flow == null or flow.engine == null:
+		return -1
+	return flow.engine.city_index
+
+
+## O suspeito aparece no fim da arma quando o resultado é a visão dele
+## (`suspect_fled`) ou a prisão no esconderijo (`arrest`); o timeout não.
+func _is_suspect_hold() -> bool:
+	return _chase_active and (_chase_kind == "suspect_fled" or _chase_kind == "arrest")
 
 
 func _query_line_rect(index: int) -> Rect2:
@@ -2870,6 +3073,51 @@ func _draw() -> void:
 func _draw_splash() -> void:
 	if _splash_texture != null:
 		draw_texture_rect(_splash_texture, SPLASH_RECT, false)
+	var flicker: Dictionary = splash_flicker_frame(_intro_elapsed)
+	if flicker.is_empty():
+		return
+	var frame_id: int = int(flicker.get("id", 0))
+	var texture: Texture2D = _flicker_texture(frame_id)
+	if texture == null:
+		return
+	var position: Vector2i = flicker.get("position", Vector2i.ZERO) as Vector2i
+	draw_texture_rect(
+		texture, Rect2(Vector2(position), texture.get_size()), false
+	)
+
+
+## Fase da cintilação do splash para o tempo desde o início da intro. Devolve
+## `{"id", "position"}` ou vazio fora das duas rajadas de 7 passos.
+static func splash_flicker_frame(elapsed: float) -> Dictionary:
+	var local_time: float = elapsed - SPLASH_FLICKER_START_SECONDS
+	if local_time < 0.0:
+		return {}
+	var index: int = int(floor(
+		(local_time + INTRO_EPSILON) / SPLASH_FLICKER_STEP_SECONDS
+	))
+	if index < 0 or index >= 21:
+		return {}
+	var position_index: int = 0
+	var phase_index: int = index
+	if index >= SPLASH_FLICKER_TRACK_STEPS:
+		position_index = 1
+		phase_index = index - SPLASH_FLICKER_TRACK_STEPS
+	if phase_index >= SPLASH_FLICKER_IDS.size():
+		return {}
+	return {
+		"id": SPLASH_FLICKER_IDS[phase_index],
+		"position": SPLASH_FLICKER_POSITIONS[position_index],
+	}
+
+
+func _flicker_texture(frame_id: int) -> Texture2D:
+	if frame_id <= 0 or _pack == null:
+		return null
+	if _flicker_textures.has(frame_id):
+		return _flicker_textures[frame_id] as Texture2D
+	var texture: Texture2D = _pack.load_resource_texture(frame_id)
+	_flicker_textures[frame_id] = texture
+	return texture
 
 
 ## Intro (§3.1): os quadros 1600 (48x49) são desenhados inteiros no centro
@@ -3149,6 +3397,13 @@ func _wrap_lines(raw: String) -> Array:
 
 
 func _draw_city() -> void:
+	# Transição de investigação (FUN_1000_2edd): a arma cobre o painel direito
+	# enquanto o resto da cidade continua desenhado; o resultado (inclusive o
+	# desfecho) só aparece quando a animação termina.
+	if _chase_active:
+		_draw_city_base(true, false)
+		_draw_investigation_animation()
+		return
 	if flow != null and flow.screen == FlowScript.Screen.OUTCOME:
 		_draw_outcome()
 		return
@@ -3174,7 +3429,7 @@ func _draw_city() -> void:
 
 ## Chrome da cidade: cabeçalho, ilustração, painel direito e os 4 botões. A
 ## Viagem e o Computador desenham por cima deste base (§3.8/§3.9).
-func _draw_city_base(draw_buttons: bool = true) -> void:
+func _draw_city_base(draw_buttons: bool = true, draw_panel: bool = true) -> void:
 	draw_rect(Rect2(1, 12, 145, 29), WHITE, true)
 	draw_rect(Rect2(3, 14, 141, 25), BLACK, true)
 	# SEE esconde a data: o cabeçalho mostra só o nome da cidade (§3.5).
@@ -3192,7 +3447,8 @@ func _draw_city_base(draw_buttons: bool = true) -> void:
 		draw_texture_rect(_city_texture, Rect2(4, 46, 138, 149), false)
 	draw_rect(Rect2(149, 13, 170, 155), WHITE, true)
 	draw_rect(Rect2(152, 16, 162, 148), BLACK, true)
-	_draw_city_panel()
+	if draw_panel:
+		_draw_city_panel()
 	if not draw_buttons:
 		return
 	for index: int in range(BUTTONS.size()):
@@ -3564,6 +3820,68 @@ func _draw_suspect() -> void:
 	draw_texture_rect(body, Rect2(Vector2(x, y), Vector2(width, height)), false)
 
 
+## Transição de investigação (FUN_1000_2edd): arma do grupo 1500 cruzando o
+## painel e, conforme o ramo, o corpo 1407 parado ou as poses 1410-1417 da
+## fuga. O resultado em si é desenhado pelo caminho normal depois que
+## `advance_investigation_animation` encerra a transição.
+func _draw_investigation_animation() -> void:
+	draw_rect(RIGHT_INNER, BLACK, true)
+	var weapon_seconds: float = float(_chase_steps) * INVESTIGATE_WEAPON_STEP_SECONDS
+	if _chase_elapsed < weapon_seconds:
+		var step: int = mini(
+			int(_chase_elapsed / INVESTIGATE_WEAPON_STEP_SECONDS), _chase_steps - 1
+		)
+		var frame_id: int = investigation_weapon_frame_id(_chase_weapon_set, step)
+		var texture: Texture2D = _chase_texture(frame_id)
+		if texture == null:
+			return
+		var size: Vector2 = texture.get_size()
+		draw_texture_rect(
+			texture,
+			investigation_weapon_rect(
+				step, _chase_steps, int(size.x), int(size.y), _chase_location_index
+			),
+			false
+		)
+		return
+	var extra: float = _chase_elapsed - weapon_seconds
+	if _is_suspect_hold():
+		_draw_chase_body(SUSPECT_BODY_ID, 0.0)
+		return
+	if _chase_run_frames:
+		var frame_index: int = mini(
+			int(extra / SUSPECT_RUN_FRAME_SECONDS),
+			SUSPECT_RUN_LAST_ID - SUSPECT_RUN_FIRST_ID
+		)
+		_draw_chase_body(
+			investigation_run_frame_id(frame_index), extra * SUSPECT_RUN_SPEED
+		)
+
+
+## Corpo/pose 1400 com a base no rodapé do painel (mesmo lugar do suspeito
+## estático) deslocado `dx` pixels para a direita.
+func _draw_chase_body(frame_id: int, dx: float) -> void:
+	var texture: Texture2D = _chase_texture(frame_id)
+	if texture == null:
+		return
+	var size: Vector2 = texture.get_size()
+	var x: float = CITY_PANEL_CENTER_X - size.x * 0.5 + dx
+	var y: float = float(CITY_PANEL_BOTTOM) - size.y + 1.0
+	draw_texture_rect(texture, Rect2(Vector2(x, y), size), false)
+
+
+## Textura do grupo 1500/1400 carregada sob demanda e guardada para os quadros
+## seguintes da mesma transição.
+func _chase_texture(frame_id: int) -> Texture2D:
+	if frame_id <= 0 or _pack == null:
+		return null
+	if _chase_textures.has(frame_id):
+		return _chase_textures[frame_id] as Texture2D
+	var texture: Texture2D = _pack.load_resource_texture(frame_id)
+	_chase_textures[frame_id] = texture
+	return texture
+
+
 ## Corpo/pose fixo da tela de suspeito visto. A captura estática (`CARMEN12`)
 ## e a captura viva de Singapore casam pixel a pixel com o 1407 na posição
 ## `(184,122)`; nenhuma das 10 fichas de suspeito muda o corpo. `[unk]` fica
@@ -3571,6 +3889,82 @@ func _draw_suspect() -> void:
 ## tela estática.
 static func suspect_body_id_for(_suspect_index: int) -> int:
 	return SUSPECT_BODY_ID
+
+
+## Passos da arma na transição de investigação: `0x12edd.c:99-104` usa 6 quando
+## o item confirmado é o segundo (`local_12 == 2`) e 7 nos demais.
+static func investigation_weapon_steps(location_index: int) -> int:
+	return 6 if location_index == 1 else 7
+
+
+## Faixa de arma (0..2) derivada do caso, sem consumir RNG no desenho. O
+## original sorteia com `rng(2)` (`0x12edd.c:159`); a escolha é só de
+## apresentação, então o port a fixa por `location_index` + `suspect_index`.
+static func investigation_weapon_set(location_index: int, suspect_index: int) -> int:
+	var total: int = maxi(location_index, 0) + maxi(suspect_index, 0)
+	return total % INVESTIGATE_WEAPON_SETS.size()
+
+
+## Quadro da arma no passo `step`: duas poses alternadas da faixa (a tabela
+## `DS:0x15fe` tem duas entradas por item, ambas iguais na faixa de 4 quadros).
+static func investigation_weapon_frame_id(weapon_set: int, step: int) -> int:
+	var frames_value: Variant = INVESTIGATE_WEAPON_SETS[
+		clampi(weapon_set, 0, INVESTIGATE_WEAPON_SETS.size() - 1)
+	]
+	var frames: Array = frames_value as Array
+	if frames.is_empty():
+		return 0
+	return int(frames[posmod(step, 2) % frames.size()])
+
+
+## Retângulo da arma no passo `step`: entra pela borda esquerda do painel
+## direito e sai pela direita, com o centro vertical em
+## `INVESTIGATE_WEAPON_Y_CENTER` (captura `probe28_suspect/03_frames_*`). O
+## jitter de ±2 px por passo vem de `DS:0x2720/0x2722`, 6 registros (x,y)
+## indexados por `2*local_4 + paridade` (`0x12edd.c:112-117`).
+static func investigation_weapon_rect(
+	step: int, steps: int, width: int, height: int, location_index: int = 0
+) -> Rect2:
+	var safe_steps: int = maxi(steps, 1)
+	var index: int = clampi(step, 0, safe_steps - 1)
+	var start_x: float = float(RIGHT_INNER.position.x - width)
+	var end_x: float = float(
+		RIGHT_INNER.position.x + RIGHT_INNER.size.x
+		- INVESTIGATE_WEAPON_END_INSET - width
+	)
+	var t: float = 0.0 if safe_steps == 1 else float(index) / float(safe_steps - 1)
+	var y: float = float(INVESTIGATE_WEAPON_Y_CENTER) - float(height) * 0.5
+	var jitter: Vector2i = investigation_weapon_jitter(
+		location_index, (safe_steps - index) & 1
+	)
+	return Rect2(
+		start_x + (end_x - start_x) * t + float(jitter.x),
+		y + float(jitter.y),
+		float(width),
+		float(height)
+	)
+
+
+## Jitter (x,y) da tabela `DS:0x2720/0x2722` (arquivo `0x1BE10`):
+## `(0,2) (1,0) (0,-2) (0,2) (0,-2) (1,0)`.
+static func investigation_weapon_jitter(location_index: int, parity: int) -> Vector2i:
+	var index: int = clampi(location_index, 0, 2) * 2 + clampi(parity, 0, 1)
+	var table: Array = [
+		Vector2i(0, 2),
+		Vector2i(1, 0),
+		Vector2i(0, -2),
+		Vector2i(0, 2),
+		Vector2i(0, -2),
+		Vector2i(1, 0),
+	]
+	return table[index] as Vector2i
+
+
+## Quadro da corrida do suspeito: 1410..1417 na ordem natural (ui-layout §3.7).
+static func investigation_run_frame_id(frame_index: int) -> int:
+	return SUSPECT_RUN_FIRST_ID + clampi(
+		frame_index, 0, SUSPECT_RUN_LAST_ID - SUSPECT_RUN_FIRST_ID
+	)
 
 
 ## Três retratos por categoria (36 no grupo 1100). A captura de Airport mostra
@@ -3771,7 +4165,19 @@ func _draw_hall() -> void:
 		flow.get_hall_of_fame_lines() if flow != null else PackedStringArray()
 	)
 	if names.is_empty():
-		_center_body_line_color(_string("hall_empty"), HALL_EMPTY_CENTER_X, HALL_EMPTY_TOP, WHITE)
+		var empty_text: String = _string("hall_empty")
+		var empty_width: int = (
+			_small_font.measure_line(empty_text) if _small_font != null
+			else empty_text.length() * 5
+		)
+		_draw_small_top(
+			empty_text,
+			Vector2(
+				round(HALL_EMPTY_CENTER_X - float(empty_width) * 0.5),
+				float(HALL_EMPTY_TOP)
+			),
+			UI_YELLOW
+		)
 	else:
 		for index: int in range(names.size()):
 			_draw_small_top(
@@ -4011,9 +4417,54 @@ func _draw_outcome_1990() -> void:
 	draw_rect(RIGHT_INNER, BLACK, true)
 	if _jail_texture != null:
 		draw_texture_rect(_jail_texture, OUTCOME_JAIL_RECT, false)
+	# O ramo de prisão (sucesso/Carmen) mostra o preso algemado (1632) na tela
+	# final; o timeout e os ramos de falha mantêm a jaula vazia.
+	if _outcome_shows_inmate() and _inmate_cuffed_texture != null:
+		draw_texture_rect(_inmate_cuffed_texture, OUTCOME_INMATE_RECT, false)
+	if _outcome_headline_active:
+		_draw_outcome_headline()
 	_draw_outcome_paper(_outcome_visible_lines())
 	if flow.is_outcome_prompt_ready():
 		_draw_dialog()
+
+
+## A manchete "There goes the suspect!" abre os ramos de perseguição/desfecho;
+## o timeout (`FUN_1000_17c8` estado 1000) não a imprime.
+func _outcome_has_headline() -> bool:
+	if flow == null or flow.engine == null:
+		return false
+	var outcome: int = flow.engine.outcome
+	return (
+		outcome == EngineScript.Outcome.NO_WARRANT
+		or outcome == EngineScript.Outcome.WRONG_SUSPECT
+		or outcome == EngineScript.Outcome.SUCCESS
+		or outcome == EngineScript.Outcome.CARMEN
+	)
+
+
+## O preso (1631/1632) só entra na jaula no ramo de prisão: sucesso ou Carmen.
+## O timeout, o mandado ausente e o suspeito errado mantêm a 1630 vazia.
+func _outcome_shows_inmate() -> bool:
+	if flow == null or flow.engine == null:
+		return false
+	var outcome: int = flow.engine.outcome
+	return (
+		outcome == EngineScript.Outcome.SUCCESS
+		or outcome == EngineScript.Outcome.CARMEN
+	)
+
+
+## Manchete do desfecho no painel direito (item 29): fonte `body` branca,
+## duas linhas centradas em x=232,5 e topos 129/139. Não entra no papel.
+func _draw_outcome_headline() -> void:
+	var text: String = _string("chase_headline")
+	if text.is_empty():
+		return
+	var lines: PackedStringArray = text.split("\r", false)
+	for index: int in range(mini(lines.size(), OUTCOME_HEADLINE_TOPS.size())):
+		_center_body_line_color(
+			lines[index], OUTCOME_HEADLINE_CENTER_X, OUTCOME_HEADLINE_TOPS[index], WHITE
+		)
 
 
 ## Linhas visíveis do papel: blocos já impressos (o último só até o caractere
@@ -4022,6 +4473,8 @@ func _draw_outcome_1990() -> void:
 func _outcome_visible_lines() -> Array:
 	var result: Array = []
 	if flow == null:
+		return result
+	if _outcome_headline_active:
 		return result
 	var blocks: Array = flow.get_outcome_1990_blocks()
 	for index: int in range(mini(_outcome_block_index + 1, blocks.size())):
@@ -4124,9 +4577,15 @@ func _sync_outcome_print_state() -> void:
 	_outcome_block_index = 0
 	_outcome_char_index = 0
 	var blocks: Array = flow.get_outcome_1990_blocks()
+	_outcome_headline_active = (
+		_outcome_has_headline() and not flow.is_outcome_prompt_ready()
+	)
+	_outcome_headline_remaining = (
+		OUTCOME_HEADLINE_SECONDS if _outcome_headline_active else 0.0
+	)
 	_outcome_wait = (
 		float((blocks[0] as Dictionary).get("delay", 0.0))
-		if not blocks.is_empty() else 0.0
+		if not blocks.is_empty() and not _outcome_headline_active else 0.0
 	)
 	_outcome_printing = not blocks.is_empty() and not flow.is_outcome_prompt_ready()
 
@@ -4144,6 +4603,16 @@ func advance_outcome_print(seconds: float) -> void:
 		return
 	_sync_outcome_print_state()
 	var remaining: float = maxf(seconds, 0.0)
+	if _outcome_headline_active:
+		var headline_step: float = minf(remaining, _outcome_headline_remaining)
+		_outcome_headline_remaining -= headline_step
+		remaining -= headline_step
+		if _outcome_headline_remaining > 0.0:
+			queue_redraw()
+			return
+		_outcome_headline_active = false
+		_outcome_wait = 0.0
+		queue_redraw()
 	while remaining > 0.0 and _outcome_block_index < blocks.size():
 		if _outcome_wait > 0.0:
 			var wait_step: float = minf(remaining, _outcome_wait)
